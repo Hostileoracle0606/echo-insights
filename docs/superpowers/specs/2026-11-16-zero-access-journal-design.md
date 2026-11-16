@@ -2,7 +2,7 @@
 
 **Status:** proposed, awaiting user approval · **Date:** 2026-11-16 · **Ticket:** LM-84 in `docs/phase3-device-keys-tickets.md` · **Replaces:** LM-59 to LM-62
 
-Phase 3 puts each user's journal key only on that user's own iPhones (and their iCloud Keychain). The database then holds ciphertext, and the server cannot read a journal. This document is the one design the build tickets LM-90 to LM-107 follow.
+Phase 3 puts each user's journal key only on that user's own iPhones, each wrapped by that phone's Secure Enclave, plus the user's recovery phrase. There is no iCloud Keychain sync and no escrow. The database then holds ciphertext, and the server cannot read a journal. This document is the one design the build tickets LM-90 to LM-107 follow.
 
 Nothing here is built, deployed or pushed. Anything marked *(unverified)* has not been checked against the code, a vendor's documentation or a device.
 
@@ -18,15 +18,15 @@ Already decided by the user (2026-11-16, recorded in the tickets):
 |---|---|
 | LM-85 | Forget blocks a name forever. The device checks the block on every turn. |
 | LM-86 | Forget always erases the name from the user's saved transcripts. (Open points: section 12.) |
-| LM-88 | The key is readable after first unlock: Keychain class `afterFirstUnlock`. |
-| LM-89 | A second iPhone gets the key through iCloud Keychain sync. The recovery phrase is the fallback. |
-| LM-88 + LM-89 | So the key item is `afterFirstUnlock` **and synchronizable**, never a `ThisDeviceOnly` class. |
+| LM-88 | The key is readable after first unlock: `afterFirstUnlock`. |
+| LM-89 (**revised 2026-11-16**) | **No iCloud Keychain sync.** Each iPhone's Secure Enclave wraps that phone's copy of the master key. A new phone gets the key only by typing the recovery phrase (option B). Phone-to-phone transfer (option C) is a later follow-up. The earlier answer, iCloud Keychain sync with the phrase as fallback, is withdrawn. |
+| LM-88 + LM-89 | So the Keychain class is `afterFirstUnlockThisDeviceOnly`, never synchronizable. The Secure Enclave key's access control allows use after first unlock with no Face ID (4.3). |
 | D1, D2 | No web reading in Phase 3. No key escrow. |
 | LM-87 | Open, and not needed here: no name parser in Phase 3. |
 
 **Choices this spec makes that the user must approve** are collected in section 16. The three most consequential:
 
-1. The Secure Enclave does **not** wrap the master key. A synced key cannot live in it (section 4.3). This departs from LM-84's scope line.
+1. The Secure Enclave wraps each phone's copy of the master key, with no Face ID per use, and a new phone needs the recovery phrase (sections 4.1 to 4.3). **Approved by the user, 2026-11-16** (item 1 of section 16).
 2. The crypto library is `cryptography` + `cryptography_flutter`. Its AES-GCM runs in Apple's CryptoKit. Its HKDF and Argon2id are pure Dart and have no independent audit (section 2).
 3. Entity and relation ids become random. Today they are slugs of the name, so an "ids only" column still spells the name (section 6).
 
@@ -42,7 +42,8 @@ Already decided by the user (2026-11-16, recorded in the tickets):
 |---|---|---|
 | API and HKDF, Argon2id | `cryptography` (dint.dev, verified publisher) | 2.9.0, published 2025-11-21 |
 | Native backend on iOS | `cryptography_flutter` | 2.3.4, published 2025-11-21 |
-| Key storage in the Keychain | `flutter_secure_storage` (already a dependency, `^11.2.0`) | 11.2.0 |
+| Secure Enclave key and ECIES wrap of the master key | Apple's Security framework (`SecKeyCreateEncryptedData`, `SecKeyCreateDecryptedData`) through a small new Swift method channel in `ios/Runner` | OS-provided (iOS 16 deployment target, `project.pbxproj:482`) |
+| Storing the wrapped blob in the Keychain | `flutter_secure_storage` (already a dependency, `^11.2.0`) | 11.2.0 |
 
 - **AES-256-GCM** runs natively: `cryptography_flutter`'s iOS plugin calls CryptoKit's `AES.GCM.seal` (source: `CryptographyFlutterPlugin.swift` in github.com/dint-dev/cryptography). CryptoKit is Apple's.
 - **HKDF-SHA256** and **Argon2id** run in pure Dart. `cryptography_flutter` lists no native Argon2id, and Argon2id arrived in `cryptography` 2.7.0 as a cross-platform implementation.
@@ -112,7 +113,8 @@ Ciphertext length equals plaintext length plus 61 bytes, so the server learns ea
 recovery phrase (12 words, 128 bits) ──Argon2id+HKDF──▶ wrap_key
                                                           │ wraps
                                                           ▼
-                       master key MK (random 256-bit) ──── stored in Keychain (synchronizable, afterFirstUnlock)
+                       master key MK (random 256-bit) ──── per phone: sealed to that phone's Secure Enclave P-256 key (ECIES),
+                                                       blob in Keychain (afterFirstUnlockThisDeviceOnly, not synced)
                           │            │             │
               wraps       │   wraps    │    derives  │
                           ▼            ▼             ▼
@@ -123,7 +125,7 @@ recovery phrase (12 words, 128 bits) ──Argon2id+HKDF──▶ wrap_key
                           ▼ per record: HKDF(NK, record_salt) ──▶ record_key ──AES-256-GCM──▶ ciphertext
 ```
 
-- **MK** is random, never derived from the phrase. It can therefore be rotated without changing the phrase (section 4.5).
+- **MK** is random, never derived from the phrase. It can therefore be rotated independently of the phrase, although after a device revocation the phrase is changed too (section 4.5).
 - **NK_n:** one per notebook. Limits the blast radius of one key and lets a deleted notebook's data be crypto-shredded (delete the wrapped key).
 - **SK:** separate, as LM-84 requires, so the forget list does not depend on any notebook key.
 - **UK** is derived, not stored: nothing user-scoped needs its own rotation schedule yet.
@@ -132,72 +134,83 @@ recovery phrase (12 words, 128 bits) ──Argon2id+HKDF──▶ wrap_key
   - `wrapped_keys` (`key_id` primary key): `user_id`, `purpose` (`notebook` or `suppression`), `notebook_id`, `wrapped` (the key sealed under MK), `mk_version`, `created_at`, `retired_at`.
   - Both are owner-select by RLS and written only by RPCs that check shape and size.
 - **What a database leak gives an attacker here:** `wrapped_master` plus the KDF parameters. To use it they must guess a 128-bit phrase through Argon2id. They get nothing from `wrapped_keys` without MK.
-- **Creation:** at first launch after the feature is on for the account, the device generates MK and the phrase, shows the phrase (LM-91), writes MK to the Keychain, uploads the bundle, and creates `SK`. Each `NK_n` is created when its notebook is created (or at migration, LM-106).
-- **Showing the phrase later (LM-91):** the device keeps the phrase's 16 bytes of entropy in the Keychain beside MK, under the same class. Anyone who can read MK can read it, so this adds no new exposure. Approval item.
+- **Creation:** at first launch after the feature is on for the account, the device generates MK and the phrase, shows the phrase (LM-91), creates this phone's Secure Enclave key, stores MK and the phrase entropy as the wrapped blob (4.1), uploads the bundle, and creates `SK`. Each `NK_n` is created when its notebook is created (or at migration, LM-106).
+- **Showing the phrase later (LM-91):** the device keeps the phrase's 16 bytes of entropy inside the same Secure-Enclave-wrapped blob as MK. Whoever can unwrap MK can unwrap it, so this adds no new exposure on that phone. A lost phone does hold the old phrase, which is why a revocation changes the phrase (4.5). Approval item.
 
 ---
 
 ## 4. Protecting the keys
 
-### 4.1 The Keychain item
+### 4.1 Per-device protection: the Secure Enclave key and the Keychain item
 
-| Attribute | Value |
-|---|---|
-| Item | Generic password, service `lumen.key.master.v1`, value is base64 of 32 bytes. |
-| `kSecAttrAccessible` | `kSecAttrAccessibleAfterFirstUnlock` (decided, LM-88). In `flutter_secure_storage` 11.2.0: `IOSOptions(accessibility: KeychainAccessibility.first_unlock, synchronizable: true)` (source: `lib/options/apple_options.dart`; the pub.dev page text does not mention `synchronizable`). |
-| `kSecAttrSynchronizable` | `true` (decided, LM-89). |
-| Access control flags (biometry, passcode) | **None.** The plugin's own comment says `synchronizable` is ignored when Secure Enclave access control is used. |
-| Never | Any `…ThisDeviceOnly` class. Those never sync. Apple's keychain page says a `WhenPasscodeSetThisDeviceOnly` item does not sync, and `ThisDeviceOnly` items are bound to the device UID in backups. |
+**Decided (user, 2026-11-16, reversing the earlier iCloud-sync choice):** no iCloud Keychain sync. Each iPhone holds its own copy of the master key, wrapped by a key in that phone's Secure Enclave. A new iPhone gets the key only by the recovery phrase (LM-89 option B). Phone-to-phone transfer (option C) is a possible later follow-up, not part of this release.
 
-- **Whether an `AfterFirstUnlock` item can sync.** Apple's "Secure keychain syncing" page says third-party items sync only when marked `kSecAttrSynchronizable`, and its Keychain data protection page does not forbid the non-`ThisDeviceOnly` classes. I did **not** find a sentence in Apple's guide saying outright that `AfterFirstUnlock` plus `kSecAttrSynchronizable` syncs *(unverified as an Apple statement)*. The widely documented behaviour is that it does. LM-90's acceptance test must prove it on two real iPhones signed in to one Apple Account.
-- **Existing items stay as they are.** The name map, the forgotten-name hashes and the forget marker stay `first_unlock_this_device`; app lock stays `unlocked_this_device` (`lib/services/pseudonym_store.dart:17-23`, `lib/security/app_lock.dart:77-98`). The new item has a new service name, so no in-place class change is needed. (Changing the class of an existing item needs a delete and re-add *(secondary source)*.)
-- **Do not delete the key on reinstall, and never delete it by a synchronizable query by mistake.**
-  - `wipeKeychainOnFreshInstall` (`lib/security/fresh_install.dart:44-74`) deletes a fixed list of keys (`lumenKeychainKeys`). The master-key item must **not** be added to that list. Reinstalling then keeps the key, which is what we want.
-  - Deleting a *synchronizable* item syncs the deletion to every device in the circle. So deleting MK is an account-level act (sign-out must not do it) and is allowed only in the "delete my account" flow and key rotation. Add a test that sign-out and fresh-install leave the item.
-  - The `deleteKeychainItem` there uses `FlutterSecureStorage()` with default options (`fresh_install.dart:91-93`), which does not match synchronizable items. *(unverified on a device)* Test it.
+**Two items per phone:**
 
-### 4.2 iCloud Keychain sync: what the claim depends on
+| Item | What it is | Attributes |
+|---|---|---|
+| **Device wrapping key** | A NIST P-256 private key created inside the Secure Enclave, one per phone, never exportable. Created through the Security framework with `kSecAttrTokenIDSecureEnclave`. | Access control `.privateKeyUsage` **only**: no Face ID, no passcode prompt per use. Accessible class `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` (LM-88). *(unverified: that the Secure Enclave accepts this class together with `.privateKeyUsage` alone; Apple's sample code uses `WhenUnlockedThisDeviceOnly` with biometry. Test on a real phone in LM-90.)* |
+| **Wrapped secrets blob** | The master key MK plus the 16 bytes of phrase entropy (section 3), sealed to the device key's public half. | Generic password, service `lumen.key.device.v1`, account = the user id. `first_unlock_this_device` (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`). **Not** synchronizable. |
 
-From Apple's Platform Security guide (fetched 2026-11-16):
+- **How MK is wrapped:** ECIES with the device key: encrypt with the public key (`SecKeyCreateEncryptedData`), decrypt inside the Secure Enclave (`SecKeyCreateDecryptedData`). The algorithm is Apple's cofactor ECDH, X9.63 KDF with SHA-256, AES-GCM (`eciesEncryptionCofactorVariableIVX963SHA256AESGCM`). *(Algorithm constant and ECIES use with Secure Enclave keys not confirmed on a fetched Apple page: unverified.)*
+- **New native code.** `flutter_secure_storage` can't create Secure Enclave keys. A small Swift method channel in `ios/Runner` does it (the repo already uses this pattern: `lumen/file_protection`, `lumen/name_recognizer`, `lumen/privacy`, `lumen/install`; `ios/Runner/AppDelegate.swift:58-97`). It uses only Apple's APIs, so the cryptography is not ours, but the bridge is our code. It goes in the open-sourced folder (LM-108) and the audit scope (LM-109).
+- **When the app starts:** one ECIES decrypt gets MK, which stays in memory for the life of the process. Nothing writes MK or the phrase entropy to disk in the clear.
+- **Never synchronizable:** neither item can sync. Apple's keychain page says `ThisDeviceOnly` items are bound to the device UID and do not migrate (and, for `WhenPasscodeSetThisDeviceOnly`, do not sync). So **the key does not travel in an iCloud or iTunes backup, and a restore onto a new phone has no key**: the user types the phrase there.
+- **The Simulator has no Secure Enclave** *(well known; verify)*. Tests use a fake key store behind the module interface (LM-90 already requires a fake). The Secure Enclave path is device-tested, and LM-107's two-device test needs two real phones or a software fallback that is clearly labelled as such.
+- **Existing items stay as they are.** The name map, forgotten-name hashes and forget marker stay `first_unlock_this_device`; app lock stays `unlocked_this_device` (`lib/services/pseudonym_store.dart:17-23`, `lib/security/app_lock.dart:77-98`).
+- **Reinstalling the app on the same phone.** Keychain items normally survive app deletion. `wipeKeychainOnFreshInstall` (`lib/security/fresh_install.dart:44-74`) deletes a fixed list of keys (`lumenKeychainKeys`). Rule: the wrapped blob and the device key are **not** added to that list, so a reinstall does not force the phrase. The account is part of the item (account = user id), and `check_ct` (section 3) proves a blob matches the signed-in account, so a different account on the same phone can't use another account's blob. Add a test that sign-out and fresh-install leave both items, and that a blob for another user id is ignored. *(Whether to wipe on reinstall instead, for a phone that is sold, is a small approval item: section 16.)*
 
-- **"Secure keychain syncing"** (https://support.apple.com/guide/security/sec0a319b35f/web): synced items can be decrypted only by devices in the user's circle of trust, not by other devices or by Apple. Third-party items sync only if marked synchronizable. New devices join by pairing with a sponsoring device, or through iCloud Keychain recovery.
-- **End-to-end under standard protection** (https://support.apple.com/en-us/102651 and the "Advanced Data Protection for iCloud" page): passwords and Keychain are in the list of categories that are end-to-end encrypted *without* Advanced Data Protection. So this does not depend on the user turning ADP on.
-- **"Escrow security for iCloud Keychain"** (https://support.apple.com/guide/security/escrow-security-for-icloud-keychain-sec3e341e75d/web): recovery of a keychain when no device is left needs the Apple Account sign-in, an SMS to the registered phone and the iCloud security code (checked with SRP). The escrow service allows 10 attempts, then destroys the record. Apple's pages also say keys are not uploaded to HSMs with ADP on and describe HSM-held escrow records for the recovery path; I could not reconcile the two wordings *(unverified)*.
+### 4.2 No iCloud Keychain sync: what the claim now depends on
 
-**So the claim depends on:** Apple's statement that it can't read iCloud Keychain, the user's Apple Account security and two-factor setup, the user's device passcodes, and the security code and registered phone for escrow recovery. Anyone who controls the Apple Account and a device passcode (or the SMS and security code) can obtain the journal key. We say that in plain words in the setup flow and the security page. Lumen does not hold, escrow or see the key.
+The key is not placed in iCloud Keychain. Apple's iCloud is therefore **not** part of the trust story, and the claim no longer depends on the user's Apple Account, its two-factor setup, or the iCloud security-code escrow.
 
-**If iCloud Keychain is off** on a user's phone, a synchronizable item stays on that phone *(unverified whether any error appears)*. The app cannot reliably detect sync state. So setup always requires the phrase confirmation, and the "add a phone" screen says: "We'll use iCloud Keychain if it's on; otherwise you'll type your recovery phrase."
+What it depends on instead:
+
+- **The phone and its passcode.** The key is held in that phone's Secure Enclave and Keychain (see 4.3 and 4.4 for what that does and does not stop).
+- **The recovery phrase**, which is the only way to add or replace a phone. Anyone who has the phrase and can sign in to the account can recover the key. We say so plainly, and the phrase is never in a backup, the clipboard or a screenshot (LM-91).
+- **Device backups.** `ThisDeviceOnly` items are not carried in iCloud or iTunes backups (Apple's Keychain data protection page: https://support.apple.com/guide/security/keychain-data-protection-secb0694df1a/web). So an Apple backup of the phone does not contain the key. (It can contain the turn journal's *ciphertext*, and the other local files in 4.6.)
+
+**What this costs the user, plainly.** With iCloud sync, a second iPhone "just worked", and Apple's recovery could rescue a user who lost their only phone. Without it:
+
+- Every new or replacement iPhone needs the **12-word recovery phrase**, including after an upgrade or a restore from backup.
+- If the user loses **all** their iPhones and has not kept the phrase, the journal is gone for good. With one phone, that is one lost phone and no phrase.
+- The setup flow, the "add a phone" screen and the security page say this in plain words (section 14, LM-91).
 
 ### 4.3 The Secure Enclave
 
-LM-84's scope says "Secure Enclave wrapping of the master key". That cannot be combined with the decisions above:
+LM-84's scope said "Secure Enclave wrapping of the master key". With sync dropped, that is now the design.
 
-- The Secure Enclave works only with NIST P-256 keys and cannot hold an AES key *(Apple developer documentation, "Protecting keys with the Secure Enclave"; page not fetched directly, so unverified)*.
-- Its keys are non-exportable and tied to the device's UID (Apple's Secure Enclave page), so they cannot sync.
-- The plugin ignores `synchronizable` when Secure Enclave access control is used.
+- The Secure Enclave works only with NIST P-256 keys and cannot hold an AES key *(Apple developer documentation, "Protecting keys with the Secure Enclave"; page not fetched directly, so unverified)*. So it does not hold MK. It holds a P-256 key that wraps MK (ECIES).
+- Its keys are non-exportable and tied to the device's UID (Apple's Secure Enclave page, https://support.apple.com/guide/security/secure-enclave-sec59b0b31ff/web). Hence the wrapped blob is useless on any other phone, and hence the phrase is the only way to a new one.
 
-**Decision in this spec:** MK lives in the synchronizable Keychain item and the Secure Enclave is not used for it. The Secure Enclave keeps doing what it does for Face ID / app lock (`local_auth`, `lib/security/app_lock.dart:25-65`). Optional later: a Secure-Enclave-held key that gates *showing the phrase*, local to one phone. Not in Phase 3.
+**What it protects, and what it costs, in plain words.**
+
+- **No Face ID or passcode prompt per use.** Background work has to decrypt while the phone is locked (LM-88), so the key's access control must allow use after first unlock without user presence. That means **any code running as Lumen on a phone that has been unlocked once since restart can ask the Secure Enclave to unwrap the key.** The Secure Enclave does not add a barrier against that.
+- **What it does add:** the key can't be *copied off* the phone. A copy of the disk, the Keychain database, or a backup gives an attacker the wrapped blob but not the Secure Enclave key that opens it. That matters for stolen disk images and extracted Keychains, not for a running, compromised app.
+- **Other costs:** a native Swift bridge that must be audited; a new failure mode (if the Secure Enclave key is lost, for example by erasing or restoring the phone, the blob is dead and the phrase is needed); no Simulator support (4.1); one decrypt at each launch.
+- **Why not require Face ID per use?** It would stop background catch-up (LM-103, LM-104) and would prompt during a live session. LM-88 chose "readable after first unlock", so this is the consequence.
 
 ### 4.4 The tradeoff of `afterFirstUnlock`, in plain words
 
 - **What it buys:** the app can decrypt while the phone is locked, as long as it has been unlocked once since the last restart. Background work (LM-104) can finish a card or an extraction, and the turn journal can be written after the screen locks.
-- **What it costs:** the key is readable by code running as Lumen even when the phone is locked. Someone who steals a phone that has been unlocked since it last restarted, and who can run code on it (an exploit, a jailbreak), is closer to the key than they would be with `whenUnlocked`. Whether commercial forensic tools do better against a phone in that state is a claim I did not verify *(unverified)*.
-- **Also:** the key sits in iCloud Keychain, so it is as safe as that account (section 4.2).
-- **After a restart:** until the first unlock, the key can't be read. Background tasks that start in that window get `errSecInteractionNotAllowed` (-25308) *(Apple forum reports; no single Apple statement)*. Jobs must treat it as "wait", not "fail" (section 9).
+- **What it costs:** see 4.3. The key is usable by code running as Lumen even when the phone is locked. Someone who steals a phone that has been unlocked since it last restarted, and who can run code on it (an exploit, a jailbreak), is closer to the key than they would be with `whenUnlocked`. Whether commercial forensic tools do better against a phone in that state is a claim I did not verify *(unverified)*.
+- **After a restart:** until the first unlock, the key can't be used. Background tasks that start in that window get `errSecInteractionNotAllowed` (-25308) *(Apple forum reports; no single Apple statement)*. Jobs must treat it as "wait", not "fail" (section 9).
 
-### 4.5 Rotation and revocation
+### 4.5 Adding a device, rotation and revocation
+
+**Adding or replacing a phone.** Sign in, then type the recovery phrase. The app downloads the account's `key_bundles` row, derives `wrap_key` from the phrase (section 2.6), unwraps MK, verifies it against `check_ct`, creates this phone's Secure Enclave key, wraps MK for it and stores the blob. Nothing else is needed from any other phone. (Phone-to-phone transfer, LM-89 option C, may follow later.)
 
 | Event | What happens |
 |---|---|
-| **Notebook key rotation** | Create `NK_n'` with a new `key_id`. New writes use it. Old rows are re-sealed lazily by catch-up (LM-103). `NK_n` is kept, wrapped, until no row names its `key_id`; then its `wrapped_keys` row is deleted (crypto-shred). |
-| **Master key rotation** | New random MK'. Re-seal every `wrapped_keys` row and the `key_bundles` row under MK' (they are small; the journal rows are untouched). The same phrase is kept (new salt). Write MK' to the Keychain, which syncs. A device holding old MK sees `mk_version` or `check_ct` mismatch, re-reads the Keychain, and asks for the phrase if that fails. |
-| **Phrase change** | New phrase, new salt, re-wrap MK. Old phrase no longer works for new bundles. |
-| **Revoking a device** (LM-107) | Sign out its Supabase session (the device list, LM-58) so it can no longer fetch ciphertext. Rotate MK and every notebook key. Re-seal on the remaining device. |
-| **Account deletion** | Delete the rows (already done by deletion). Keys vanish with the key tables. |
+| **Notebook key rotation** | Create `NK_n'` with a new `key_id`. New writes use it. Old rows are re-sealed lazily by catch-up (LM-103). `NK_n` is kept, wrapped, until no row names its `key_id`; then its `wrapped_keys` row is deleted (crypto-shred). Every phone can do this, since each holds MK. |
+| **Master key rotation (no revocation)** | New random MK'. Re-seal every `wrapped_keys` row and the `key_bundles` row under MK'. The other phones do not have MK'. They find out because `mk_version` or `check_ct` no longer matches, and **they ask for the phrase** (the bundle is re-wrapped under a key from the same phrase, new salt). |
+| **Phrase change** | New phrase, new salt, re-wrap MK. The old phrase no longer opens the new bundle. |
+| **Revoking a device** (LM-107) | 1. Sign out its Supabase session (the device list, LM-58) so it can no longer fetch ciphertext. 2. Rotate MK and every notebook key, **and change the phrase**. Each phone also holds the phrase entropy (section 3), so a lost phone holds the old phrase. 3. Every remaining phone asks for the new phrase once. 4. Re-seal the keys; old rows re-seal lazily. |
+| **Account deletion** | Delete the rows (already done by deletion). Keys vanish with the key tables. The phone's device key and blob are deleted too. |
 
-**What a revoked device can still read, plainly:** anything it already downloaded and has the keys for. Rotation protects *new* data only.
+**Why rotation can't be handed to the other phones silently.** If the new key were sealed under the old key and left on the server for other phones to pick up, the revoked phone (which still holds the old key) could pick it up too. That is why a revocation also needs a new phrase typed on each remaining phone, until phone-to-phone transfer exists.
 
-**The iCloud catch.** If the lost or sold phone is still signed in to the user's Apple Account with iCloud Keychain on, rotating MK writes MK' to the Keychain, and that phone **receives MK' too**. Lumen's revocation then stops it from fetching new ciphertext (its session is gone), but the key itself is no barrier. Real revocation needs the user to remove the phone from their Apple Account. The revoke screen says so. (Local files that phone already holds stay readable.)
+**What a revoked phone can still read, plainly:** anything it already downloaded and has the keys for. Rotation protects *new* data only. With iCloud Keychain out of the picture, there is no second route by which the revoked phone could receive the new key: the earlier "iCloud catch" no longer applies.
 
 ### 4.6 Local files that hold plaintext or keys
 
@@ -210,7 +223,7 @@ Current state (research of `lib/` and `ios/Runner`) and what Phase 3 does:
 | **Export zip** in `tmp/` (`lib/services/markdown_export.dart:599-648`) | `NSFileProtectionComplete`, swept after 1 hour and at launch. | Unchanged. Copy must still not say "deleted immediately" (LM-97). |
 | **Keychain: name map** (real names), forgotten hashes, forget marker | `first_unlock_this_device` | Unchanged. The forgotten-hash item is migrated into the encrypted forget list (LM-105). |
 | **Keychain: app lock, quiet mode** | `unlocked_this_device` | Unchanged. |
-| **Keychain: master key, phrase entropy** | none today | New: `afterFirstUnlock`, synchronizable (4.1). |
+| **Keychain: wrapped master key and phrase entropy; Secure Enclave device key** | none today | New: `afterFirstUnlockThisDeviceOnly`, not synchronizable, not in backups (4.1). |
 | **Supabase session** (access and refresh tokens) | `supabase_flutter` default storage, no override at `lib/main.dart:25-28`; believed to be UserDefaults *(unverified)*, under the app's default `NSFileProtectionComplete` entitlement (`ios/Runner/Runner.entitlements:9-10`) | **Open point for LM-104:** a background task on a locked phone may be unable to read tokens stored under `Complete`, and so cannot call the server at all. Check on a device; if so, move the session to a Keychain item with `afterFirstUnlock` (not synchronizable). |
 | **Decrypted graph / vectors cache** | none | In memory only in the first release. A persistent local cache is a measurement-driven follow-up (LM-94, LM-95), and would be sealed under UK. |
 | **Default for new files** | `com.apple.developer.default-data-protection = NSFileProtectionComplete` | Any file a background task must read or write needs its class set deliberately. List them in LM-104. |
@@ -427,8 +440,8 @@ With keys only on the phone, the server cannot finish text work while the phone 
 - **Background tasks (LM-104) are a bonus, never a promise.** What Apple documents: processing tasks "can run for minutes", can be interrupted and run only when the device is idle (BGProcessingTask documentation). Apple's pages give no number for `BGAppRefreshTask` or `beginBackgroundTask` *(the commonly cited ~30 seconds is from secondary sources, unverified)*. Apple does not clearly state what happens after a force quit; forum reports conflict *(unverified)*. So: do not rely on background completion after a force quit, and write no copy that promises it.
 - **Key access in the background:** `afterFirstUnlock` items are readable in background tasks once the phone has been unlocked since restart (Apple recommends the class for background updates; forum reports of -25308 before first unlock). A job that hits -25308 waits. It does not fail the item.
 - **Rollback detection.** The device remembers the highest revision it has seen per notebook and warns if the server reports a lower one.
-- **Lost phone before its turns were uploaded.** Turns only in the lost phone's local journal are lost; a second phone can finish server-side steps that need only ciphertext (LM-103 case 5). The copy says so.
-- **No keys, nothing to retry for.** If neither a synced key nor the phrase is available, the journal is unrecoverable. That is the decided cost of no escrow.
+- **Lost phone before its turns were uploaded.** Turns only in the lost phone's local journal are lost; a second phone, after the user types the recovery phrase on it, can finish server-side steps that need only ciphertext (LM-103 case 5). The copy says so.
+- **No keys, nothing to retry for.** If no phone still holds the key and the phrase is lost, the journal is unrecoverable. With no iCloud sync, one lost phone and no phrase is enough. That is the decided cost of no escrow.
 
 ---
 
@@ -513,8 +526,9 @@ Copy follows shipping (LM-110).
 
 - **Never** "keeps nothing" (ruling R13).
 - **Never** "we can't read your journal" before it is true for that account: migration complete (LM-106) **and** the audit closed (LM-109).
-- "Locked with a key only your devices hold": only for a migrated account. And it must be true to section 4.2: the key lives on the user's devices **and in their iCloud Keychain**.
-- The recovery-phrase loss warning is shown always, from setup (LM-91).
+- **"Only your devices and your recovery phrase"** is the wording for who can open the journal (replacing "a key only your devices hold"), and only for a migrated account. It must match section 4.2: the key is on the user's iPhones and in their phrase, not in iCloud.
+- **The recovery-phrase loss warning is shown always, from setup (LM-91), and is stronger than the first draft.** It must say that every new or replacement iPhone needs the phrase, that Lumen can't add a phone without it, and that losing all iPhones without the phrase loses the journal for good. Draft for sign-off: "To use your journal on a new iPhone, you'll need your 12-word recovery phrase. If you lose all your iPhones and this phrase, your journal is gone for good. We can't get it back, because we never have your key."
+- The security page states that the key is not in iCloud Keychain and not in iPhone backups.
 - The handover line says what is sent: "To write your card, Lumen sends a version with names swapped out to our server for that one request. It isn't stored." (LM-110 draft.) It does not say Google keeps nothing.
 - The spoken-brief line says the opener is spoken with the real name.
 - The Forget screen follows section 12.1.
@@ -525,26 +539,28 @@ Copy follows shipping (LM-110).
 ## 15. Out of scope
 
 - **The web app** (`src/`, TanStack Start). Encrypted journals can't be read in a browser. See LM-112: the web app makes no claim about encrypted storage, and shows "This journal is locked to your iPhone." for a migrated account. This is the one web change Phase 3 implies; it is not ticketed for build. The web app also calls `commit_notebook` and `get_notebook_snapshot` (`src/lib/notebook-commit.ts:87,103`), so it keeps working only for accounts that have not migrated.
-- Confidential inference (option D in the privacy design); replacing Gemini Live; the name parser (LM-87); an "unforget" control; a persistent decrypted cache; Android or web devices; remote wipe.
+- Confidential inference (option D in the privacy design); replacing Gemini Live; the name parser (LM-87); an "unforget" control; a persistent decrypted cache; Android or web devices; remote wipe; phone-to-phone key transfer (LM-89 option C).
 
 ---
 
 ## 16. For the user to approve
 
-1. **Secure Enclave does not wrap the master key** (4.3). LM-84's scope says it should; a synced key can't live there. **Approved by the user, 2026-11-16**, together with accepting iCloud Keychain sync and what it depends on (Apple's end-to-end encryption, the user's Apple Account, two-factor setup and device passcodes). *(Recorded from a message relayed by another Claude session; not confirmed directly in this session.)*
+1. **The Secure Enclave wraps each phone's copy of the master key; no iCloud Keychain sync; a new phone needs the recovery phrase** (4.1 to 4.3, LM-89 option B). **Approved by the user, 2026-11-16**, reversing the earlier approval of iCloud sync. *(Recorded from messages relayed by another Claude session; not confirmed directly in this session.)* It costs: no Face ID per use, so code running as Lumen on an unlocked-once phone can use the key; every new phone needs the phrase.
 2. **Library:** `cryptography` 2.9.0 + `cryptography_flutter` 2.3.4 (AES-256-GCM in CryptoKit; HKDF and Argon2id pure Dart and unaudited), versus a Flutter upgrade to use libsodium (2017-audited C library, XChaCha20-Poly1305, native Argon2id).
 3. **12-word phrase, Argon2id 64 MiB / t=3 / p=1**, falling back to 19 MiB / t=2 if LM-90's benchmark says so. The BIP-39 word list is used, the BIP-39 seed is not.
 4. **Per-record subkeys** (HKDF per record) instead of random nonces under one key.
 5. **Opaque ids and relation endpoints inside the ciphertext.** Existing rows are re-keyed during migration.
 6. **Padding** to 256-byte steps (recommended), or exact sizes.
 7. **Turn journal:** sealed under UK, class `completeUntilFirstUserAuthentication`, excluded from backup.
-8. **Phrase entropy kept in the Keychain** so "Show my recovery phrase" works.
+8. **Phrase entropy kept inside the Secure-Enclave-wrapped blob** so "Show my recovery phrase" works. A lost phone then holds the old phrase, so a revocation also changes the phrase.
 9. **Encrypted vectors on the server** (recommended) versus local-only; waits on LM-95's measurements.
 10. **Remove the 7-day DynamoDB extraction cache** (recommended) or keep it and name it.
 11. **Forget placeholder:** keep "someone" (recommended) versus removing sentences; and the Forget-screen wording that admits "no trace" is only the name (12.1).
 12. **`profiles.display_name` and `notebooks.conversation_mode` stay plaintext** in the first release.
 13. **Forget-list migration:** the one-time handover of the user's own hash key to the device, then deleting it (12). Until then the server can test names against the old hashes.
 14. **Spoken brief still carries a real name** to the TTS request (LM-56), with the verification redesign in section 7.
+15. **Reinstall keeps the key** (the wrapped blob and device key survive an app reinstall on the same phone, and are matched to the account), rather than wiping it. Wiping would force the phrase after every reinstall.
+16. **Revocation needs a new phrase typed on each remaining phone** until phone-to-phone transfer exists (4.5).
 
 ---
 
@@ -552,9 +568,10 @@ Copy follows shipping (LM-110).
 
 | Claim | Checked in |
 |---|---|
-| `AfterFirstUnlock` + `kSecAttrSynchronizable` syncs (no explicit Apple sentence found) | LM-90, two real iPhones |
-| Behaviour when iCloud Keychain is off | LM-90 |
-| Fresh-install wipe doesn't match the synchronizable item | LM-90 test |
+| Secure Enclave key accepts `AfterFirstUnlockThisDeviceOnly` with `.privateKeyUsage` alone, and works from a locked-phone background task | LM-90 and LM-104, real iPhone |
+| ECIES algorithm `eciesEncryptionCofactorVariableIVX963SHA256AESGCM` with Secure Enclave keys | LM-90, real iPhone |
+| The wrapped blob and device key survive an app reinstall; they are absent after a restore onto a new phone or a device-to-device transfer | LM-90, real iPhones |
+| The iOS Simulator has no Secure Enclave | LM-90 |
 | Pure-Dart Argon2id time and memory on the oldest iPhone | LM-90 step 1 |
 | Secure Enclave is P-256 only (Apple developer page not fetched directly) | read the page before copy mentions it |
 | NIST SP 800-38D 2^32 random-nonce limit | design avoids relying on it |
@@ -588,13 +605,9 @@ Copy follows shipping (LM-110).
 
 ## Sources
 
-- Apple Platform Security, "Secure keychain syncing": https://support.apple.com/guide/security/sec0a319b35f/web
-- Apple Platform Security, "Escrow security for iCloud Keychain": https://support.apple.com/guide/security/escrow-security-for-icloud-keychain-sec3e341e75d/web
 - Apple Platform Security, "Keychain data protection": https://support.apple.com/guide/security/keychain-data-protection-secb0694df1a/web
 - Apple Platform Security, "Data protection classes": https://support.apple.com/guide/security/data-protection-classes-secb010e978a/web
 - Apple Platform Security, "Secure Enclave": https://support.apple.com/guide/security/secure-enclave-sec59b0b31ff/web
-- Apple, iCloud data security overview (Keychain end-to-end under standard protection): https://support.apple.com/en-us/102651
-- Apple, Advanced Data Protection for iCloud: https://support.apple.com/guide/security/advanced-data-protection-for-icloud-sec973254c5f/web
 - Apple developer, "Protecting keys with the Secure Enclave": https://developer.apple.com/documentation/security/protecting-keys-with-the-secure-enclave
 - Apple developer, `BGProcessingTask`: https://developer.apple.com/documentation/backgroundtasks/bgprocessingtask
 - RFC 9106 (Argon2), section 4: https://www.rfc-editor.org/rfc/rfc9106.html#section-4
