@@ -531,7 +531,7 @@ Copy follows shipping (LM-110).
 
 ## 16. For the user to approve
 
-1. **Secure Enclave does not wrap the master key** (4.3). LM-84's scope says it should; a synced key can't live there.
+1. **Secure Enclave does not wrap the master key** (4.3). LM-84's scope says it should; a synced key can't live there. **Approved by the user, 2026-11-16**, together with accepting iCloud Keychain sync and what it depends on (Apple's end-to-end encryption, the user's Apple Account, two-factor setup and device passcodes). *(Recorded from a message relayed by another Claude session; not confirmed directly in this session.)*
 2. **Library:** `cryptography` 2.9.0 + `cryptography_flutter` 2.3.4 (AES-256-GCM in CryptoKit; HKDF and Argon2id pure Dart and unaudited), versus a Flutter upgrade to use libsodium (2017-audited C library, XChaCha20-Poly1305, native Argon2id).
 3. **12-word phrase, Argon2id 64 MiB / t=3 / p=1**, falling back to 19 MiB / t=2 if LM-90's benchmark says so. The BIP-39 word list is used, the BIP-39 seed is not.
 4. **Per-record subkeys** (HKDF per record) instead of random nonces under one key.
