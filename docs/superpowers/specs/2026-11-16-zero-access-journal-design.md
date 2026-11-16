@@ -26,7 +26,7 @@ Already decided by the user (2026-11-16, recorded in the tickets):
 
 **Choices this spec makes that the user must approve** are collected in section 16. The three most consequential:
 
-1. The Secure Enclave wraps each phone's copy of the master key, with no Face ID per use, and a new phone needs the recovery phrase (sections 4.1 to 4.3). **Approved by the user, 2026-11-16** (item 1 of section 16).
+1. The Secure Enclave wraps each phone's copy of the master key, with no Face ID per use, and a new phone needs the recovery phrase (sections 4.1 to 4.3). **Decided by the user, 2026-11-16** (item 1 of section 16).
 2. The crypto library is `cryptography` + `cryptography_flutter`. Its AES-GCM runs in Apple's CryptoKit. Its HKDF and Argon2id are pure Dart and have no independent audit (section 2).
 3. Entity and relation ids become random. Today they are slugs of the name, so an "ids only" column still spells the name (section 6).
 
@@ -143,7 +143,7 @@ recovery phrase (12 words, 128 bits) ──Argon2id+HKDF──▶ wrap_key
 
 ### 4.1 Per-device protection: the Secure Enclave key and the Keychain item
 
-**Decided (user, 2026-11-16, reversing the earlier iCloud-sync choice):** no iCloud Keychain sync. Each iPhone holds its own copy of the master key, wrapped by a key in that phone's Secure Enclave. A new iPhone gets the key only by the recovery phrase (LM-89 option B). Phone-to-phone transfer (option C) is a possible later follow-up, not part of this release.
+**Decided (user, 2026-11-16, reversing the earlier iCloud-sync choice; reason in section 16, item 1):** no iCloud Keychain sync. Each iPhone holds its own copy of the master key, wrapped by a key in that phone's Secure Enclave. A new iPhone gets the key only by the recovery phrase (LM-89 option B). Phone-to-phone transfer (option C) is a possible later follow-up, not part of this release.
 
 **Two items per phone:**
 
@@ -175,6 +175,10 @@ What it depends on instead:
 - Every new or replacement iPhone needs the **12-word recovery phrase**, including after an upgrade or a restore from backup.
 - If the user loses **all** their iPhones and has not kept the phrase, the journal is gone for good. With one phone, that is one lost phone and no phrase.
 - The setup flow, the "add a phone" screen and the security page say this in plain words (section 14, LM-91).
+
+### 4.2a Rejected: iCloud Keychain sync (history)
+
+The first 2026-11-16 answer to LM-89 was option A: a synchronizable Keychain item (`afterFirstUnlock`, `kSecAttrSynchronizable`), with the phrase as fallback. It would have made a second iPhone seamless, and it rested on Apple's end-to-end encrypted iCloud Keychain, the user's Apple Account with two-factor, device passcodes and Apple's escrow recovery (SMS plus security code, 10 attempts). It could not use the Secure Enclave, whose keys are device-bound. It was withdrawn for option B. Option C (phone-to-phone transfer) remains a possible later follow-up.
 
 ### 4.3 The Secure Enclave
 
@@ -545,7 +549,7 @@ Copy follows shipping (LM-110).
 
 ## 16. For the user to approve
 
-1. **The Secure Enclave wraps each phone's copy of the master key; no iCloud Keychain sync; a new phone needs the recovery phrase** (4.1 to 4.3, LM-89 option B). **Approved by the user, 2026-11-16**, reversing the earlier approval of iCloud sync. *(Recorded from messages relayed by another Claude session; not confirmed directly in this session.)* It costs: no Face ID per use, so code running as Lumen on an unlocked-once phone can use the key; every new phone needs the phrase.
+1. **DECIDED: option B.** The Secure Enclave wraps each phone's copy of the master key (a P-256 Enclave key wraps the AES master key by ECIES, since the Enclave can't hold an AES key); Keychain items are `ThisDeviceOnly` (`afterFirstUnlockThisDeviceOnly`); there is no iCloud Keychain sync; a second or replacement iPhone gets access only by typing the recovery phrase (4.1 to 4.3, LM-89 option B). **Decided by the user, typed directly, 2026-11-16**, reason: "our target audience is entrepreneurs and professionals who value their privacy and a phrase would be minimal effort". This reverses the earlier iCloud-sync answer (an earlier relayed approval of the sync version, commit `6f088cd`, is superseded). Cost, stated plainly: no Face ID per use, so code running as Lumen on an unlocked-once phone can use the key; every new phone needs the phrase. Whether the Secure Enclave key can be used while the phone is locked after first unlock is *(unverified: test on a real phone in LM-90 and LM-104)*.
 2. **Library:** `cryptography` 2.9.0 + `cryptography_flutter` 2.3.4 (AES-256-GCM in CryptoKit; HKDF and Argon2id pure Dart and unaudited), versus a Flutter upgrade to use libsodium (2017-audited C library, XChaCha20-Poly1305, native Argon2id).
 3. **12-word phrase, Argon2id 64 MiB / t=3 / p=1**, falling back to 19 MiB / t=2 if LM-90's benchmark says so. The BIP-39 word list is used, the BIP-39 seed is not.
 4. **Per-record subkeys** (HKDF per record) instead of random nonces under one key.
