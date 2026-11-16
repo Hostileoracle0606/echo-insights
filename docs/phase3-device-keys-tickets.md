@@ -304,6 +304,7 @@ Everything else needs keys that are created, stored, wrapped and unwrapped corre
 - Unit tests: round trip; decryption fails with a wrong key, a tampered ciphertext or changed associated data; the phrase restores the same keys.
 - No key bytes in logs. The log scan from LM-44 covers the new code.
 - The step-1 measurements are recorded.
+- **Secure Enclave key while locked (LM-84 section 4.3), on a real iPhone, results recorded:** (a) with the phone locked, a background task unwraps a notebook key; (b) after a reboot, before first unlock, unwrapping fails (expected); (c) after one unlock, it succeeds. The key's application tag is versioned and its access control is `.privateKeyUsage` only. If (a) is unreliable, text jobs wait until the next unlock and no copy promises background completion.
 
 **Dependencies:** LM-84, LM-88, LM-89.
 

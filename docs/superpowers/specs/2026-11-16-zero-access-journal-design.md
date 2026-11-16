@@ -194,6 +194,19 @@ LM-84's scope said "Secure Enclave wrapping of the master key". With sync droppe
 - **Other costs:** a native Swift bridge that must be audited; a new failure mode (if the Secure Enclave key is lost, for example by erasing or restoring the phone, the blob is dead and the phrase is needed); no Simulator support (4.1); one decrypt at each launch.
 - **Why not require Face ID per use?** It would stop background catch-up (LM-103, LM-104) and would prompt during a live session. LM-88 chose "readable after first unlock", so this is the consequence.
 
+**Does a Secure Enclave key work while the phone is locked?** *(Findings relayed from another session, 2026-11-16; I did not re-read these pages myself.)*
+
+- Apple's "Keychain data protection" page (https://support.apple.com/guide/security/keychain-data-protection-secb0694df1a/web) says after-first-unlock items are available after the first unlock since boot and that background-refresh apps can use the class; when-unlocked items only while unlocked; `ThisDeviceOnly` variants never sync; and Secure-Enclave-protected secrets always round-trip through the Enclave, which evaluates any access-control constraints (user presence, biometry, passcode).
+- **No Apple sentence says outright** that a Secure Enclave key with `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` can be used while the phone is locked *(unverified)*.
+- Developer reports, none confirmed by an Apple engineer: Apple Forums thread 666408 (decrypt failed while locked with -25308; the poster's own diagnosis was a stale key made earlier under a `whenUnlocked` policy and reused through the same application tag, fixed by a new tag); threads 697263, 744785 and 692355 report -25308 in the background or while locked even with the right class, some unexplained.
+
+**Design consequences:**
+
+1. Create the key with `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` and access control `.privateKeyUsage` **only**. No `.userPresence`, biometry or passcode flag on this key: they block background use. App lock stays a separate layer.
+2. **Version the key's application tag** (for example `lumen.key.device.v1`). Keychain items survive uninstall, so an older, stricter key could otherwise be reused silently. On any change of policy, use a new tag and re-wrap MK under a new key.
+3. **Device acceptance test (LM-90):** (a) lock the phone and unwrap a notebook key from a background task; (b) after a reboot, before the first unlock, unwrapping must fail (expected); (c) after one unlock, it must succeed. Record the results in the ticket.
+4. **If it proves unreliable,** text jobs wait until the next unlock ("delay, not loss", section 9), and no copy promises background completion.
+
 ### 4.4 The tradeoff of `afterFirstUnlock`, in plain words
 
 - **What it buys:** the app can decrypt while the phone is locked, as long as it has been unlocked once since the last restart. Background work (LM-104) can finish a card or an extraction, and the turn journal can be written after the screen locks.
