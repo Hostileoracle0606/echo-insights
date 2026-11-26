@@ -217,6 +217,16 @@ export function mergeExtraction(
     const src = nameToId[r.source?.toLowerCase()] ?? slugify(r.source ?? "");
     const tgt = nameToId[r.target?.toLowerCase()] ?? slugify(r.target ?? "");
     if (!src || !tgt || src === tgt) continue;
+    // commit_notebook rejects the whole turn when a relation names an entity
+    // nobody declared, so declare a missing endpoint as a plain entity.
+    for (const [id, name] of [[src, r.source], [tgt, r.target]] as const) {
+      if (entities[id]) continue;
+      entities[id] = {
+        id, name: name.trim(), type: "other", metadata: {}, mentions: 1, firstSeen: now, lastSeen: now,
+      };
+      explicitlyTaggedIds.add(id);
+      entryEntityIds.push(id);
+    }
     const rid = `${src}__${r.label}__${tgt}`;
     if (!relations[rid]) {
       relations[rid] = {

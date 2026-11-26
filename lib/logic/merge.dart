@@ -86,6 +86,22 @@ List<String>? _mergeQuestions(List<String>? existing, List<String>? incoming) {
     final tgt = nameToId[r.target.toLowerCase()] ?? slugify(r.target);
     if (src.isEmpty || tgt.isEmpty || src == tgt) continue;
     if (suppressed.contains(src) || suppressed.contains(tgt)) continue;
+    // commit_notebook rejects the whole turn when a relation names an entity
+    // nobody declared, so declare a missing endpoint as a plain entity.
+    for (final (id, name) in [(src, r.source), (tgt, r.target)]) {
+      if (entities.containsKey(id)) continue;
+      entities[id] = Entity(
+        id: id,
+        name: name.trim(),
+        type: EntityType.other,
+        metadata: const {},
+        mentions: 1,
+        firstSeen: now,
+        lastSeen: now,
+      );
+      explicitIds.add(id);
+      entryEntityIds.add(id);
+    }
     final rid = '${src}__${r.label}__$tgt';
 
     final existing = relations[rid];

@@ -18,7 +18,7 @@ import { randomUUID } from "node:crypto";
 import { compileExtractionContext, DEFAULT_EXTRACTION_TOKEN_BUDGET } from "@/lib/extraction-context";
 import type { ClientContext } from "@/lib/extract-graph";
 import { retrieveMemory } from "@/lib/journal-memory";
-import { DEFAULT_EXTRACTION_MODE, mergeExtraction } from "@/lib/journal-store";
+import { DEFAULT_EXTRACTION_MODE, mergeExtraction, slugify } from "@/lib/journal-store";
 import type { JournalState } from "@/lib/journal-types";
 
 import { createSupabaseAuthorizer } from "../../infra/lambda/supabase-authorizer/core.mjs";
@@ -268,8 +268,12 @@ export async function replayScenario({
       });
       const commitMs = Date.now() - commitStarted;
       if (outcome?.status !== "committed") {
-        const known = new Set([...Object.keys(state.entities), ...change.entities.map((e) => e.id)]);
-        const undeclared = change.relations.flatMap((r) => [r.source, r.target]).filter((id) => !known.has(id));
+        // From the model's own patch: mergeExtraction now declares these itself.
+        const known = new Set([...Object.keys(state.entities),
+          ...(parsed.patch?.entities ?? []).map((e: { name: string }) => slugify(e.name))]);
+        const undeclared = (parsed.patch?.relations ?? [])
+          .flatMap((r: { source: string; target: string }) => [slugify(r.source), slugify(r.target)])
+          .filter((id: string) => !known.has(id));
         lostTurns.push({ turnId, reason: `commit ${outcome?.code ?? outcome?.status ?? "unknown"}`,
           undeclaredEndpoints: [...new Set(undeclared)], patch: parsed.patch });
       }
