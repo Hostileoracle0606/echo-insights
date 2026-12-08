@@ -16,10 +16,12 @@ const flag = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 
 const dir = join(root, 'eval/stages/data', args.includes('--smoke') ? 'smoke' : '', flag('--split') ?? 'test');
 const records = readFileSync(join(dir, 'worlds.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
 
+const manifestOf = () => (existsSync(join(dir, 'manifest.json')) ? JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')) : {});
+
 if (command === 'page') {
   const batch = flag('--batch');
   const sample = batch
-    ? proportionalSample(records, { batch: 50, seed: 1, index: Number(batch) })
+    ? proportionalSample(records, { batch: 50, seed: 1, index: Number(batch), exclude: manifestOf().removedDuplicateQueries ?? [] })
     : reviewSample(records, { perFamily: Number(flag('--per-family') ?? 10), seed: 1 });
   writeFileSync(join(dir, batch ? `review-sample-batch${batch}.json` : 'review-sample.json'), `${JSON.stringify(sample, null, 2)}\n`);
   writeFileSync(join(dir, 'review.html'), reviewPage(sample));

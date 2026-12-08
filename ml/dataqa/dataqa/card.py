@@ -63,10 +63,15 @@ def evaluate(card: dict) -> tuple[list[str], list[str]]:
     gold_mix = "gold" in (lin.get("labelSources") or []) and lin.get("evaluatedOn") == "gold"
     if s["purpose"] == "training" and (lin.get("labelDepth") or 0) >= 1 and not gold_mix:
         violations.append("training labels must be depth 0")
-    if (lin.get("inputDepth") or 0) >= 1:
+    # A split whose only model hop is its writer (depth 1, no pipeline) is covered by its label-error estimate.
+    deep = (lin.get("inputDepth") or 0) >= 2 or bool(lin.get("inputFromProductionPipeline"))
+    if deep:
+        if not card["upstream"]:
+            violations.append("inputs from a model stage need upstream error rates")
         for u in card["upstream"]:
-            if not isinstance(u.get("upper95"), (int, float)):
-                violations.append(f"upstream stage {u.get('stage', '?')} is missing upper95")
+            for key in ("measuredErrorRate", "upper95"):
+                if not isinstance(u.get(key), (int, float)):
+                    violations.append(f"inputs from a model stage need upstream error rates: stage {u.get('stage', '?')} is missing {key}")
     return violations, warnings
 
 

@@ -40,12 +40,15 @@ export function reviewSample(records, { perFamily = 10, seed = 1 } = {}) {
 
 /**
  * Batch `index` (1-based) of a sample proportional to kept counts per family
- * (largest remainder, at least one per family). Each family's items are shuffled
+ * (largest remainder, at least one per family). `exclude` lists removed query ids
+ * (manifest.removedDuplicateQueries); they are neither sampled nor counted. Each family's items are shuffled
  * once with the seed and batches take consecutive slices, so batches never overlap.
  */
-export function proportionalSample(records, { batch = 50, seed = 1, index = 1 } = {}) {
+export function proportionalSample(records, { batch = 50, seed = 1, index = 1, exclude = [] } = {}) {
+  const removed = new Set(exclude);
   const byFamily = new Map();
   for (const item of collectItems(records, rng(seed))) {
+    if (removed.has(item.queryId)) continue;
     if (!byFamily.has(item.family)) byFamily.set(item.family, []);
     byFamily.get(item.family).push(item);
   }

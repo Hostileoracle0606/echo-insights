@@ -15,6 +15,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { PlanLimitReached, assertPlanAuth, createPlanRunner } from "../../lib/claude-plan.mjs";
+import { familyLoss } from "./familyloss.mjs";
 import { dedupe, leakageReport } from "./leakage.mjs";
 import { SPLITS } from "./names.mjs";
 import { WorldSchema } from "./schema.mjs";
@@ -47,6 +48,7 @@ const saveCache = () => writeFileSync(cachePath, `${JSON.stringify(cacheData)}\n
 
 const existing = new Map(readJsonl(worldsPath).map((w) => [w.world.id, w]));
 const dropped: Array<{ id: string; errors: string[] }> = [];
+const droppedWorlds: any[] = [];
 let stopped: string | null = null;
 
 await assertPlanAuth();
@@ -58,13 +60,13 @@ async function worker() {
   while (todo.length && !stopped) {
     const world = todo.shift()!;
     const parsed = WorldSchema.safeParse(world);
-    if (!parsed.success) { dropped.push({ id: world.id, errors: [`schema: ${parsed.error.issues[0]?.message}`] }); continue; }
+    if (!parsed.success) { droppedWorlds.push(world); dropped.push({ id: world.id, errors: [`schema: ${parsed.error.issues[0]?.message}`] }); continue; }
     try {
       const written = await writeWorld({ world, runner, cache });
       existing.set(world.id, { world, written });
       console.log(`build ${world.id}: ${written.turns.length} turns, ${written.queries.length} questions`);
     } catch (error) {
-      if (error instanceof WorldDropped) { dropped.push({ id: world.id, errors: error.errors }); console.log(`build ${world.id}: dropped`); continue; }
+      if (error instanceof WorldDropped) { droppedWorlds.push(world); dropped.push({ id: world.id, errors: error.errors }); console.log(`build ${world.id}: dropped`); continue; }
       if (error instanceof PlanLimitReached) { stopped = error.message; break; }
       throw error;
     } finally {
@@ -121,11 +123,8 @@ const manifest = {
   inputFromProductionPipeline: false,
   upstream: [],
   purpose: "eval",
-  // Per question family: queries generated vs kept after dedup (this build has no leakage removal).
-  familyLoss: Object.fromEntries([...new Set(records.flatMap((r) => r.world.queries.map((q: { family: string }) => q.family)))].map((f) => {
-    const all = records.flatMap((r) => r.world.queries).filter((q: { family: string }) => q.family === f);
-    return [f, { generated: all.length, kept: all.filter((q: { id: string }) => keptIds.has(q.id)).length }];
-  })),
+  // Per question family: queries generated (kept worlds plus dropped ones) vs kept after world drops and dedup; this build has no leakage removal.
+  familyLoss: familyLoss(records, droppedWorlds, keptIds),
 };
 writeFileSync(join(dir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 console.log(`build ${split}: ${records.length} worlds, ${manifest.counts.queries} questions, ${dropped.length} dropped, leakage ${leakage.length ? `${leakage.length} collisions` : "clean"}${stopped ? `; stopped by plan limit (${stopped})` : ""}`);

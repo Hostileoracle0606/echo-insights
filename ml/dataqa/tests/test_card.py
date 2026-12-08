@@ -61,20 +61,27 @@ def test_teacher_labels_with_gold_allowed(tmp_path):
 
 
 def test_pipeline_inputs_allowed_and_recorded(tmp_path):
-    c = card(base(inputDepth=2, inputFromProductionPipeline=True), tmp_path)
+    up = [{"stage": "extract", "measuredErrorRate": 0.02, "upper95": 0.03}]
+    c = card(base(inputDepth=2, inputFromProductionPipeline=True, upstream=up), tmp_path)
     assert check_card(c) == []
     assert c["lineage"]["inputDepth"] == 2 and c["lineage"]["inputFromProductionPipeline"] is True
 
 
+def test_deep_inputs_need_upstream_entries(tmp_path):
+    for kw in ({"inputDepth": 2}, {"inputFromProductionPipeline": True}):
+        assert "inputs from a model stage need upstream error rates" in check_card(card(base(upstream=[], **kw), tmp_path))
+    assert check_card(card(base(inputDepth=1, inputFromProductionPipeline=False, upstream=[]), tmp_path)) == []
+
+
 def test_deep_inputs_need_upstream_rate(tmp_path):
-    c = card(base(inputDepth=2, upstream=[{"stage": "extract", "upper95": 0.03}, {"stage": "summarize"}]), tmp_path)
+    c = card(base(inputDepth=2, upstream=[{"stage": "extract", "measuredErrorRate": 0.01, "upper95": 0.03}, {"stage": "summarize"}]), tmp_path)
     v = check_card(c)
     assert any("summarize" in x and "upper95" in x for x in v)
     assert not any("extract" in x for x in v)
 
 
 def test_propagation_floor(tmp_path):
-    c = card(base(inputDepth=2, upstream=[{"stage": "a", "upper95": 0.03}, {"stage": "b", "upper95": 0.02}]), tmp_path)
+    c = card(base(inputDepth=2, upstream=[{"stage": "a", "measuredErrorRate": 0.01, "upper95": 0.03}, {"stage": "b", "measuredErrorRate": 0.01, "upper95": 0.02}]), tmp_path)
     assert c["uncertaintyFloor"] == 0.05
 
 

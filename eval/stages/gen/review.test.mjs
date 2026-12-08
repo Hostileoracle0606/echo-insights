@@ -80,3 +80,12 @@ test('proportionalSample gives every family present at least one item', () => {
   assert.ok(s.some((x) => x.family === 'tiny'));
   assert.equal(s.length, 50);
 });
+
+test('proportionalSample never samples removed queries and allocates on kept counts', () => {
+  const recs = sizedRecords({ big: 50, small: 50 });
+  const exclude = Array.from({ length: 40 }, (_, i) => `big-${i}`);
+  const s = proportionalSample(recs, { batch: 50, seed: 3, exclude });
+  assert.ok(s.every((x) => !exclude.includes(x.queryId)));
+  assert.equal(s.filter((x) => x.family === 'big').length, 8); // 10 of 60 kept: 8.3 of 50
+  assert.equal(s.filter((x) => x.family === 'small').length, 42);
+});
