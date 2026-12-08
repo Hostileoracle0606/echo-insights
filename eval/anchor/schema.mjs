@@ -53,7 +53,6 @@ export function validateAnchor(rows) {
     if (!isStr(r.writtenAt) || Number.isNaN(Date.parse(r.writtenAt))) errs.push(`${at}: writtenAt must be an ISO date`);
     if (!Array.isArray(r.history) || r.history.length === 0 || !r.history.every((h) => isObj(h) && Number.isInteger(h.session) && Array.isArray(h.turns) && h.turns.length > 0 && h.turns.every(isStr))) errs.push(`${at}: history must be [{ session, turns: string[] }]`);
     if (!isStr(r.ask)) errs.push(`${at}: ask missing`);
-    if (!('resolved' in r)) errs.push(`${at}: resolved missing`);
 
     let entityIds = null;
     if (r.kind === 'alias') {
@@ -61,23 +60,39 @@ export function validateAnchor(rows) {
       else entityIds = new Set(r.entities.map((e) => e.id));
     }
 
-    if (!Array.isArray(r.labels) || !r.labels.every((l) => isObj(l) && ['owner', 'second'].includes(l.by) && l.value !== undefined && l.value !== null)) {
-      errs.push(`${at}: labels must be [{ by: 'owner'|'second', value }]`);
+    const checkLabel = (l, where) => {
+      const e = [];
+      if (!isObj(l)) return [`${where}: must be an object`];
+      if (!CLASSES[r.kind]?.includes(l.verdictClass)) e.push(`${where}: verdictClass must be one of ${(CLASSES[r.kind] ?? []).join('|')}`);
+      if (l.value === undefined || l.value === null) { e.push(`${where}: value missing`); return e; }
+      if (r.kind === 'memory') e.push(...memoryValueErrors(l.value, where));
+      else if (r.kind === 'alias') {
+        const id = isObj(l.value) ? l.value.entityId : undefined;
+        const needs = l.verdictClass === 'same' || l.verdictClass === 'pick';
+        if (!isObj(l.value)) e.push(`${where}: alias value must be an object`);
+        else if (id != null && !isStr(id)) e.push(`${where}: entityId must be a string`);
+        else if (id != null && entityIds && !entityIds.has(id)) e.push(`${where}: entityId '${id}' is not one of the row's entities`);
+        else if (id == null && needs) e.push(`${where}: entityId required for ${l.verdictClass}`);
+      }
+      return e;
+    };
+
+    if (!Array.isArray(r.labels) || !r.labels.every((l) => isObj(l) && ['owner', 'second'].includes(l.by))) {
+      errs.push(`${at}: labels must be [{ by: 'owner'|'second', verdictClass, value }]`);
       return;
     }
     const bys = r.labels.map((l) => l.by);
     if (!bys.includes('owner')) errs.push(`${at}: needs an owner label`);
     if (new Set(bys).size !== bys.length) errs.push(`${at}: at most one label per labeller`);
-    for (const l of r.labels) {
-      if (r.kind === 'memory') errs.push(...memoryValueErrors(l.value, `${at} ${l.by} label`));
-      else if (r.kind === 'alias') {
-        const id = isObj(l.value) ? l.value.entityId : undefined;
-        const needs = r.verdictClass === 'same' || r.verdictClass === 'pick';
-        if (!isObj(l.value)) errs.push(`${at} ${l.by} label: alias value must be an object`);
-        else if (id != null && entityIds && !entityIds.has(id)) errs.push(`${at} ${l.by} label: entityId '${id}' is not one of the row's entities`);
-        else if (id != null && !isStr(id)) errs.push(`${at} ${l.by} label: entityId must be a string`);
-        else if (id == null && needs) errs.push(`${at} ${l.by} label: entityId required for ${r.verdictClass}`);
-      }
+    for (const l of r.labels) errs.push(...checkLabel(l, `${at} ${l.by} label`));
+
+    const owner = r.labels.find((l) => l.by === 'owner');
+    const second = r.labels.find((l) => l.by === 'second');
+    if (!isObj(r.resolved)) errs.push(`${at}: resolved must be a label { verdictClass, value }`);
+    else {
+      errs.push(...checkLabel(r.resolved, `${at} resolved`));
+      const disagree = owner && second && owner.verdictClass !== second.verdictClass;
+      if (owner && !disagree && r.resolved.verdictClass !== owner.verdictClass) errs.push(`${at}: resolved.verdictClass must equal the owner's when there is no disagreement`);
     }
   });
 

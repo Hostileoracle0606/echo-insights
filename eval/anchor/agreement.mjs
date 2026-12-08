@@ -38,22 +38,26 @@ export function sampleForSecond(rows, { n = 40, seed = 7 } = {}) {
   return out;
 }
 
-/** Cohen's kappa over the label values of rows carrying both an owner and a second label. */
+/**
+ * Cohen's kappa over the verdict classes of rows carrying both an owner and a second label.
+ * valueAgreement is reported separately (labels' values compared as canonical JSON).
+ */
 export function interAnnotator(rows) {
   const pairs = [];
   for (const r of rows) {
     const o = r.labels?.find((l) => l.by === 'owner');
     const s = r.labels?.find((l) => l.by === 'second');
-    if (o && s) pairs.push({ id: r.id, a: canon(o.value), b: canon(s.value) });
+    if (o && s) pairs.push({ id: r.id, a: o.verdictClass, b: s.verdictClass, va: canon(o.value), vb: canon(s.value) });
   }
   const n = pairs.length;
-  if (n === 0) return { kappa: null, rawAgreement: null, n: 0, disagreements: [] };
+  if (n === 0) return { kappa: null, rawAgreement: null, valueAgreement: null, n: 0, disagreements: [] };
   const disagreements = pairs.filter((p) => p.a !== p.b).map((p) => p.id);
   const po = (n - disagreements.length) / n;
+  const valueAgreement = pairs.filter((p) => p.va === p.vb).length / n;
   const ca = {}; const cb = {};
   for (const p of pairs) { ca[p.a] = (ca[p.a] ?? 0) + 1; cb[p.b] = (cb[p.b] ?? 0) + 1; }
   let pe = 0;
   for (const k of Object.keys(ca)) pe += (ca[k] / n) * ((cb[k] ?? 0) / n);
   const kappa = pe >= 1 ? (po === 1 ? 1 : 0) : (po - pe) / (1 - pe);
-  return { kappa, rawAgreement: po, n, disagreements };
+  return { kappa, rawAgreement: po, valueAgreement, n, disagreements };
 }

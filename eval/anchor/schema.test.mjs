@@ -15,18 +15,19 @@ function memRow(i, verdictClass, extra = {}) {
     id: `m${i}`, kind: 'memory', verdictClass, author: 'human', writtenAt: '2026-12-01T10:00:00Z',
     history: [{ session: 1, turns: ['Mira Voss moved to Lisbon.'] }],
     ask: 'Where does Mira live?',
-    labels: [{ by: 'owner', value: { expect_retrieved: ['Mira Voss'] } }],
-    resolved: true, ...extra,
+    labels: [{ by: 'owner', verdictClass, value: { expect_retrieved: ['Mira Voss'] } }],
+    resolved: { verdictClass, value: { expect_retrieved: ['Mira Voss'] } }, ...extra,
   };
 }
+const valueFor = (c) => ({ entityId: c === 'same' || c === 'pick' ? 'e1' : null });
 function aliasRow(i, verdictClass, extra = {}) {
   return {
     id: `a${i}`, kind: 'alias', verdictClass, author: 'human', writtenAt: '2026-12-01T10:00:00Z',
     history: [{ session: 1, turns: ['Talked with Dana about the launch.'] }],
     entities: [{ id: 'e1', name: 'Dana Orlov' }],
     ask: 'Is Dana the same as D. Orlov?',
-    labels: [{ by: 'owner', value: { entityId: 'e1' } }],
-    resolved: true, ...extra,
+    labels: [{ by: 'owner', verdictClass, value: valueFor(verdictClass) }],
+    resolved: { verdictClass, value: valueFor(verdictClass) }, ...extra,
   };
 }
 const balancedMemory = (n) => Array.from({ length: n }, (_, i) => memRow(i, MEM[i % 3]));
@@ -47,12 +48,12 @@ test('rejects a duplicate id', () => {
 });
 
 test('rejects a row with no owner label', () => {
-  const errs = validateAnchor([memRow(1, 'correct', { labels: [{ by: 'second', value: { expect_retrieved: ['x'] } }] })]);
+  const errs = validateAnchor([memRow(1, 'correct', { labels: [{ by: 'second', verdictClass: 'correct', value: { expect_retrieved: ['x'] } }] })]);
   assert.ok(errs.some((e) => /owner/.test(e)));
 });
 
 test('rejects an alias entityId that is not one of its declared entities', () => {
-  const errs = validateAnchor([aliasRow(1, 'same', { labels: [{ by: 'owner', value: { entityId: 'zzz' } }] })]);
+  const errs = validateAnchor([aliasRow(1, 'same', { labels: [{ by: 'owner', verdictClass: 'same', value: { entityId: 'zzz' } }] })]);
   assert.ok(errs.some((e) => /entityId/.test(e)));
 });
 
@@ -99,11 +100,13 @@ test('sampleForSecond is seeded and returns 40 distinct ids', () => {
 
 test('interAnnotator on 10 rows with 8 agreeing', () => {
   const rows = Array.from({ length: 10 }, (_, i) => {
-    const second = i < 8 ? { expect_retrieved: ['Mira Voss'] } : { expect_retrieved: ['Someone Else'] };
-    return memRow(i, 'correct', { labels: [{ by: 'owner', value: { expect_retrieved: ['Mira Voss'] } }, { by: 'second', value: second }] });
+    const second = { expect_retrieved: ['Mira Voss'] };
+    const secondClass = i < 8 ? 'correct' : 'stale';
+    return memRow(i, 'correct', { labels: [{ by: 'owner', verdictClass: 'correct', value: { expect_retrieved: ['Mira Voss'] } }, { by: 'second', verdictClass: secondClass, value: second }] });
   });
   const r = interAnnotator(rows);
   assert.equal(r.rawAgreement, 0.8);
+  assert.equal(r.valueAgreement, 0.8);
   assert.equal(r.n, 10);
   assert.deepEqual(r.disagreements, ['m8', 'm9']);
   assert.ok(Number.isFinite(r.kappa));
@@ -112,4 +115,63 @@ test('interAnnotator on 10 rows with 8 agreeing', () => {
 test('interAnnotator ignores rows without a second label', () => {
   const r = interAnnotator([memRow(1, 'correct')]);
   assert.equal(r.n, 0);
+});
+
+test('owner new vs second ambiguous is a disagreement', () => {
+  const r = aliasRow(1, 'new', { labels: [
+    { by: 'owner', verdictClass: 'new', value: { entityId: null } },
+    { by: 'second', verdictClass: 'ambiguous', value: { entityId: null } },
+  ], resolved: { verdictClass: 'ambiguous', value: { entityId: null } } });
+  const a = interAnnotator([r]);
+  assert.equal(a.rawAgreement, 0);
+  assert.deepEqual(a.disagreements, ['a1']);
+  assert.equal(a.valueAgreement, 1);
+});
+
+test('differently worded memory values with the same verdict agree', () => {
+  const r = memRow(1, 'correct', { labels: [
+    { by: 'owner', verdictClass: 'correct', value: { expect_retrieved: ['Mira Voss'] } },
+    { by: 'second', verdictClass: 'correct', value: { expect_retrieved: ['Mira'] } },
+  ] });
+  const a = interAnnotator([r]);
+  assert.equal(a.rawAgreement, 1);
+  assert.equal(a.valueAgreement, 0);
+});
+
+test('every label needs a verdictClass of the row kind', () => {
+  const r = memRow(1, 'correct');
+  delete r.labels[0].verdictClass;
+  assert.ok(validateAnchor([r]).some((e) => /verdictClass/.test(e)));
+  assert.ok(validateAnchor([memRow(2, 'correct', { labels: [{ by: 'owner', verdictClass: 'same', value: { expect_retrieved: ['x'] } }] })]).some((e) => /verdictClass/.test(e)));
+});
+
+test('resolved must be a valid label, not true', () => {
+  assert.ok(validateAnchor([memRow(1, 'correct', { resolved: true })]).some((e) => /resolved/.test(e)));
+  assert.ok(validateAnchor([memRow(1, 'correct', { resolved: null })]).some((e) => /resolved/.test(e)));
+  assert.ok(validateAnchor([memRow(1, 'correct', { resolved: { verdictClass: 'correct', value: {} } })]).some((e) => /resolved/.test(e)));
+});
+
+test('resolved equals the owner verdict when there is no second label or they agree', () => {
+  assert.ok(validateAnchor([memRow(1, 'correct', { resolved: { verdictClass: 'stale', value: { expect_retrieved: ['x'] } } })]).some((e) => /resolved.verdictClass must equal/.test(e)));
+  const both = (resolvedClass) => memRow(2, 'correct', {
+    labels: [
+      { by: 'owner', verdictClass: 'correct', value: { expect_retrieved: ['x'] } },
+      { by: 'second', verdictClass: 'correct', value: { expect_retrieved: ['x'] } },
+    ],
+    resolved: { verdictClass: resolvedClass, value: { expect_retrieved: ['x'] } },
+  });
+  assert.deepEqual(validateAnchor([both('correct')]), []);
+  assert.ok(validateAnchor([both('abstain')]).some((e) => /resolved.verdictClass must equal/.test(e)));
+});
+
+test('on disagreement resolved may pick either class but must be valid', () => {
+  const dis = (resolved) => memRow(3, 'correct', {
+    labels: [
+      { by: 'owner', verdictClass: 'correct', value: { expect_retrieved: ['x'] } },
+      { by: 'second', verdictClass: 'stale', value: { expect_retrieved: ['x'] } },
+    ],
+    resolved,
+  });
+  assert.deepEqual(validateAnchor([dis({ verdictClass: 'stale', value: { expect_retrieved: ['x'] } })]), []);
+  assert.ok(validateAnchor([dis(null)]).some((e) => /resolved/.test(e)));
 });
