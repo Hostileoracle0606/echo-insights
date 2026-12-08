@@ -236,3 +236,22 @@ test('R17: runCalibration does not rewrite files on reuse', async () => {
   assert.equal(readFileSync(join(dir, 'calibration-log.jsonl'), 'utf8').trim().split('\n').length, 1);
   assert.equal(JSON.parse(readFileSync(join(dir, 'calibration.json'), 'utf8')).length, 1);
 });
+
+test('R18 extended: abstain and stale memory rows without stale text or a distractor are skipped for kind memory', async () => {
+  const bare = (verdictClass, value) => {
+    const r = memoryRow(T0, verdictClass);
+    r.resolved = { verdictClass, value };
+    r.labels = [{ by: 'owner', ...r.resolved }];
+    return r;
+  };
+  const abstain = bare('abstain', { expect_retrieved: [] });
+  const stale = bare('stale', { expect_retrieved: ['Dalton'] });
+  const anchor = [...rows(3, T0), abstain, stale];
+  const seen = new Set();
+  const mem = await calibrate({ runner, anchorRows: anchor, kind: 'memory', rubric: 'R1', log: [], judgeOne: async (i) => { seen.add(i.rowId); return i.expect; } });
+  assert.equal(mem.n, 3);
+  assert.equal(mem.skipped, 2);
+  assert.ok(!seen.has(abstain.id) && !seen.has(stale.id));
+  const stage = await calibrate({ runner, anchorRows: anchor, kind: 'stage', rubric: 'S', log: [], judgeOne: perfect });
+  assert.equal(stage.n, 5);
+});

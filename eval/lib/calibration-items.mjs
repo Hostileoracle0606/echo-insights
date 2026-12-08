@@ -71,13 +71,13 @@ function aliasItems(row) {
 }
 
 /**
- * R18: the memory probe judge only rules "stale", so a memory row of class
- * `correct` needs a distractor (expect_not_retrieved or stale_text) to build a
+ * R18: the memory probe judge only rules "stale", so a memory row of any
+ * class needs stale_text or a distractor (expect_not_retrieved) to build a
  * contradicting candidate that judge can catch. Without one it is skipped for
  * kind 'memory' (the stage judge can still use it).
  */
 export function usableFor(kind, row) {
-  if (kind !== 'memory' || row.kind !== 'memory' || row.resolved?.verdictClass !== 'correct') return true;
+  if (kind !== 'memory' || row.kind !== 'memory') return true;
   const v = row.resolved.value ?? {};
   return list(v.expect_not_retrieved).length > 0 || list(v.stale_text).length > 0;
 }

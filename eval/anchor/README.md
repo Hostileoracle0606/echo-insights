@@ -15,7 +15,7 @@
 Each label asserts a verdict class. Agreement and kappa are computed on those classes (value-level agreement is reported separately). `resolved` is the final label Task 6 calibrates against: with no second label, or agreeing labels, it carries the owner's class; on disagreement it carries the class agreed in discussion.
 
 - `kind: "memory"`: `value` has the memory probe shape from `eval/memory/scenarios/*.json`: `expect_retrieved`, and optionally `expect_not_retrieved`, `stale_text`, `expect_status`, `expect_ambiguity`.
-- On memory rows of class `correct`, include a distractor: an `expect_not_retrieved` name or `stale_text`. The memory judge only rules on stale facts, so without a distractor the row cannot test it and is skipped for memory-judge calibration (it still counts for the stage judge).
+- Every memory row, whatever its class (`correct`, `stale`, `abstain`), needs `stale_text` or a distractor (an `expect_not_retrieved` name). The memory judge only rules on stale facts, so a row with neither cannot test it and is skipped for memory-judge calibration (it still counts for the stage judge).
 - `kind: "alias"`: the row also carries `entities: [{ id, name }]`, the people the history introduces. `value` is `{ entityId }` and must name one of those ids (it may be null for `new` and `ambiguous`).
 - Every row has an `owner` label. Rows in the second-labeller sample also get a `second` label.
 
