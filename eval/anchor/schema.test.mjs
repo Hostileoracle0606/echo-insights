@@ -106,7 +106,7 @@ test('interAnnotator on 10 rows with 8 agreeing', () => {
   });
   const r = interAnnotator(rows);
   assert.equal(r.rawAgreement, 0.8);
-  assert.equal(r.valueAgreement, 0.8);
+  assert.equal(r.valueAgreement, 1);
   assert.equal(r.n, 10);
   assert.deepEqual(r.disagreements, ['m8', 'm9']);
   assert.ok(Number.isFinite(r.kappa));

@@ -10,7 +10,9 @@
 
 ## Row format (one JSON object per line)
 
-`{ id, kind, verdictClass, author: "human", writtenAt, history: [{ session, turns: string[] }], ask, labels: [{ by: "owner"|"second", value }], resolved }`
+`{ id, kind, verdictClass, author: "human", writtenAt, history: [{ session, turns: string[] }], ask, labels: [{ by: "owner"|"second", verdictClass, value }], resolved: { verdictClass, value } }`
+
+Each label asserts a verdict class. Agreement and kappa are computed on those classes (value-level agreement is reported separately). `resolved` is the final label Task 6 calibrates against: with no second label, or agreeing labels, it carries the owner's class; on disagreement it carries the class agreed in discussion.
 
 - `kind: "memory"`: `value` has the memory probe shape from `eval/memory/scenarios/*.json`: `expect_retrieved`, and optionally `expect_not_retrieved`, `stale_text`, `expect_status`, `expect_ambiguity`.
 - `kind: "alias"`: the row also carries `entities: [{ id, name }]`, the people the history introduces. `value` is `{ entityId }` and must name one of those ids (it may be null for `new` and `ambiguous`).
