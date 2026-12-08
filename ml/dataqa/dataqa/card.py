@@ -1,0 +1,94 @@
+"""Data card for a built split: lineage, label-error gate, uncertainty floor.
+
+    uv run python -m dataqa.card <split_dir>   # writes card.json, exit 1 on violations
+"""
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+from dataqa.label_error import label_error
+
+GATED_SPLITS = ("test", "val")
+
+
+def _sha256(path: Path) -> str | None:
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
+
+
+def build_card(split_dir: Path) -> dict:
+    split_dir = Path(split_dir)
+    m = json.loads((split_dir / "manifest.json").read_text())
+    worlds = split_dir / "worlds.jsonl"
+    upstream = m.get("upstream") or []
+    floor = round(sum(u["upper95"] for u in upstream if isinstance(u.get("upper95"), (int, float))), 6)
+    card = {
+        "summary": {"split": m.get("split"), "smoke": m.get("smoke", False), "synthetic": m.get("synthetic", True),
+                    "purpose": m.get("purpose", "eval"), "generatorCommit": m.get("generatorCommit")},
+        "version": m.get("version"),
+        "writers": m.get("writers"),
+        "lineage": {"labelDepth": m.get("labelDepth"), "inputDepth": m.get("inputDepth"),
+                    "inputFromProductionPipeline": m.get("inputFromProductionPipeline"),
+                    "labelSources": m.get("labelSources"), "evaluatedOn": m.get("evaluatedOn"),
+                    "promptSha256": m.get("promptSha256")},
+        "counts": m.get("counts"),
+        "filters": {"familyLoss": m.get("familyLoss"), "removedDuplicateQueries": len(m.get("removedDuplicateQueries") or []),
+                    "droppedWorlds": len(m.get("droppedWorlds") or []), "leakage": m.get("leakage")},
+        "labelError": label_error(m),
+        "upstream": upstream,
+        "uncertaintyFloor": floor,  # sum of upstream upper95 bounds; the label-error bound is reported separately
+        "splitHashes": {"worlds.jsonl": _sha256(worlds)},
+        "fidelity": None,     # Task 9
+        "anchor": None,       # Task 6
+        "calibration": None,  # Task 6
+    }
+    card["warnings"] = evaluate(card)[1]
+    return card
+
+
+def evaluate(card: dict) -> tuple[list[str], list[str]]:
+    """Returns (violations, warnings)."""
+    violations: list[str] = []
+    warnings: list[str] = []
+    s, lin = card["summary"], card["lineage"]
+    if not card.get("writers"):
+        violations.append("unknown lineage: writers missing")
+    gated = s["split"] in GATED_SPLITS
+    le = card["labelError"]
+    if le["status"] == "unreviewed":
+        (violations if gated else warnings).append("unreviewed")
+    elif le["status"] != "pass":
+        msg = f"label error {le['status']}: {le['point']:.3f} of {le['reviewed']} reviewed (upper95 {le['upper95']:.3f})"
+        (violations if gated else warnings).append(msg)
+    gold_mix = "gold" in (lin.get("labelSources") or []) and lin.get("evaluatedOn") == "gold"
+    if s["purpose"] == "training" and (lin.get("labelDepth") or 0) >= 1 and not gold_mix:
+        violations.append("training labels must be depth 0")
+    if (lin.get("inputDepth") or 0) >= 1:
+        for u in card["upstream"]:
+            if not isinstance(u.get("upper95"), (int, float)):
+                violations.append(f"upstream stage {u.get('stage', '?')} is missing upper95")
+    return violations, warnings
+
+
+def check_card(card: dict) -> list[str]:
+    return evaluate(card)[0]
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) != 1:
+        print("usage: python -m dataqa.card <split_dir>", file=sys.stderr)
+        return 2
+    split_dir = Path(argv[0])
+    card = build_card(split_dir)
+    (split_dir / "card.json").write_text(json.dumps(card, indent=2) + "\n")
+    violations = check_card(card)
+    for w in card["warnings"]:
+        print(f"warning: {w}")
+    for v in violations:
+        print(f"violation: {v}")
+    print(f"card: {split_dir / 'card.json'} ({len(violations)} violations)")
+    return 1 if violations else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

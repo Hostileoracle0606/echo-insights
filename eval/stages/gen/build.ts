@@ -9,6 +9,7 @@
  * Fails (exit 1) when any text collides with another split (leakage.mjs).
  */
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,6 +19,7 @@ import { dedupe, leakageReport } from "./leakage.mjs";
 import { SPLITS } from "./names.mjs";
 import { WorldSchema } from "./schema.mjs";
 import { makeWorld } from "./world.mjs";
+import { archiveVersion, versionId } from "./versions.mjs";
 import { WorldDropped, writeWorld } from "./write.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -78,7 +80,10 @@ const queryItems = records.flatMap((r) => r.written.queries.map((q: { id: string
 const keptIds = new Set(dedupe(queryItems).map((q) => q.id));
 const removedDuplicates = queryItems.filter((q) => !keptIds.has(q.id)).map((q) => q.id);
 
-writeFileSync(worldsPath, records.map((r) => JSON.stringify(r)).join("\n") + (records.length ? "\n" : ""));
+// Immutable versions: keep the previous build under versions/<id>/ before overwriting.
+const archivedVersion = archiveVersion(dir);
+const worldsText = records.map((r) => JSON.stringify(r)).join("\n") + (records.length ? "\n" : "");
+writeFileSync(worldsPath, worldsText);
 
 // Leakage against every other split already built (same data root).
 const items = (recs: any[]) => recs.flatMap((r) => [
@@ -107,6 +112,20 @@ const manifest = {
   removedDuplicateQueries: removedDuplicates,
   leakage: leakage.length ? leakage : "clean",
   stoppedByPlanLimit: stopped,
+  version: versionId(split, worldsText),
+  previousVersion: archivedVersion,
+  writers: [{ family: "anthropic", model: "opus", share: 1 }],
+  promptSha256: createHash("sha256").update(readFileSync(join(root, "eval/stages/gen/prompts.mjs"))).digest("hex"),
+  labelDepth: 0,
+  inputDepth: 1,
+  inputFromProductionPipeline: false,
+  upstream: [],
+  purpose: "eval",
+  // Per question family: queries generated vs kept after dedup (this build has no leakage removal).
+  familyLoss: Object.fromEntries([...new Set(records.flatMap((r) => r.world.queries.map((q: { family: string }) => q.family)))].map((f) => {
+    const all = records.flatMap((r) => r.world.queries).filter((q: { family: string }) => q.family === f);
+    return [f, { generated: all.length, kept: all.filter((q: { id: string }) => keptIds.has(q.id)).length }];
+  })),
 };
 writeFileSync(join(dir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 console.log(`build ${split}: ${records.length} worlds, ${manifest.counts.queries} questions, ${dropped.length} dropped, leakage ${leakage.length ? `${leakage.length} collisions` : "clean"}${stopped ? `; stopped by plan limit (${stopped})` : ""}`);

@@ -49,3 +49,34 @@ test('the review page embeds the sample and is labelled synthetic', () => {
   assert.match(html, /<script>/);
   assert.ok(!html.includes('</script><script'), 'sample JSON cannot break out of its script tag');
 });
+
+import { proportionalSample } from './review.mjs';
+
+function sizedRecords(sizes) {
+  return Object.entries(sizes).map(([family, n], r) => ({
+    world: {
+      id: `w${r}`, finalGraph: { entities: [{ id: 'e', name: 'E' }] },
+      queries: Array.from({ length: n }, (_, i) => ({ id: `${family}-${i}`, family, intent: 'i', answer: 'a', answerable: true, gold: [{ entityId: 'e', relevance: 2 }] })),
+    },
+    written: { turns: [{ session: 1, text: 't' }], queries: Array.from({ length: n }, (_, i) => ({ id: `${family}-${i}`, text: 'q' })) },
+  }));
+}
+
+test('proportionalSample allocates a batch of 50 by kept counts, seeded, batches disjoint', () => {
+  const recs = sizedRecords({ big: 90, small: 10 });
+  const s = proportionalSample(recs, { batch: 50, seed: 7 });
+  const count = (sample, f) => sample.filter((x) => x.family === f).length;
+  assert.equal(s.length, 50);
+  assert.equal(count(s, 'big'), 45);
+  assert.equal(count(s, 'small'), 5);
+  assert.deepEqual(s, proportionalSample(recs, { batch: 50, seed: 7 }));
+  const s2 = proportionalSample(recs, { batch: 50, seed: 7, index: 2 });
+  const ids1 = new Set(s.map((x) => x.queryId));
+  assert.ok(s2.every((x) => !ids1.has(x.queryId)));
+});
+
+test('proportionalSample gives every family present at least one item', () => {
+  const s = proportionalSample(sizedRecords({ big: 1000, tiny: 2 }), { batch: 50, seed: 1 });
+  assert.ok(s.some((x) => x.family === 'tiny'));
+  assert.equal(s.length, 50);
+});
