@@ -19,13 +19,26 @@ export const ALIAS_KINDS = ['same', 'pick', 'new', 'ambiguous'];
 // Same lists as world.mjs (a namesake looks like any other person of the split).
 const ROLES = ['nurse', 'teacher', 'carpenter', 'pharmacist', 'data analyst', 'paramedic', 'librarian', 'architect', 'chef', 'accountant', 'physiotherapist', 'sound engineer'];
 const BONDS = ['friend', 'sister', 'brother', 'cousin', 'neighbour', 'old classmate', 'coworker', 'climbing partner'];
-const NEW_CONTEXTS = ['a new neighbour', 'someone new at work', 'a new climbing partner', 'a new flatmate', 'someone from a new evening class', 'a friend of a friend'];
+// Wording handed to the writer, disjoint per split (like PHRASING_SETS in write.mjs): with one shared list,
+// test lines repeated val lines word for word apart from the name, and the cross-split leakage check flagged them.
+// How a just-met person came into the user's life.
+export const NEW_CONTEXTS = {
+  val: ['a new neighbour', 'someone new at work', 'a new climbing partner', 'a new flatmate', 'someone from a new evening class', 'a friend of a friend'],
+  test: ["someone at a friend's barbecue", 'a new teammate on the five-a-side team', 'the new tenant downstairs', 'a parent at the school gate', 'someone from the new book club', 'a new volunteer at the food bank'],
+};
 // Everyday moments that say nothing about who a person is (used for ambiguous cases, and as colour for the others).
-const MOMENTS = [
-  'sent you a funny photo', 'is coming over for dinner on Friday', 'lent you an umbrella', 'called you last night',
-  'recommended a podcast', 'was in a great mood today', 'borrowed your bike pump', 'asked you for a lift on Saturday',
-  'remembered your birthday', 'texted you about the weekend', 'had a cold all week', 'is learning to bake bread',
-];
+export const MOMENTS = {
+  val: [
+    'sent you a funny photo', 'is coming over for dinner on Friday', 'lent you an umbrella', 'called you last night',
+    'recommended a podcast', 'was in a great mood today', 'borrowed your bike pump', 'asked you for a lift on Saturday',
+    'remembered your birthday', 'texted you about the weekend', 'had a cold all week', 'is learning to bake bread',
+  ],
+  test: [
+    'fixed your squeaky gate', 'just got a puppy', 'won the pub quiz on Tuesday', 'is training for a half marathon',
+    'dropped off some homemade jam', 'missed the last train home', 'is repainting their kitchen', 'found the scarf you lost',
+    'started a pottery course', 'is planning a trip to the coast', 'cancelled the cinema plans', 'sent you a voice note that went on forever',
+  ],
+};
 
 function fnv(str) {
   let h = 0x811c9dc5;
@@ -112,7 +125,7 @@ export function aliasCases(world, { perKind = 2, seed = world.seed } = {}) {
   const short = first(pair[0]);
 
   const cases = [];
-  const moments = shuffle(MOMENTS);
+  const moments = shuffle(MOMENTS[world.split]);
   const moment = () => moments[cases.length % moments.length];
   const push = (c) => {
     const forbid = uniq(c.forbid).filter((f) => !c.require.some((r) => r.toLowerCase() === f.toLowerCase()));
@@ -157,7 +170,7 @@ export function aliasCases(world, { perKind = 2, seed = world.seed } = {}) {
     const xValues = x ? new Set(factsOf(world, x).map((f) => f.value)) : new Set();
     const name = namesake ? first(x) : freeFirsts[i];
     const role = choose(ROLES.filter((r) => !xValues.has(r)));
-    const context = choose(NEW_CONTEXTS);
+    const context = choose(NEW_CONTEXTS[world.split]);
     const fact = { type: 'role', value: role };
     push({
       kind: 'new', variant: namesake ? 'namesake' : 'stranger', short: name, candidates: known, expect: 'new', fact,

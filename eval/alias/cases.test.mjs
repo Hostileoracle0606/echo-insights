@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { makeWorld } from '../stages/gen/world.mjs';
-import { ALIAS_KINDS, aliasCases, applyAliasNoise, validateMention, writeAliasWorld } from './cases.mjs';
+import { ALIAS_KINDS, MOMENTS, NEW_CONTEXTS, aliasCases, applyAliasNoise, validateMention, writeAliasWorld } from './cases.mjs';
 
 // A small hand-built world: Felix Navarro (unique first name) and Thea Ellery.
 const person = (first, last, bond, role) => ({
@@ -152,4 +152,17 @@ test('applyAliasNoise keeps protected strings, marks noised rows and is seeded',
   assert.ok(a.some((r) => r.noised) && a.some((r) => !r.noised));
   const byId = new Map(cases.map((c) => [c.id, c]));
   for (const r of a) assert.deepEqual(validateMention(byId.get(r.id), r.text), []);
+});
+
+test('everyday moments and new-person contexts are disjoint per split, so val and test lines never share wording', () => {
+  for (const sets of [MOMENTS, NEW_CONTEXTS]) {
+    assert.deepEqual(Object.keys(sets).sort(), ['test', 'val']);
+    assert.ok(sets.val.length >= 6 && sets.test.length >= 6);
+    assert.deepEqual(sets.val.filter((m) => sets.test.includes(m)), []);
+  }
+  const intents = (split, seed) => aliasCases(makeWorld({ seed, split })).map((c) => c.intent).join('\n');
+  const val = intents('val', 10001);
+  for (const m of MOMENTS.test) assert.ok(!val.includes(m), m);
+  const test = intents('test', 20001);
+  for (const m of MOMENTS.val) assert.ok(!test.includes(m), m);
 });
