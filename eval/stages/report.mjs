@@ -46,10 +46,33 @@ export function renderReport(summary) {
   lines.push('| Metric | Value [95% CI] | Sample |');
   lines.push('|---|---|---|');
   for (const [name, m] of Object.entries(summary.metrics)) {
-    lines.push(`| ${name} | ${num(m.value)} [${num(m.lo)}–${num(m.hi)}] | n = ${m.n}, histories = ${m.histories} |`);
+    const tag = m.judged && summary.roles?.exploratory ? ' (exploratory)' : '';
+    lines.push(`| ${name}${tag} | ${num(m.value)} [${num(m.lo)}–${num(m.hi)}] | n = ${m.n}, histories = ${m.histories} |`);
   }
   lines.push('');
   lines.push('Intervals: 2,000 bootstrap resamples of whole conversation histories (questions about one history move together).');
+  if (summary.slices && Object.keys(summary.slices).length) {
+    lines.push('');
+    lines.push('## Per writer family');
+    lines.push('');
+    lines.push('| Writer family | Judge | Answer accuracy | n | Status |');
+    lines.push('|---|---|---|---|---|');
+    for (const [family, s] of Object.entries(summary.slices)) {
+      lines.push(`| ${family} | ${s.judges.join(', ') || '–'} | ${pct(s.correct)} | n = ${s.n} | ${s.exploratory ? 'exploratory' : 'calibrated judge'} |`);
+    }
+    lines.push('');
+    lines.push('Slices are never pooled: each writer family is judged by a different model family than wrote it, so their numbers are not directly comparable.');
+  }
+  if (summary.roles) {
+    const r = summary.roles;
+    lines.push('');
+    lines.push('## Roles');
+    lines.push('');
+    lines.push(`Writers: ${r.writers.join(', ')}. Judges: ${r.judges.join(', ')}. Systems under test: ${r.subjects.join(', ')}.${r.exploratory ? ' Judged numbers are **exploratory** (the judge is not calibrated for this kind).' : ''}`);
+    if (r.override) lines.push(`Same-family override in effect: ${r.override.reason}`);
+    const len = Object.entries(r.leniency ?? {});
+    if (len.length) lines.push(`Leniency on the shared anchor items (share judged correct): ${len.map(([b, v]) => `${b} ${pct(v)}`).join(', ')}.`);
+  }
   if (summary.latency) {
     lines.push('');
     lines.push('## Latency (local stack, not production)');

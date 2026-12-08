@@ -19,7 +19,8 @@ import { ExtractionFailed, PROVIDER_HOSTS, replayScenario } from "./replay";
 import { interleaveByCategory, loadScenarios } from "./scenario.mjs";
 import { scoreProbe, summarize } from "./score.mjs";
 import { snapshotDigest, takeSnapshot } from "./snapshot.mjs";
-import { assertPlanAuth, createPlanRunner } from "../lib/claude-plan.mjs";
+import { assertPlanAuth } from "../lib/claude-plan.mjs";
+import { loadCalibration, planRoles } from "../lib/roles.mjs";
 import {
   BRIEF_SCHEMA, JUDGE_MODEL, PROBE_SCHEMA, RUBRIC_VERSION, applyVerdict, ask, briefInput, cacheKey,
   normalizeProbeVerdict, probeInput,
@@ -230,8 +231,14 @@ type Judged = {
 // Claude as the only judge of stale/status/order/ambiguity (judge.mjs).
 // Calibration runs first; verdicts are cached by input hash across runs.
 async function judge({ results, sources }: { results: any[]; sources: Record<string, any> }): Promise<Judged> {
-  await assertPlanAuth();
-  const client = createPlanRunner();
+  // The scenarios are written by Claude (anthropic), so their judge is Codex; checked before any judge call.
+  const plan = planRoles({ writerFamilies: ["anthropic"], kind: "memory", calibration: loadCalibration(join(resultsRoot, "calibration.json")), env });
+  if (plan.violations.length) { console.error(`memory eval: role violation: ${plan.violations.join("; ")}`); process.exit(2); }
+  const { runner: client, judge: roleJudge } = plan.byFamily.anthropic;
+  if (roleJudge.backend === "claude") await assertPlanAuth();
+  const judgeId = `${roleJudge.backend}:${client.model}`;
+  const judgeLabel = `${client.model} via ${roleJudge.backend === "codex" ? "Codex" : "Claude Code headless"} (plan)`;
+  if (roleJudge.exploratory) console.log(`judge: ${judgeId} is not calibrated for memory; judged numbers are exploratory`);
   const cachePath = newestRunFile(resultsRoot, "judgments.json");
   const cache: Record<string, any> = cachePath ? readJson(cachePath).cache ?? {} : {};
   const used: Record<string, any> = {};
@@ -239,9 +246,9 @@ async function judge({ results, sources }: { results: any[]; sources: Record<str
   const usage = { input_tokens: 0, output_tokens: 0 };
   const models = new Set<string>();
   const cached = async (kind: string, text: string, schema: object) => {
-    const key = cacheKey(kind, text);
+    const key = cacheKey(kind, text, judgeId);
     if (!cache[key]) {
-      const { verdict, model, usage: u } = await ask(client, text, schema);
+      const { verdict, model, usage: u } = await ask(client, text, schema, judgeLabel);
       calls += 1;
       usage.input_tokens += u?.input_tokens ?? 0;
       usage.output_tokens += u?.output_tokens ?? 0;
@@ -287,15 +294,15 @@ async function judge({ results, sources }: { results: any[]; sources: Record<str
     probes.set(`${r.scenario}:${r.probeIndex}`, normalizeProbeVerdict(await cached("probe", text, PROBE_SCHEMA), checks));
   }
   writeJson(join(runDir, "judgments.json"), {
-    model: JUDGE_MODEL, rubricVersion: RUBRIC_VERSION, calibration,
+    model: judgeLabel, rubricVersion: RUBRIC_VERSION, calibration,
     briefs: briefVerdicts,
     probes: Object.fromEntries(probes),
     cache: used,
   });
-  console.log(`judge: ${calls} new Claude calls (${usage.input_tokens} in / ${usage.output_tokens} out tokens), ${Object.keys(used).length - calls} cached`);
+  console.log(`judge: ${calls} new ${roleJudge.backend} calls (${usage.input_tokens} in / ${usage.output_tokens} out tokens), ${Object.keys(used).length - calls} cached`);
   return {
     probes, briefs,
-    meta: { model: JUDGE_MODEL, servedBy: [...models], rubricVersion: RUBRIC_VERSION, calibrated,
+    meta: { model: judgeLabel, backend: roleJudge.backend, exploratory: roleJudge.exploratory, roles: plan.roles, servedBy: [...models], rubricVersion: RUBRIC_VERSION, calibrated,
       calibration: `${calibration.filter((c) => c.agreed).length}/${calibration.length}`, newCalls: calls, usage },
   };
 }
@@ -346,9 +353,10 @@ function score({ results, sources }: { results: unknown[]; sources: Record<strin
       statusRule: "decided is correct when a retrieved entity description or active relation contains a decided marker and none contains a tentative marker; Lumen stores no tentative/decided field, so this scores the stored text",
       limitation: "N=1 extraction per scenario: no run-to-run spread is claimed",
       ...(judged ? {
+        roles: judged.meta.roles,
         judge: {
           ...judged.meta,
-          scope: "stale (retrieval and brief), status, order and ambiguity are Claude's verdicts only; recall, rank and precision stay deterministic",
+          scope: "stale (retrieval and brief), status, order and ambiguity are the judge's verdicts only (exploratory until calibrated); recall, rank and precision stay deterministic",
           rubric: "eval/memory/judge.mjs SYSTEM_PROMPT; calibration cases in eval/memory/judge-calibration.mjs",
           ruleAgreement: Object.fromEntries(Object.entries(ruleAgreement).map(([k, [a, n]]) => [k, `${a}/${n}`])),
         },

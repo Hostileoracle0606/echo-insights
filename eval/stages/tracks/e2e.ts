@@ -3,7 +3,7 @@
  * background distractors and embedded (hybrid, as production), retrieve-memory
  * ranks for each question (user scope, as Live's tool call), Gemini answers in
  * text with the production Live prompt, the memory tool and the retrieval as its
- * tool response, and Claude (on the plan) judges. Text stands in for Live audio.
+ * tool response, and the row judge (Codex or Claude, on the plan) judges. Text stands in for Live audio.
  */
 import { attribute, finalCorrect } from "./attribution.mjs";
 import { MEMORY_TOOL, productionAnswerPrompt } from "./answer-prompt.mjs";

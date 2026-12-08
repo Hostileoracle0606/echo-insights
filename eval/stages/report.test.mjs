@@ -38,3 +38,24 @@ test('the report never prints a metric without its interval and sample size', ()
   assert.match(md, /synthetic/i);
   assert.match(md, /Extraction.*50%/s, 'largest failing stage named with its share');
 });
+
+test('judged metrics say exploratory, and per-slice tables show each writer family with its judge', () => {
+  const summary = {
+    synthetic: true, split: 'test', smoke: false, commit: 'abc1234', worlds: 3, queries: 5,
+    metrics: { 'End to end · answer accuracy (all questions)': { value: 0.2, lo: 0, hi: 0.5, n: 5, histories: 3, judged: true } },
+    attribution: attributionShares(rows, { resamples: 200, seed: 1 }),
+    roles: { writers: ['anthropic', 'openai'], judges: ['codex', 'claude'], subjects: ['gemini-2.5-flash'], override: null, exploratory: true, leniency: { codex: 0.6 } },
+    slices: {
+      anthropic: { n: 4, correct: 0.25, judges: ['codex'], exploratory: true },
+      openai: { n: 1, correct: 1, judges: ['claude'], exploratory: true },
+    },
+  };
+  const md = renderReport(summary);
+  const line = md.split('\n').find((l) => l.includes('answer accuracy'));
+  assert.match(line, /exploratory/);
+  assert.match(md, /Per writer family/);
+  const row = md.split('\n').find((l) => l.startsWith('| anthropic'));
+  assert.match(row, /codex/);
+  assert.match(row, /exploratory/);
+  assert.match(md, /Leniency.*codex/s);
+});

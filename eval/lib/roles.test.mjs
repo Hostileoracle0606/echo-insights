@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { bySlice, checkRoles, familyOf, judgeFor, leniency, runnerFor } from './roles.mjs';
+
+const entry = (o) => ({ backend: 'codex', model: 'gpt-6-luna', kind: 'stage', rubric: 'v1', kappa: 0.8, lower: 0.7, upper: 0.9, rawAgreement: 0.9, consistency: 1, n: 40, calibrated: true, at: '2026-12-01T00:00:00Z', ...o });
+
+test('familyOf maps known models and throws on an unknown one', () => {
+  assert.equal(familyOf('opus'), 'anthropic');
+  assert.equal(familyOf('gpt-6-luna'), 'openai');
+  assert.equal(familyOf('gemini-2.5-flash'), 'google');
+  assert.equal(familyOf('qwen3:8b'), 'qwen');
+  assert.throws(() => familyOf('mystery'), /mystery/);
+});
+
+test('a judge from the writer family or a subject family is a violation', () => {
+  const same = checkRoles({ writer: 'anthropic', judge: 'opus', subjects: ['gemini-2.5-flash'], env: {} });
+  assert.equal(same.ok, false);
+  assert.ok(same.violations.includes('judge family anthropic equals writer family'));
+  const subj = checkRoles({ writer: 'anthropic', judge: 'gemini-2.5-pro', subjects: ['gemini-2.5-flash'], env: {} });
+  assert.equal(subj.ok, false);
+  assert.ok(subj.violations.some((v) => /judge family google equals subject family/.test(v)));
+  assert.equal(checkRoles({ writer: 'anthropic', judge: 'gpt-6-luna', subjects: ['gemini-2.5-flash'], env: {} }).ok, true);
+});
+
+test('the same-family override needs a reason', () => {
+  const bare = checkRoles({ writer: 'anthropic', judge: 'opus', subjects: [], env: { ALLOW_SAME_FAMILY_JUDGE: '1' } });
+  assert.equal(bare.ok, false);
+  assert.equal(bare.override, null);
+  const ok = checkRoles({ writer: 'anthropic', judge: 'opus', subjects: [], env: { ALLOW_SAME_FAMILY_JUDGE: '1', ALLOW_SAME_FAMILY_JUDGE_REASON: 'smoke' } });
+  assert.equal(ok.ok, true);
+  assert.deepEqual(ok.override, { reason: 'smoke' });
+});
+
+test('judgeFor picks the other family and flags an uncalibrated judge exploratory', () => {
+  const subjects = ['gemini-2.5-flash'];
+  const none = judgeFor({ writerFamily: 'anthropic', kind: 'stage', subjects, calibration: [] });
+  assert.equal(none.backend, 'codex');
+  assert.equal(none.exploratory, true);
+  assert.equal(judgeFor({ writerFamily: 'openai', kind: 'stage', subjects, calibration: [] }).backend, 'claude');
+  const cal = [entry({}), entry({ at: '2026-11-01T00:00:00Z', calibrated: false })];
+  assert.equal(judgeFor({ writerFamily: 'anthropic', kind: 'stage', subjects, calibration: cal }).exploratory, false);
+  assert.equal(judgeFor({ writerFamily: 'anthropic', kind: 'memory', subjects, calibration: cal }).exploratory, true);
+  // the latest entry by `at` decides
+  const later = [entry({}), entry({ at: '2026-12-05T00:00:00Z', calibrated: false })];
+  assert.equal(judgeFor({ writerFamily: 'anthropic', kind: 'stage', subjects, calibration: later }).exploratory, true);
+});
+
+test('judgeFor rejects a writer family with no counterpart judge', () => {
+  assert.throws(() => judgeFor({ writerFamily: 'google', kind: 'stage', subjects: [], calibration: [] }), /google/);
+});
+
+test('bySlice emits every slice with its own judge and never one pooled number', () => {
+  const rows = [
+    { writerFamily: 'anthropic', judge: 'codex', exploratory: true, correct: true },
+    { writerFamily: 'anthropic', judge: 'codex', exploratory: true, correct: false },
+    { writerFamily: 'openai', judge: 'claude', exploratory: true, correct: true },
+  ];
+  const out = bySlice(rows);
+  assert.deepEqual(Object.keys(out).sort(), ['anthropic', 'openai']);
+  assert.equal(out.anthropic.n, 2);
+  assert.equal(out.anthropic.correct, 0.5);
+  assert.deepEqual(out.anthropic.judges, ['codex']);
+  assert.deepEqual(out.openai.judges, ['claude']);
+  assert.equal(out.anthropic.exploratory, true);
+});
+
+test('leniency reads each backend latest share correct on the anchor items', () => {
+  const cal = [entry({ shareCorrect: 0.5 }), entry({ at: '2026-12-02T00:00:00Z', shareCorrect: 0.6 }), entry({ backend: 'claude', model: 'opus', shareCorrect: 0.7 })];
+  assert.deepEqual(leniency(cal), { codex: 0.6, claude: 0.7 });
+  assert.deepEqual(leniency([]), {});
+});
+
+test('a Codex failure propagates and never falls back to the Claude runner', async () => {
+  let planCalls = 0;
+  const runner = runnerFor({
+    backend: 'codex', env: {},
+    createCodexRunner: () => ({ run: async () => { throw new Error('codex down'); } }),
+    createPlanRunner: () => { planCalls += 1; return { run: async () => ({ output: {} }) }; },
+  });
+  await assert.rejects(runner.run({ system: 's', prompt: 'p', schema: {} }), /codex down/);
+  assert.equal(planCalls, 0);
+  assert.equal(runner.backend, 'codex');
+});
+
+test('planRoles builds one checked runner per writer family and reports violations', async () => {
+  const { planRoles } = await import('./roles.mjs');
+  const factories = { createCodexRunner: () => ({ run: async () => ({}) }), createPlanRunner: () => ({ run: async () => ({}) }) };
+  const plan = planRoles({ writerFamilies: ['anthropic', 'openai'], kind: 'stage', calibration: [], env: {}, factories });
+  assert.deepEqual(plan.violations, []);
+  assert.equal(plan.byFamily.anthropic.runner.backend, 'codex');
+  assert.equal(plan.byFamily.openai.runner.backend, 'claude');
+  assert.equal(plan.roles.exploratory, true);
+  const clash = planRoles({ writerFamilies: ['anthropic'], kind: 'stage', subjects: ['gpt-6-luna'], calibration: [], env: {}, factories });
+  assert.ok(clash.violations.length, 'a Codex judge for a GPT subject is a violation');
+});
