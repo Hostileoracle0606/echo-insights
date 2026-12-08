@@ -21,8 +21,11 @@ import { scoreProbe, summarize } from "./score.mjs";
 import { snapshotDigest, takeSnapshot } from "./snapshot.mjs";
 import { assertPlanAuth } from "../lib/claude-plan.mjs";
 import { loadCalibration, planRoles, rolesLine } from "../lib/roles.mjs";
+import { rubricHash, runCalibration } from "../lib/calibrate.mjs";
+import { asMemoryProbe, memoryVerdict } from "../lib/calibration-items.mjs";
+import { plantedCheck, plantedItems } from "../lib/planted.mjs";
 import {
-  BRIEF_SCHEMA, JUDGE_MODEL, PROBE_SCHEMA, RUBRIC_VERSION, applyVerdict, ask, briefInput, cacheKey,
+  BRIEF_SCHEMA, JUDGE_MODEL, PROBE_SCHEMA, RUBRIC_VERSION, SYSTEM_PROMPT, applyVerdict, ask, briefInput, cacheKey,
   normalizeProbeVerdict, probeInput,
 } from "./judge.mjs";
 import { CALIBRATION, disagreements } from "./judge-calibration.mjs";
@@ -260,6 +263,36 @@ async function judge({ results, sources }: { results: any[]; sources: Record<str
   };
   const byId = new Map(scenarios.map((s) => [s.id, s]));
 
+  // Before any main judging: locked-rubric calibration on the human anchor set
+  // (uncached, so the two showings are independent calls), then planted errors.
+  // Planted items are judged but never enter memory.json's metrics.
+  const memoryJudgeOne = async (item: any, viaCache: boolean) => {
+    const { scenario, probe, result, rule } = asMemoryProbe(item);
+    const { text, checks } = probeInput(scenario, probe, result, rule);
+    let verdict;
+    if (viaCache) verdict = await cached("probe", text, PROBE_SCHEMA);
+    else {
+      const out = await ask(client, text, PROBE_SCHEMA, judgeLabel);
+      calls += 1;
+      usage.input_tokens += out.usage?.input_tokens ?? 0;
+      usage.output_tokens += out.usage?.output_tokens ?? 0;
+      verdict = out.verdict;
+    }
+    return memoryVerdict(normalizeProbeVerdict(verdict, checks));
+  };
+  const anchorCalibration = await runCalibration({
+    anchorPath: join(root, "eval/anchor/anchor.jsonl"), resultsDir: resultsRoot,
+    runner: { backend: roleJudge.backend, model: client.model }, kind: "memory",
+    rubric: rubricHash(SYSTEM_PROMPT, PROBE_SCHEMA), judgeOne: (item: any) => memoryJudgeOne(item, false),
+  });
+  console.log(`judge anchor calibration: n=${anchorCalibration.n}${anchorCalibration.n ? ` kappa ${anchorCalibration.kappa?.toFixed(2)} [${anchorCalibration.lower?.toFixed(2)}, ${anchorCalibration.upper?.toFixed(2)}] consistency ${anchorCalibration.consistency?.toFixed(2)}` : ""} → ${anchorCalibration.calibrated ? "calibrated" : "not calibrated (exploratory)"}`);
+  const plantedVerdicts = [];
+  for (const item of plantedItems("memory", { seed: 1, n: 10 })) plantedVerdicts.push(await memoryJudgeOne(item, true));
+  const planted = plantedCheck(plantedVerdicts);
+  console.log(`judge planted errors: caught ${planted.caught}/${planted.n}${planted.exploratory ? " — below 90%, run is exploratory" : ""}`);
+  const exploratory = !anchorCalibration.calibrated || planted.exploratory;
+  const roles = { ...plan.roles, exploratory }; // this run's calibration entry is now the latest
+
   const calibration = [];
   for (const c of CALIBRATION) {
     const scenario = byId.get(c.scenario)!;
@@ -294,7 +327,7 @@ async function judge({ results, sources }: { results: any[]; sources: Record<str
     probes.set(`${r.scenario}:${r.probeIndex}`, normalizeProbeVerdict(await cached("probe", text, PROBE_SCHEMA), checks));
   }
   writeJson(join(runDir, "judgments.json"), {
-    model: judgeLabel, rubricVersion: RUBRIC_VERSION, calibration,
+    model: judgeLabel, rubricVersion: RUBRIC_VERSION, calibration, anchorCalibration, planted,
     briefs: briefVerdicts,
     probes: Object.fromEntries(probes),
     cache: used,
@@ -302,7 +335,7 @@ async function judge({ results, sources }: { results: any[]; sources: Record<str
   console.log(`judge: ${calls} new ${roleJudge.backend} calls (${usage.input_tokens} in / ${usage.output_tokens} out tokens), ${Object.keys(used).length - calls} cached`);
   return {
     probes, briefs,
-    meta: { model: judgeLabel, backend: roleJudge.backend, exploratory: roleJudge.exploratory, roles: plan.roles, servedBy: [...models], rubricVersion: RUBRIC_VERSION, calibrated,
+    meta: { model: judgeLabel, backend: roleJudge.backend, exploratory, roles, anchorCalibration, planted, servedBy: [...models], rubricVersion: RUBRIC_VERSION, calibrated,
       calibration: `${calibration.filter((c) => c.agreed).length}/${calibration.length}`, newCalls: calls, usage },
   };
 }

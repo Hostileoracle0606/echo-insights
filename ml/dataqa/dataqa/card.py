@@ -10,13 +10,48 @@ from pathlib import Path
 from dataqa.label_error import label_error
 
 GATED_SPLITS = ("test", "val")
+REPO_ROOT = Path(__file__).resolve().parents[3]
+ANCHOR_PATH = REPO_ROOT / "eval/anchor/anchor.jsonl"
+CALIBRATION_PATH = REPO_ROOT / "eval/results/calibration.json"
 
 
 def _sha256(path: Path) -> str | None:
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
 
 
-def build_card(split_dir: Path) -> dict:
+def anchor_section(path: Path) -> dict | None:
+    """Counts of the human anchor set (eval/anchor/anchor.jsonl); None when the file is missing."""
+    path = Path(path)
+    if not path.exists():
+        return None
+    rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    by_kind: dict = {}
+    for r in rows:
+        k = by_kind.setdefault(r.get("kind"), {"n": 0, "classes": {}, "secondLabelled": 0})
+        k["n"] += 1
+        cls = r.get("verdictClass")
+        k["classes"][cls] = k["classes"].get(cls, 0) + 1
+        if any(label.get("by") == "second" for label in r.get("labels") or []):
+            k["secondLabelled"] += 1
+    return {"path": "eval/anchor/anchor.jsonl", "sha256": _sha256(path), "rows": len(rows), "byKind": by_kind}
+
+
+def calibration_section(path: Path) -> dict | None:
+    """The latest calibration entry per (backend, kind) from eval/results/calibration.json; None when missing."""
+    path = Path(path)
+    if not path.exists():
+        return None
+    latest: dict = {}
+    for e in json.loads(path.read_text()):
+        key = (e.get("backend"), e.get("kind"))
+        if key not in latest or str(e.get("at")) > str(latest[key].get("at")):
+            latest[key] = e
+    entries = [latest[k] for k in sorted(latest, key=lambda k: (str(k[0]), str(k[1])))]
+    return {"path": "eval/results/calibration.json", "entries": entries,
+            "calibrated": [f"{e['backend']}/{e['kind']}" for e in entries if e.get("calibrated") is True]}
+
+
+def build_card(split_dir: Path, anchor_path: Path = ANCHOR_PATH, calibration_path: Path = CALIBRATION_PATH) -> dict:
     split_dir = Path(split_dir)
     m = json.loads((split_dir / "manifest.json").read_text())
     worlds = split_dir / "worlds.jsonl"
@@ -39,8 +74,8 @@ def build_card(split_dir: Path) -> dict:
         "uncertaintyFloor": floor,  # sum of upstream upper95 bounds; the label-error bound is reported separately
         "splitHashes": {"worlds.jsonl": _sha256(worlds)},
         "fidelity": None,     # Task 9
-        "anchor": None,       # Task 6
-        "calibration": None,  # Task 6
+        "anchor": anchor_section(anchor_path),
+        "calibration": calibration_section(calibration_path),
     }
     card["warnings"] = evaluate(card)[1]
     return card

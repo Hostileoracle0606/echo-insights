@@ -18,7 +18,7 @@ def base(**over):
 def card(m, tmp_path):
     (tmp_path / "manifest.json").write_text(json.dumps(m))
     (tmp_path / "worlds.jsonl").write_text('{"world":{"id":"w1"}}\n')
-    return build_card(tmp_path)
+    return build_card(tmp_path, anchor_path=tmp_path / "no-anchor.jsonl", calibration_path=tmp_path / "no-calibration.json")
 
 
 def test_clean_card_passes_and_has_sections(tmp_path):
@@ -90,3 +90,50 @@ def test_failed_or_incomplete_review_blocks_gated_splits(tmp_path):
     assert any("label error" in x for x in check_card(card(base(review=bad), tmp_path)))
     short = {"perFamily": {"a": {"ok": 70, "wrong": 0, "unreviewed": 0, "of": 70}}}
     assert any("label error" in x for x in check_card(card(base(review=short), tmp_path)))
+
+
+def anchor_row(i, kind, cls, second=False):
+    labels = [{"by": "owner", "verdictClass": cls, "value": {}}]
+    if second:
+        labels.append({"by": "second", "verdictClass": cls, "value": {}})
+    return {"id": f"r{i}", "kind": kind, "verdictClass": cls, "labels": labels, "resolved": {"verdictClass": cls, "value": {}}}
+
+
+def test_card_fills_anchor_and_calibration(tmp_path):
+    split = tmp_path / "split"
+    split.mkdir()
+    (split / "manifest.json").write_text(json.dumps(base()))
+    (split / "worlds.jsonl").write_text('{"world":{"id":"w1"}}\n')
+    anchor = tmp_path / "anchor.jsonl"
+    rows = [anchor_row(1, "memory", "correct", True), anchor_row(2, "memory", "stale"), anchor_row(3, "alias", "new")]
+    anchor.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    cal = tmp_path / "calibration.json"
+    entry = {"backend": "codex", "model": "gpt-6-luna", "kind": "memory", "rubric": "abc", "kappa": 0.8, "lower": 0.6,
+             "upper": 0.9, "rawAgreement": 0.9, "consistency": 0.97, "shareCorrect": 0.5, "n": 60, "calibrated": True}
+    cal.write_text(json.dumps([
+        {**entry, "n": 0, "calibrated": False, "at": "2026-12-01T00:00:00Z"},
+        {**entry, "at": "2026-12-03T00:00:00Z"},
+        {**entry, "kind": "stage", "n": 0, "calibrated": False, "at": "2026-12-02T00:00:00Z"},
+    ]))
+    c = build_card(split, anchor_path=anchor, calibration_path=cal)
+    assert c["anchor"]["rows"] == 3
+    assert c["anchor"]["byKind"]["memory"] == {"n": 2, "classes": {"correct": 1, "stale": 1}, "secondLabelled": 1}
+    assert c["anchor"]["byKind"]["alias"]["n"] == 1
+    assert len(c["anchor"]["sha256"]) == 64
+    latest = {(e["backend"], e["kind"]): e for e in c["calibration"]["entries"]}
+    assert latest[("codex", "memory")]["n"] == 60 and latest[("codex", "memory")]["calibrated"] is True
+    assert latest[("codex", "stage")]["calibrated"] is False
+    assert c["calibration"]["calibrated"] == ["codex/memory"]
+    assert check_card(c) == []
+
+
+def test_card_empty_anchor_counts_zero(tmp_path):
+    split = tmp_path / "split"
+    split.mkdir()
+    (split / "manifest.json").write_text(json.dumps(base()))
+    (split / "worlds.jsonl").write_text("")
+    anchor = tmp_path / "anchor.jsonl"
+    anchor.write_text("")
+    c = build_card(split, anchor_path=anchor, calibration_path=tmp_path / "missing.json")
+    assert c["anchor"]["rows"] == 0 and c["anchor"]["byKind"] == {}
+    assert c["calibration"] is None

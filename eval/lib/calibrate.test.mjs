@@ -1,0 +1,182 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import {
+  calibrate, cohensKappa, consistency, eligibleRows, kappaInterval, latestEntry, rubricHash,
+} from './calibrate.mjs';
+
+const pairsOf = (spec) => spec.flatMap(([a, b, k]) => Array.from({ length: k }, () => [a, b]));
+const FIFTY = pairsOf([['yes', 'yes', 20], ['no', 'no', 20], ['yes', 'no', 5], ['no', 'yes', 5]]);
+
+test('cohensKappa: textbook 50 pairs is 0.6', () => {
+  assert.ok(Math.abs(cohensKappa(FIFTY) - 0.6) < 1e-9);
+});
+
+test('cohensKappa: identical labels is 1; a constant rater is 0', () => {
+  assert.equal(cohensKappa([['a', 'a'], ['b', 'b'], ['a', 'a']]), 1);
+  assert.equal(cohensKappa([['a', 'a'], ['a', 'b'], ['a', 'a'], ['a', 'b']]), 0);
+});
+
+test('kappaInterval: seeded, and contains the point estimate', () => {
+  const a = kappaInterval(FIFTY, { resamples: 1000, seed: 1 });
+  const b = kappaInterval(FIFTY, { resamples: 1000, seed: 1 });
+  assert.deepEqual(a, b);
+  assert.ok(a.lower <= 0.6 && 0.6 <= a.upper, JSON.stringify(a));
+  assert.ok(a.lower < a.upper);
+});
+
+test('consistency: share of positions with the same verdict', () => {
+  assert.equal(consistency(['a', 'b'], ['a', 'c']), 0.5);
+});
+
+test('rubricHash: sha256 over prompt and schema, key-order independent', () => {
+  const h = rubricHash('sys', { a: 1, b: [1, 2] });
+  assert.match(h, /^[0-9a-f]{64}$/);
+  assert.equal(h, rubricHash('sys', { b: [1, 2], a: 1 }));
+  assert.notEqual(h, rubricHash('sys2', { a: 1, b: [1, 2] }));
+});
+
+// ---- fixtures ----
+let ids = 0;
+const memoryRow = (writtenAt, verdictClass = ['correct', 'stale', 'abstain'][ids % 3]) => {
+  ids += 1;
+  const value = verdictClass === 'abstain'
+    ? { expect_retrieved: [], expect_not_retrieved: ['Rook Hale'] }
+    : verdictClass === 'stale'
+      ? { expect_retrieved: ['Dalton'], stale_text: 'Dayton' }
+      : { expect_retrieved: [`Person ${ids}`] };
+  return {
+    id: `m${ids}`, kind: 'memory', verdictClass, author: 'human', writtenAt,
+    history: [{ session: 1, turns: ['My friend moved to Dalton.'] }], ask: 'Where did my friend move?',
+    labels: [{ by: 'owner', verdictClass, value }], resolved: { verdictClass, value },
+  };
+};
+const aliasRow = (writtenAt) => {
+  ids += 1;
+  return {
+    id: `a${ids}`, kind: 'alias', verdictClass: 'same', author: 'human', writtenAt,
+    history: [{ session: 1, turns: ['Sam from work called.'] }], ask: 'Sam called again.',
+    entities: [{ id: 'e1', name: 'Sam Ortiz' }, { id: 'e2', name: 'Sam Lee' }],
+    labels: [{ by: 'owner', verdictClass: 'same', value: { entityId: 'e1' } }],
+    resolved: { verdictClass: 'same', value: { entityId: 'e1' } },
+  };
+};
+const rows = (n, at, make = memoryRow) => Array.from({ length: n }, () => make(at));
+const perfect = async (item) => item.expect;
+const runner = { backend: 'codex', model: 'gpt-6-luna' };
+const T0 = '2026-12-01T00:00:00.000Z';
+
+test('calibrate: a perfect judge on 60 memory rows is calibrated; alias rows are ignored for kind memory', async () => {
+  const log = [];
+  const out = await calibrate({ runner, anchorRows: [...rows(60, T0), ...rows(60, T0, aliasRow)], kind: 'memory', rubric: 'R1', judgeOne: perfect, log, now: '2026-12-02T00:00:00.000Z' });
+  assert.equal(out.n, 60);
+  assert.equal(out.kappa, 1);
+  assert.equal(out.consistency, 1);
+  assert.equal(out.rawAgreement, 1);
+  assert.equal(out.calibrated, true);
+  assert.equal(out.backend, 'codex');
+  assert.equal(out.model, 'gpt-6-luna');
+  assert.equal(out.rubric, 'R1');
+  assert.equal(out.shareCorrect, 0.5);
+  assert.equal(log.length, 1);
+  assert.equal(log[0].rubric, 'R1');
+});
+
+test('calibrate: each candidate is judged twice, in different positions', async () => {
+  const seen = new Map();
+  let position = 0;
+  await calibrate({ runner, anchorRows: rows(5, T0), kind: 'memory', rubric: 'R1', log: [],
+    judgeOne: async (item) => { (seen.get(item.id) ?? seen.set(item.id, []).get(item.id)).push(position++); return item.expect; } });
+  assert.equal(seen.size, 10);
+  for (const [, at] of seen) {
+    assert.equal(at.length, 2);
+    assert.notEqual(at[0] % 10, at[1] % 10);
+  }
+});
+
+test('calibrate: a judge that flips on its second showing is not calibrated', async () => {
+  const shown = new Set();
+  const flip = async (item) => {
+    if (!shown.has(item.id)) { shown.add(item.id); return item.expect; }
+    return item.expect === 'correct' ? 'wrong' : 'correct';
+  };
+  const out = await calibrate({ runner, anchorRows: rows(60, T0), kind: 'memory', rubric: 'R1', judgeOne: flip, log: [] });
+  assert.equal(out.consistency, 0);
+  assert.equal(out.calibrated, false);
+});
+
+test('calibrate: 59 rows is not calibrated even with a perfect judge', async () => {
+  const out = await calibrate({ runner, anchorRows: rows(59, T0), kind: 'memory', rubric: 'R1', judgeOne: perfect, log: [] });
+  assert.equal(out.n, 59);
+  assert.equal(out.calibrated, false);
+});
+
+test('calibrate: kind stage uses memory rows; no eligible rows gives n=0 without judge calls', async () => {
+  const stage = await calibrate({ runner, anchorRows: rows(3, T0), kind: 'stage', rubric: 'S', judgeOne: perfect, log: [] });
+  assert.equal(stage.n, 3);
+  let calls = 0;
+  const log = [];
+  const empty = await calibrate({ runner, anchorRows: [], kind: 'memory', rubric: 'R1', judgeOne: async () => { calls += 1; return 'correct'; }, log });
+  assert.equal(calls, 0);
+  assert.equal(empty.n, 0);
+  assert.equal(empty.calibrated, false);
+  assert.equal(empty.kappa, null);
+  assert.equal(log.length, 1);
+});
+
+test('locked rubric: after a failed R1 attempt, R2 on the same rows has n=0; rows written after R2 started are used', async () => {
+  const log = [];
+  const old = rows(60, T0);
+  const bad = async () => 'correct';
+  const r1 = await calibrate({ runner, anchorRows: old, kind: 'memory', rubric: 'R1', judgeOne: bad, log, now: '2026-12-02T00:00:00.000Z' });
+  assert.equal(r1.calibrated, false);
+  const r2 = await calibrate({ runner, anchorRows: old, kind: 'memory', rubric: 'R2', judgeOne: perfect, log, now: '2026-12-03T00:00:00.000Z' });
+  assert.equal(r2.n, 0);
+  assert.equal(r2.calibrated, false);
+  const fresh = rows(60, '2026-12-04T00:00:00.000Z');
+  const again = await calibrate({ runner, anchorRows: [...old, ...fresh], kind: 'memory', rubric: 'R2', judgeOne: perfect, log, now: '2026-12-05T00:00:00.000Z' });
+  assert.equal(again.n, 60);
+  assert.equal(again.calibrated, true);
+  assert.equal(log.length, 3);
+});
+
+test('locked rubric is per backend and kind', () => {
+  const log = [{ backend: 'codex', kind: 'memory', rubric: 'R1', at: '2026-12-02T00:00:00.000Z' }];
+  const anchor = rows(4, T0);
+  assert.equal(eligibleRows({ anchorRows: anchor, log, backend: 'codex', kind: 'memory', rubric: 'R2' }).length, 0);
+  assert.equal(eligibleRows({ anchorRows: anchor, log, backend: 'claude', kind: 'memory', rubric: 'R2' }).length, 4);
+  assert.equal(eligibleRows({ anchorRows: anchor, log, backend: 'codex', kind: 'stage', rubric: 'R2' }).length, 4);
+  assert.equal(eligibleRows({ anchorRows: anchor, log, backend: 'codex', kind: 'memory', rubric: 'R1' }).length, 4);
+});
+
+test('latestEntry picks the newest by at for (backend, kind)', () => {
+  const cal = [
+    { backend: 'codex', kind: 'memory', at: '2026-12-01', n: 1 },
+    { backend: 'codex', kind: 'memory', at: '2026-12-03', n: 3 },
+    { backend: 'codex', kind: 'stage', at: '2026-12-04', n: 4 },
+  ];
+  assert.equal(latestEntry(cal, 'codex', 'memory').n, 3);
+  assert.equal(latestEntry(cal, 'claude', 'memory'), undefined);
+});
+
+test('runCalibration: missing anchor file gives an n=0 entry, logged and written to calibration.json', async () => {
+  const { mkdtempSync, readFileSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { runCalibration } = await import('./calibrate.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'cal-'));
+  const first = await runCalibration({ anchorPath: join(dir, 'none.jsonl'), resultsDir: dir, runner, kind: 'memory', rubric: 'R1', judgeOne: perfect, now: '2026-12-02T00:00:00.000Z' });
+  assert.equal(first.n, 0);
+  assert.equal(first.calibrated, false);
+  writeFileSync(join(dir, 'anchor.jsonl'), `${rows(3, T0).map((r) => JSON.stringify(r)).join('\n')}\n`);
+  const second = await runCalibration({ anchorPath: join(dir, 'anchor.jsonl'), resultsDir: dir, runner, kind: 'memory', rubric: 'R1', judgeOne: perfect, now: '2026-12-03T00:00:00.000Z' });
+  assert.equal(second.n, 3);
+  const cal = JSON.parse(readFileSync(join(dir, 'calibration.json'), 'utf8'));
+  assert.equal(cal.length, 2);
+  assert.equal(latestEntry(cal, 'codex', 'memory').n, 3);
+  const log = readFileSync(join(dir, 'calibration-log.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.deepEqual(log.map((e) => e.n), [0, 3]);
+  // the log is read back: a new rubric now locks out those rows
+  const r2 = await runCalibration({ anchorPath: join(dir, 'anchor.jsonl'), resultsDir: dir, runner, kind: 'memory', rubric: 'R2', judgeOne: perfect, now: '2026-12-04T00:00:00.000Z' });
+  assert.equal(r2.n, 0);
+});

@@ -14,13 +14,16 @@ import { fileURLToPath } from "node:url";
 
 import { PlanLimitReached, assertPlanAuth } from "../lib/claude-plan.mjs";
 import { bySlice, loadCalibration, planRoles } from "../lib/roles.mjs";
+import { rubricHash, runCalibration } from "../lib/calibrate.mjs";
+import { asStageAnswer, stageVerdict } from "../lib/calibration-items.mjs";
+import { plantedCheck, plantedItems } from "../lib/planted.mjs";
 import { BudgetExhausted, ProviderAccountError, QuotaExhausted, createBudget, providerFetch } from "../memory/budget.mjs";
 import { PROVIDER_HOSTS } from "../memory/replay";
 import { localStack } from "../memory/stack.mjs";
 import { percentile, prf } from "./metrics.mjs";
 import { attributionShares, renderReport } from "./report.mjs";
 import { bootstrap, pairedBootstrap } from "./stats.mjs";
-import { runE2EWorld } from "./tracks/e2e";
+import { JUDGE_SCHEMA, JUDGE_SYSTEM, judgeAnswer, runE2EWorld } from "./tracks/e2e";
 import { goldSnapshot, rankWorld } from "./tracks/oracle.mjs";
 import { replayWorld } from "./tracks/replay";
 
@@ -73,8 +76,35 @@ const cacheFor = (backend: string) => ({ get: (k: string) => cache.get(`${backen
 
 let stopped: string | null = null;
 const leftovers: string[] = [];
+// Per judge backend: locked-rubric calibration of judgeAnswer on the human anchor set, then planted errors.
+const judgeChecks: Record<string, { calibration: any; planted: any; exploratory: boolean }> = {};
 try {
   if (await stack.sweep()) console.log("swept leftover eval users");
+  // Before any main judging. Calibration calls are uncached so both showings are real calls;
+  // planted items use the judge cache and are never part of the metrics.
+  if (want("e2e")) {
+    const noCache = { get: () => undefined, set: () => {} };
+    for (const x of Object.values(plan.byFamily) as any[]) {
+      const backend = x.judge.backend;
+      if (!judgeChecks[backend]) {
+        const calibration = await runCalibration({
+          anchorPath: join(root, "eval/anchor/anchor.jsonl"), resultsDir: join(root, "eval/results"),
+          runner: { backend, model: x.runner.model }, kind: "stage", rubric: rubricHash(JUDGE_SYSTEM, JUDGE_SCHEMA),
+          judgeOne: async (item: any) => { const a = asStageAnswer(item); return stageVerdict(await judgeAnswer(x.runner, noCache, a), a.answerable); },
+        });
+        const verdicts = [];
+        for (const item of plantedItems("stage", { seed: 1, n: 10 })) {
+          const a = asStageAnswer(item);
+          verdicts.push(stageVerdict(await judgeAnswer(x.runner, cacheFor(backend), a), a.answerable));
+        }
+        const planted = plantedCheck(verdicts);
+        judgeChecks[backend] = { calibration, planted, exploratory: !calibration.calibrated || planted.exploratory };
+        console.log(`stages: ${backend} judge anchor calibration n=${calibration.n} → ${calibration.calibrated ? "calibrated" : "not calibrated"}; planted errors caught ${planted.caught}/${planted.n}${judgeChecks[backend].exploratory ? "; judged numbers are exploratory" : ""}`);
+      }
+      x.judge.exploratory = judgeChecks[backend].exploratory;
+    }
+    plan.roles.exploratory = Object.values(plan.byFamily).some((x: any) => x.judge.exploratory);
+  }
   for (const record of records) {
     const out = join(runDir, "worlds", `${record.world.id}.json`);
     if (existsSync(out)) continue;
@@ -175,7 +205,7 @@ const summary = {
   worlds: worlds.length, queries: worlds.reduce((n, w) => n + new Set([...(w.e2e ?? []), ...(w.oracle ?? [])].map((r: any) => r.queryId)).size, 0),
   metrics, attribution: attributionShares(e2e), latency,
   slices: bySlice(e2e.map((x: any) => ({ writerFamily: x.writerFamily, judge: x.judge, exploratory: x.exploratory, correct: x.correct }))),
-  method: { roles: plan.roles },
+  method: { roles: plan.roles, judgeChecks },
   roles: plan.roles,
   geminiCalls: budget.used(), stoppedEarly: stopped,
   notes: [
