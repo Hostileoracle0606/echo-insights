@@ -62,7 +62,7 @@ def test_skew_ok_false_without_family_loss(tmp_path):
 
 def test_reference_skew_from_its_manifest_and_archived_layout(tmp_path):
     # archived version layout: worlds.jsonl, manifest.json, (diversity.json, card.json); no skewOk file
-    bad = {"a": {"generated": 100, "kept": 20}, "b": {"generated": 100, "kept": 100}}
+    bad = {"a": {"generated": 100, "kept": 20}, "b": {"generated": 100, "kept": 100}, "c": {"generated": 100, "kept": 100}}
     ref = make_dir(tmp_path / "versions" / "test@abc", loss=bad)
     cur = make_dir(tmp_path / "cur")
     import pytest
