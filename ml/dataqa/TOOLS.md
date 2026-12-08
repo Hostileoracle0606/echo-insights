@@ -1,0 +1,25 @@
+# QA tool spike (Task 2)
+
+Pins (exact, `pyproject.toml`): `data-designer==1.1.0` (NVIDIA NeMo Data Designer; the PyPI name is `data-designer`, import `data_designer`), `synthtexteval==1.1.1`, `scipy==1.18.1`. Python 3.12, macOS arm64, no NVIDIA GPU. `uv.lock` is committed.
+
+`dataqa.tools.available()` reports both as importable (True/True). Importing SynthTextEval fetches the small NLTK `punkt` data on import.
+
+## NeMo Data Designer 1.1.0: GO
+
+- (a) Installs and runs on macOS arm64, Python 3.12, no GPU. Pure client-side config plus engine; no local model needed.
+- (b) Judge column works against Ollama (`http://127.0.0.1:11434/v1`, `provider_type="openai"`, `skip_health_check=True`). Ran `LLMJudgeColumnConfig` with one `Score` on the 3 smoke rows (3 ok, 0 failed, about 18 s on qwen2.5:1.5b). Output is `{'Fluency': {'reasoning': ..., 'score': 3}}` per row. Seeds come from `DataFrameSeedSource(df=...)` + `with_seed_dataset`; run with `DataDesigner(artifact_path=..., model_providers=[...]).preview(builder, num_records=n)`.
+- (c) A plain-Python validator attaches per-row pass/fail: `ValidationColumnConfig(validator_type="local_callable", validator_params=LocalCallableValidatorParams(validation_function=fn))` where `fn(df) -> DataFrame` with a bool `is_valid` column. Result column holds `{'is_valid': True}` per row.
+- Judge model: `DATAQA_JUDGE_MODEL` (default `qwen2.5:1.5b`, see `dataqa.tools.judge_model()`). The brief's `qwen3:8b` is not installed; a larger Qwen would need the owner to `ollama pull` it. A 1.5B judge gave 3/3 on every row, so it is a plumbing check, not a discriminating judge. gemma3 is deliberately not used (same family as the system under test).
+- Only 3 smoke rows exist (`eval/stages/data/smoke/test/worlds.jsonl` has 3 lines, not 5); the spike used all 3.
+
+## SynthTextEval 1.1.1: NO-GO for diversity metrics
+
+It installs and imports, but it has no diversity metrics. Its surface is:
+- `text_quality`: `mauve`, `fid` (actually mean cosine similarity of synthetic vs. reference MiniLM embeddings), `synth perplexity`, `real perplexity`.
+- `descriptive`: `TextDescriptor` (entity counts, n-gram frequency, TF-IDF, LDA topics), plus privacy, fairness, downstream modules.
+
+Offline results on 3 smoke rows: `fid` ran (0.755) only because `all-MiniLM-L6-v2` is already in the local HF cache (otherwise about 90 MB download). `mauve` and perplexity default to `gpt2` featurizers (about 550 MB, not cached): above the 500 MB bar, so recorded as no-go rather than downloaded (MAUVE failed offline with OSError). `TextDescriptor.__init__` needs spaCy `en_core_web_sm`, which is not installed (a separate model download). None of these is distinct-n / self-similarity style diversity. Task 8 should use its plain-Python fallback (distinct-n, pairwise similarity with scipy).
+
+## CuratorKIT: not adopted
+
+Not installed or evaluated. By its description it targets curation and filtering of large corpora (dedup, scoring, ranking at scale) using model-based scorers, which adds heavy dependencies and models. The existing checks already cover dedup, leakage and structural validity on corpora of this size (hundreds of rows), and Data Designer validators cover per-row rules. Revisit only if corpus size or curation needs grow.
