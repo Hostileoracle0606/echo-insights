@@ -1,0 +1,36 @@
+# Human anchor set
+
+120 human-written cases that every judge is calibrated against (Task 6) and that the leakage checks protect (Task 7). `anchor.jsonl` ships empty on purpose: people write the cases.
+
+## Rules for writing
+
+- Invented names only. Never use a real person, company or private detail.
+- Never paste generated text (model output, synthetic worlds, generator prompts). Every history, ask and label is written by a human. Every row says `author: "human"`.
+- Agents must not write or label anchor content.
+
+## Row format (one JSON object per line)
+
+`{ id, kind, verdictClass, author: "human", writtenAt, history: [{ session, turns: string[] }], ask, labels: [{ by: "owner"|"second", value }], resolved }`
+
+- `kind: "memory"`: `value` has the memory probe shape from `eval/memory/scenarios/*.json`: `expect_retrieved`, and optionally `expect_not_retrieved`, `stale_text`, `expect_status`, `expect_ambiguity`.
+- `kind: "alias"`: the row also carries `entities: [{ id, name }]`, the people the history introduces. `value` is `{ entityId }` and must name one of those ids (it may be null for `new` and `ambiguous`).
+- Every row has an `owner` label. Rows in the second-labeller sample also get a `second` label.
+
+## Class targets
+
+| kind | classes | target share |
+| --- | --- | --- |
+| memory | correct, stale, abstain | 1/3 each |
+| alias | same, pick, new, ambiguous | 1/4 each |
+
+Once a kind has 30 or more rows, `validateAnchor` reports any class more than 10 points from its target. Run `validateAnchor(loadAnchor('eval/anchor/anchor.jsonl'))` and fix every message before using the set.
+
+## Second labeller
+
+`sampleForSecond(rows, { n: 40, seed: 7 })` picks the 40 cases, spread across kinds and classes. The second labeller sees only those 40 cases, with the owner labels hidden. They add a `second` label to each.
+
+`interAnnotator(rows)` reports kappa, raw agreement and the ids that disagree. Disagreements are resolved by discussion. Both labels are kept in `labels`, and `resolved` records the outcome.
+
+## Growth and recalibration
+
+Add 20 cases before each generation round. The cases added after a rubric change are the ones used to recalibrate that rubric (Task 6).
