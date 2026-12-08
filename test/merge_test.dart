@@ -6,6 +6,48 @@ import 'package:lumen/models/journal_entry.dart';
 import 'package:lumen/models/journal_state.dart';
 
 void main() {
+  test('a relation endpoint the patch does not declare is declared', () {
+    final result = merge(
+      JournalState.empty(),
+      'My knee is sore, and Tobias says I should rest.',
+      const GraphPatch(
+        entities: [EntityPatch(name: 'Tobias Wren', type: EntityType.person)],
+        relations: [
+          RelationPatch(
+              source: 'Tobias Wren', target: 'Knee', label: 'advised rest for'),
+        ],
+        supersedes: [],
+      ),
+    );
+    final declared = result.change.entities.map((e) => e.id).toSet();
+    for (final r in result.change.relations) {
+      expect(declared, containsAll([r.source, r.target]));
+    }
+    final knee = result.next.entities['knee']!;
+    expect(knee.name, 'Knee');
+    expect(knee.type, EntityType.other);
+    expect(knee.mentions, 1);
+    expect(result.change.entryEntityIds, contains('knee'));
+  });
+
+  test('an undeclared endpoint the user removed is still skipped', () {
+    final result = merge(
+      JournalState.empty(),
+      'Tobias asked about the shed.',
+      const GraphPatch(
+        entities: [EntityPatch(name: 'Tobias Wren', type: EntityType.person)],
+        relations: [
+          RelationPatch(
+              source: 'Tobias Wren', target: 'Allotment Shed', label: 'asked_about'),
+        ],
+        supersedes: [],
+      ),
+      suppressed: {'allotment-shed'},
+    );
+    expect(result.next.entities.containsKey('allotment-shed'), isFalse);
+    expect(result.change.relations, isEmpty);
+  });
+
   test('new entity appears and re-mention increments', () {
     final first = merge(
       JournalState.empty(),
