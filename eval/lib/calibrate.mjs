@@ -9,7 +9,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { dirname, join } from 'node:path';
 
 import { loadAnchor } from '../anchor/schema.mjs';
-import { calibrationItems, rowKindFor } from './calibration-items.mjs';
+import { calibrationItems, rowKindFor, usableFor } from './calibration-items.mjs';
 
 export const MIN_N = 60;
 export const MIN_KAPPA = 0.7;
@@ -110,6 +110,12 @@ export function eligibleRows({ anchorRows, log, backend, kind, rubric }) {
   return (anchorRows ?? []).filter((r) => r?.kind === rowKind && Date.parse(r.writtenAt) > cutoff);
 }
 
+/** sha256 of the eligible rows' canonical JSON, independent of file order (R17). */
+export function anchorHash(rows) {
+  const lines = rows.map(canon).sort();
+  return createHash('sha256').update(lines.join('\n')).digest('hex');
+}
+
 function shuffled(xs, seed) {
   const rnd = mulberry32(seed);
   const out = [...xs];
@@ -132,11 +138,19 @@ async function verdictOf(judgeOne, item, ctx) {
  * contradicting candidate; each candidate is judged twice, the second pass in
  * a rotated order so it sits in a different batch position. The attempt is
  * pushed onto `log` (an array of earlier attempts) and returned.
+ *
+ * R17: when the latest logged attempt for (backend, kind) has the same model,
+ * rubric and anchorHash, that entry is returned as is: no judge calls, nothing
+ * pushed. R18: rows `usableFor(kind)` rejects are counted in `skipped`, not n.
  */
 export async function calibrate({ runner, anchorRows, kind, rubric, judgeOne, log = [], now = null, seed = 1 }) {
   const at = now ?? new Date().toISOString();
   const eligible = eligibleRows({ anchorRows, log, backend: runner.backend, kind, rubric });
-  const items = eligible.flatMap((r) => calibrationItems(r));
+  const hash = anchorHash(eligible);
+  const previous = latestEntry(log, runner.backend, kind);
+  if (previous && previous.model === runner.model && previous.rubric === rubric && previous.anchorHash === hash) return previous;
+  const usable = eligible.filter((r) => usableFor(kind, r));
+  const items = usable.flatMap((r) => calibrationItems(r));
   const order = shuffled(items, seed);
   const shift = Math.floor(order.length / 2);
   const second = order.map((_, i) => order[(i + shift) % order.length]);
@@ -159,7 +173,9 @@ export async function calibrate({ runner, anchorRows, kind, rubric, judgeOne, lo
     rawAgreement: pairs.length ? pairs.filter(([x, y]) => x === y).length / pairs.length : null,
     consistency: consistency(items.map((i) => first.get(i.id)), items.map((i) => again.get(i.id))),
     shareCorrect: all.length ? all.filter((v) => v === 'correct').length / all.length : null,
-    n: eligible.length,
+    n: usable.length,
+    skipped: eligible.length - usable.length,
+    anchorHash: hash,
     calibrated: false,
     at,
   };
@@ -176,15 +192,17 @@ export function readJsonl(path) {
 /**
  * Runner entry point: loads the anchor set (missing = empty), reads
  * calibration-log.jsonl, calibrates, appends the attempt to the log and to
- * calibration.json in `resultsDir`. n=0 is a normal outcome: the judge stays
- * exploratory and the run carries on.
+ * calibration.json in `resultsDir`. A reused entry (R17) writes nothing.
+ * n=0 is a normal outcome: the judge stays exploratory and the run carries on.
  */
 export async function runCalibration({ anchorPath, resultsDir, runner, kind, rubric, judgeOne, now = null }) {
   const anchorRows = existsSync(anchorPath) ? loadAnchor(anchorPath) : [];
   const logPath = join(resultsDir, 'calibration-log.jsonl');
   const calPath = join(resultsDir, 'calibration.json');
   const log = readJsonl(logPath);
+  const before = log.length;
   const entry = await calibrate({ runner, anchorRows, kind, rubric, judgeOne, log, now });
+  if (log.length === before) return entry;
   mkdirSync(dirname(logPath), { recursive: true });
   appendFileSync(logPath, `${JSON.stringify(entry)}\n`);
   const all = existsSync(calPath) ? JSON.parse(readFileSync(calPath, 'utf8')) : [];

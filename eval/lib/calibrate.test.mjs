@@ -44,7 +44,7 @@ const memoryRow = (writtenAt, verdictClass = ['correct', 'stale', 'abstain'][ids
     ? { expect_retrieved: [], expect_not_retrieved: ['Rook Hale'] }
     : verdictClass === 'stale'
       ? { expect_retrieved: ['Dalton'], stale_text: 'Dayton' }
-      : { expect_retrieved: [`Person ${ids}`] };
+      : { expect_retrieved: [`Person ${ids}`], expect_not_retrieved: ['Rook Hale'] };
   return {
     id: `m${ids}`, kind: 'memory', verdictClass, author: 'human', writtenAt,
     history: [{ session: 1, turns: ['My friend moved to Dalton.'] }], ask: 'Where did my friend move?',
@@ -179,4 +179,60 @@ test('runCalibration: missing anchor file gives an n=0 entry, logged and written
   // the log is read back: a new rubric now locks out those rows
   const r2 = await runCalibration({ anchorPath: join(dir, 'anchor.jsonl'), resultsDir: dir, runner, kind: 'memory', rubric: 'R2', judgeOne: perfect, now: '2026-12-04T00:00:00.000Z' });
   assert.equal(r2.n, 0);
+});
+
+test('R18: memory correct rows without a distractor are skipped for kind memory, not for stage', async () => {
+  const bare = memoryRow(T0, 'correct');
+  bare.resolved = { verdictClass: 'correct', value: { expect_retrieved: ['Dalton'] } };
+  bare.labels = [{ by: 'owner', ...bare.resolved }];
+  const anchor = [...rows(4, T0), bare];
+  const seen = new Set();
+  const mem = await calibrate({ runner, anchorRows: anchor, kind: 'memory', rubric: 'R1', log: [], judgeOne: async (i) => { seen.add(i.rowId); return i.expect; } });
+  assert.equal(mem.n, 4);
+  assert.equal(mem.skipped, 1);
+  assert.ok(!seen.has(bare.id));
+  const stage = await calibrate({ runner, anchorRows: anchor, kind: 'stage', rubric: 'S', log: [], judgeOne: perfect });
+  assert.equal(stage.n, 5);
+  assert.equal(stage.skipped, 0);
+});
+
+test('R17: identical inputs reuse the stored entry with zero judge calls; a changed row recalibrates', async () => {
+  const log = [];
+  const anchor = rows(4, T0);
+  let calls = 0;
+  const counting = async (i) => { calls += 1; return i.expect; };
+  const first = await calibrate({ runner, anchorRows: anchor, kind: 'memory', rubric: 'R1', judgeOne: counting, log, now: '2026-12-02T00:00:00.000Z' });
+  assert.match(first.anchorHash, /^[0-9a-f]{64}$/);
+  const made = calls;
+  assert.ok(made > 0);
+  const again = await calibrate({ runner, anchorRows: [...anchor].reverse(), kind: 'memory', rubric: 'R1', judgeOne: counting, log, now: '2026-12-03T00:00:00.000Z' });
+  assert.equal(calls, made);
+  assert.equal(again, first);
+  assert.equal(log.length, 1);
+  // a different model, rubric or anchor row recalibrates
+  await calibrate({ runner: { ...runner, model: 'gpt-7' }, anchorRows: anchor, kind: 'memory', rubric: 'R1', judgeOne: counting, log, now: '2026-12-04T00:00:00.000Z' });
+  assert.equal(log.length, 2);
+  const changed = anchor.map((r, i) => (i === 0 ? { ...r, ask: 'Where did my friend go?' } : r));
+  const before = calls;
+  const re = await calibrate({ runner: { ...runner, model: 'gpt-7' }, anchorRows: changed, kind: 'memory', rubric: 'R1', judgeOne: counting, log, now: '2026-12-05T00:00:00.000Z' });
+  assert.ok(calls > before);
+  assert.notEqual(re.anchorHash, first.anchorHash);
+  assert.equal(log.length, 3);
+});
+
+test('R17: runCalibration does not rewrite files on reuse', async () => {
+  const { mkdtempSync, readFileSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { runCalibration } = await import('./calibrate.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'cal-'));
+  writeFileSync(join(dir, 'anchor.jsonl'), `${rows(3, T0).map((r) => JSON.stringify(r)).join('\n')}\n`);
+  const args = { anchorPath: join(dir, 'anchor.jsonl'), resultsDir: dir, runner, kind: 'memory', rubric: 'R1', judgeOne: perfect };
+  await runCalibration({ ...args, now: '2026-12-02T00:00:00.000Z' });
+  let calls = 0;
+  const out = await runCalibration({ ...args, judgeOne: async (i) => { calls += 1; return i.expect; }, now: '2026-12-03T00:00:00.000Z' });
+  assert.equal(calls, 0);
+  assert.equal(out.at, '2026-12-02T00:00:00.000Z');
+  assert.equal(readFileSync(join(dir, 'calibration-log.jsonl'), 'utf8').trim().split('\n').length, 1);
+  assert.equal(JSON.parse(readFileSync(join(dir, 'calibration.json'), 'utf8')).length, 1);
 });
