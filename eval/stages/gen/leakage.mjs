@@ -1,3 +1,6 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 // Leakage and duplicate checks between benchmark splits.
 // - near-duplicate: token-set Jaccard >= 0.8 (turns and questions)
 // - shared 8-gram: any identical 8-word sequence (questions only; spoken filler
@@ -54,4 +57,80 @@ export function dedupe(items) {
   const kept = [];
   for (const item of items) if (!kept.some((k) => jaccard(k.text, item.text) >= 0.8)) kept.push(item);
   return kept;
+}
+
+// --- Held-out sets: memory-eval scenarios and the human anchor set ---
+// Generated splits must stay clear of both: shared wording goes through
+// leakageReport (near-duplicates, 8-grams), shared people through nameCollisions.
+
+/** Runs of 2+ capitalised words, plus each adjacent word pair inside a longer run
+ *  (a sentence-initial word such as "Met" can prefix a real name). */
+export function fullNames(text) {
+  const out = new Set();
+  const runs = String(text).match(/\b[A-Z][a-zà-ÿ'’-]+(?:\s+[A-Z][a-zà-ÿ'’-]+)+/g) ?? [];
+  for (const run of runs) {
+    const w = run.split(/\s+/);
+    out.add(w.join(' '));
+    for (let i = 0; i + 2 <= w.length; i += 1) out.add(w.slice(i, i + 2).join(' '));
+  }
+  return [...out];
+}
+
+const uniq = (xs) => [...new Set(xs)];
+
+/** -> [{ id, kind: 'turn'|'query', text, names }] over memory scenarios and anchor rows. */
+export function heldOutItems({ memoryScenariosDir, anchorPath }) {
+  const items = [];
+  if (memoryScenariosDir && existsSync(memoryScenariosDir)) {
+    for (const f of readdirSync(memoryScenariosDir).filter((x) => x.endsWith('.json')).sort()) {
+      const scn = JSON.parse(readFileSync(join(memoryScenariosDir, f), 'utf8'));
+      const sid = scn.id ?? f.replace(/\.json$/, '');
+      (scn.sessions ?? []).forEach((s, si) => (s.turns ?? []).forEach((text, ti) => {
+        items.push({ id: `memory:${sid}:s${si + 1}t${ti + 1}`, kind: 'turn', text, names: fullNames(text) });
+      }));
+      (scn.probes ?? []).forEach((p, pi) => {
+        const given = (p.expect_retrieved ?? []).filter((x) => /^\S+\s+\S+/.test(x) && /^[A-Z]/.test(x));
+        items.push({ id: `memory:${sid}:p${pi + 1}`, kind: 'query', text: p.ask, names: uniq([...fullNames(p.ask), ...given]) });
+      });
+    }
+  }
+  if (anchorPath && existsSync(anchorPath)) {
+    const rows = readFileSync(anchorPath, 'utf8').split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l));
+    for (const r of rows) {
+      const given = (r.entities ?? []).map((e) => e.name).filter((n) => /\S\s+\S/.test(n));
+      (r.history ?? []).forEach((h) => (h.turns ?? []).forEach((text, ti) => {
+        items.push({ id: `anchor:${r.id}:s${h.session}t${ti + 1}`, kind: 'turn', text, names: uniq([...fullNames(text), ...given]) });
+      }));
+      items.push({ id: `anchor:${r.id}:ask`, kind: 'query', text: r.ask, names: uniq([...fullNames(r.ask), ...given]) });
+    }
+  }
+  return items;
+}
+
+/** items: [{ id, names }] (the full names a generated world uses). A full
+ *  (two-part or longer) name shared with a held-out item is a collision; a first
+ *  name alone never is. */
+export function nameCollisions(items, heldOut) {
+  const multi = (n) => tokens(n).length >= 2;
+  const byName = new Map();
+  for (const h of heldOut) for (const n of h.names ?? []) if (multi(n)) { const k = normalize(n); if (!byName.has(k)) byName.set(k, h.id); }
+  const out = [];
+  for (const it of items) {
+    for (const n of uniq((it.names ?? []).filter(multi))) {
+      const other = byName.get(normalize(n));
+      if (other) out.push({ testId: it.id, otherId: other, name: n });
+    }
+  }
+  return out;
+}
+
+/** Collisions per query template: { [template]: count }. Non-query test ids are skipped. */
+export function leakageByTemplate(report, records) {
+  const template = new Map(records.flatMap((r) => r.world.queries.map((q) => [q.id, q.template])));
+  const out = {};
+  for (const r of report) {
+    const t = template.get(r.testId);
+    if (t) out[t] = (out[t] ?? 0) + 1;
+  }
+  return out;
 }

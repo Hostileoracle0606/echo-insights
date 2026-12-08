@@ -6,7 +6,8 @@
  * language on the owner's plan (write.mjs). Claude outputs are cached in the
  * split's writer-cache.json, so a rebuild costs nothing and is reproducible.
  * Resumable: existing worlds are kept; a plan usage limit stops cleanly.
- * Fails (exit 1) when any text collides with another split (leakage.mjs).
+ * Fails (exit 1) when any text collides with another split, a memory-eval scenario
+ * or the human anchor set, or a world reuses a held-out full name (leakage.mjs).
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -16,7 +17,7 @@ import { fileURLToPath } from "node:url";
 
 import { PlanLimitReached, assertPlanAuth, createPlanRunner } from "../../lib/claude-plan.mjs";
 import { familyLoss } from "./familyloss.mjs";
-import { dedupe, leakageReport } from "./leakage.mjs";
+import { dedupe, heldOutItems, leakageByTemplate, leakageReport, nameCollisions } from "./leakage.mjs";
 import { SPLITS } from "./names.mjs";
 import { WorldSchema } from "./schema.mjs";
 import { makeWorld } from "./world.mjs";
@@ -95,6 +96,18 @@ const items = (recs: any[]) => recs.flatMap((r) => [
 const others = SPLITS.filter((s) => s !== split).flatMap((s) => readJsonl(join(dataRoot, s, "worlds.jsonl")));
 const leakage = leakageReport(items(records), items(others));
 
+
+// Held-out sets: memory-eval scenarios and the human anchor set. Any shared wording
+// (near-duplicate, 8-gram) or full-name collision fails the build.
+const heldOut = heldOutItems({ memoryScenariosDir: join(root, "eval/memory/scenarios"), anchorPath: join(root, "eval/anchor/anchor.jsonl") });
+const heldOutLeakage = leakageReport(items(records), heldOut);
+const heldOutNames = nameCollisions(
+  records.map((r) => ({ id: r.world.id, names: r.world.finalGraph.entities.flatMap((e: { name: string; aliases: string[] }) => [e.name, ...e.aliases]) })),
+  heldOut,
+);
+const byTemplate = leakageByTemplate([...leakage, ...heldOutLeakage], records);
+const collisions = leakage.length + heldOutLeakage.length + heldOutNames.length;
+
 const generatorCommit = execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: root }).toString().trim();
 const manifest = {
   synthetic: true,
@@ -113,6 +126,9 @@ const manifest = {
   droppedWorlds: dropped,
   removedDuplicateQueries: removedDuplicates,
   leakage: leakage.length ? leakage : "clean",
+  heldOutLeakage: heldOutLeakage.length ? heldOutLeakage : "clean",
+  heldOutNameCollisions: heldOutNames.length ? heldOutNames : "clean",
+  leakageByTemplate: byTemplate,
   stoppedByPlanLimit: stopped,
   version: versionId(split, worldsText),
   previousVersion: archivedVersion,
@@ -127,5 +143,5 @@ const manifest = {
   familyLoss: familyLoss(records, droppedWorlds, keptIds),
 };
 writeFileSync(join(dir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
-console.log(`build ${split}: ${records.length} worlds, ${manifest.counts.queries} questions, ${dropped.length} dropped, leakage ${leakage.length ? `${leakage.length} collisions` : "clean"}${stopped ? `; stopped by plan limit (${stopped})` : ""}`);
-process.exit(leakage.length ? 1 : 0);
+console.log(`build ${split}: ${records.length} worlds, ${manifest.counts.queries} questions, ${dropped.length} dropped, leakage ${collisions ? `${collisions} collisions (${leakage.length} cross-split, ${heldOutLeakage.length} held-out text, ${heldOutNames.length} held-out names)` : "clean"}${stopped ? `; stopped by plan limit (${stopped})` : ""}`);
+process.exit(collisions ? 1 : 0);

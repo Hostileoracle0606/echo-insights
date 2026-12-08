@@ -17,7 +17,8 @@ Rules:
 - One question per id, spoken naturally in the first person, as one sentence or two short ones.
 - Follow the style instruction for every question.
 - Never use any of the avoid words, and never state or hint at the answer.
-- Ask only what the intent asks; don't add details or names it doesn't give.`;
+- Ask only what the intent asks; don't add details or names it doesn't give.
+- Don't reach for stock wording. Questions from many conversations are compared with each other, and any stretch of eight identical words counts as a leak. So avoid set phrases such as "that thing I've been working on with my ...", "how's it coming along", "what did I say ... does for a living" and "I mentioned it to you at some point". Refer to a shared project or activity in your own words (a side project, a plan, the effort, the build, what we're doing together), and build each question around its own shape: the question's "shape" line says how to open or frame it.`;
 
 export const TURNS_SCHEMA = {
   type: 'object',
@@ -61,8 +62,28 @@ export function turnsPrompt(session, facts, retryErrors = [], attempt = 0) {
   return `<session>${session}</session>\n<facts>\n${lines}\n</facts>${retry}`;
 }
 
+// Sentence shapes handed out per question id, so questions with the same intent
+// (the paraphrase template asks the same thing in every world) don't converge on
+// one wording. Chosen from a hash of the id: reproducible, no randomness.
+export const SHAPES = [
+  'open with a short aside about what you were just doing',
+  'start with "I was wondering" or a similar softener',
+  'lead with a time reference (this morning, lately, the other day)',
+  'put the person or role first, then ask',
+  'ask in two short sentences, the second adding a small hedge',
+  'start with a direct "Where do things stand with"',
+  'start with "Remind me" and a short ask',
+  'phrase it as a worry or a bit of guilt about having forgotten',
+  'open with "Quick one" and keep it under fifteen words',
+  'start with a connective such as "Also" or "Oh, and"',
+  'frame it as wanting an update',
+  'begin with the topic, then the question word',
+];
+
+const shapeFor = (id) => SHAPES[[...String(id)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % SHAPES.length];
+
 export function queriesPrompt(queries, style, retryErrors = [], attempt = 0) {
-  const lines = queries.map((q) => `[${q.id}] intent: ${q.intent}${q.avoidTerms.length ? ` | avoid: ${q.avoidTerms.join(', ')}` : ''}`).join('\n');
+  const lines = queries.map((q) => `[${q.id}] intent: ${q.intent}${q.avoidTerms.length ? ` | avoid: ${q.avoidTerms.join(', ')}` : ''}\n  shape: ${shapeFor(q.id)}`).join('\n');
   const retry = retryErrors.length ? `\n\nAttempt ${attempt + 1}. A previous attempt was rejected for these reasons; fix them:\n- ${retryErrors.join('\n- ')}` : '';
   return `<style>${style}</style>\n<questions>\n${lines}\n</questions>${retry}`;
 }
