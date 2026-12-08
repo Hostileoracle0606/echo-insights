@@ -979,8 +979,11 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "data-designer", marker = "(platform_machine == 'arm64' and sys_platform == 'darwin') or (platform_machine == 'x86_64' and sys_platform == 'linux')" },
+    { name = "numpy", marker = "(platform_machine == 'arm64' and sys_platform == 'darwin') or (platform_machine == 'x86_64' and sys_platform == 'linux')" },
     { name = "scipy", marker = "(platform_machine == 'arm64' and sys_platform == 'darwin') or (platform_machine == 'x86_64' and sys_platform == 'linux')" },
     { name = "synthtexteval", marker = "(platform_machine == 'arm64' and sys_platform == 'darwin') or (platform_machine == 'x86_64' and sys_platform == 'linux')" },
+    { name = "torch", marker = "(platform_machine == 'arm64' and sys_platform == 'darwin') or (platform_machine == 'x86_64' and sys_platform == 'linux')" },
+    { name = "transformers", marker = "(platform_machine == 'arm64' and sys_platform == 'darwin') or (platform_machine == 'x86_64' and sys_platform == 'linux')" },
 ]
 
 [package.dev-dependencies]
@@ -991,8 +994,11 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "data-designer", specifier = "==1.1.0" },
+    { name = "numpy", specifier = "==2.5.5" },
     { name = "scipy", specifier = "==1.18.1" },
     { name = "synthtexteval", specifier = "==1.1.1" },
+    { name = "torch", specifier = "==2.15.0" },
+    { name = "transformers", specifier = "==5.27.0" },
 ]
 
 [package.metadata.requires-dev]

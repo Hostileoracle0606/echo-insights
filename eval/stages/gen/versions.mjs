@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
-const FILES = ['worlds.jsonl', 'manifest.json', 'writer-cache.json'];
+const FILES = ['worlds.jsonl', 'manifest.json', 'writer-cache.json', 'diversity.json', 'card.json'];
 
 export function versionId(split, worldsText) {
   return `${split}@${createHash('sha256').update(worldsText).digest('hex').slice(0, 12)}`;

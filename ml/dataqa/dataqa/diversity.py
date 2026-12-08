@@ -90,25 +90,50 @@ def _load_side(d, embed):
     return rows
 
 
+def _family_counts(rows) -> dict:
+    c: dict = {}
+    for r in rows:
+        if r.get("kind") == "query" and r.get("family"):
+            c[r["family"]] = c.get(r["family"], 0) + 1
+    return c
+
+
+def _skew_ok(manifest_dir: Path) -> bool:
+    """skewOk from the version's own manifest familyLoss; false when the skew check can't run."""
+    from dataqa.skew import family_skew
+
+    mp = Path(manifest_dir) / "manifest.json"
+    loss = (json.loads(mp.read_text()).get("familyLoss") if mp.exists() else None) or {}
+    return bool(loss) and not any(s["alarm"] for s in family_skew(loss))
+
+
 def run(split_dir, reference_dir, previous_dir=None, embed=None) -> dict:
-    from dataqa.skew import drift_report, family_skew
+    from dataqa.skew import drift_report, family_skew, mix_test
 
     split_dir, reference_dir = Path(split_dir), Path(reference_dir)
     manifest = json.loads((split_dir / "manifest.json").read_text()) if (split_dir / "manifest.json").exists() else {}
     loss = manifest.get("familyLoss") or {}
-    ref_meta = json.loads((reference_dir / "diversity.json").read_text()) if (reference_dir / "diversity.json").exists() else {}
     cur = {"rows": _load_side(split_dir, embed), "familyLoss": loss}
-    ref = {"rows": _load_side(reference_dir, embed), "skewOk": ref_meta.get("skewOk") is True}
+    ref = {"rows": _load_side(reference_dir, embed), "skewOk": _skew_ok(reference_dir)}
     prev = prev_report = None
     if previous_dir:
         previous_dir = Path(previous_dir)
         prev = {"rows": _load_side(previous_dir, embed)}
         pj = previous_dir / "diversity.json"
         prev_report = json.loads(pj.read_text()) if pj.exists() else None
+    extra, sibling = [], None
+    sib_name = "train" if split_dir.name == "test" else "test"
+    sib_dir = split_dir.parent / sib_name
+    if sib_dir.is_dir() and (sib_dir / "worlds.jsonl").exists() and sib_dir.resolve() != split_dir.resolve():
+        mine, theirs = _family_counts(cur["rows"]), _family_counts(build_rows(sib_dir))
+        if mine and theirs:
+            mt = mix_test(mine, theirs)
+            sibling = {"split": sib_name, "p": mt["p"], "skipped": mt["skipped"]}
+            extra.append({"name": f"mix:family-vs-{sib_name}", "p": mt["p"]})
     skew = family_skew(loss) if loss else []
-    report = drift_report(cur, ref, prev, prev_report)
-    out = {"backend": "builtin", "n": len(cur["rows"]), "familySkew": skew,
-           "skewOk": not any(s["alarm"] for s in skew), **report}
+    report = drift_report(cur, ref, prev, prev_report, extra_checks=extra)
+    out = {"backend": "builtin", "n": len(cur["rows"]), "familySkew": skew, "siblingMix": sibling,
+           "skewOk": bool(loss) and not any(s["alarm"] for s in skew), **report}
     (split_dir / "diversity.json").write_text(json.dumps(out, indent=2))
     return out
 

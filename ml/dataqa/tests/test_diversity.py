@@ -33,13 +33,54 @@ def test_embed_rows_stub():
     assert "emb" in out[0] and rows[0].get("emb") is None
 
 
+OK_LOSS = {"a": {"generated": 10, "kept": 9}, "b": {"generated": 10, "kept": 9}}
+
+
+def make_dir(d, loss=OK_LOSS, n=1, family="paraphrase"):
+    d.mkdir(parents=True, exist_ok=True)
+    lines = []
+    for i in range(n):
+        w = json.loads(world_line())
+        w["world"]["queries"][0]["family"] = family
+        lines.append(json.dumps(w))
+    (d / "worlds.jsonl").write_text("\n".join(lines) + "\n")
+    (d / "manifest.json").write_text(json.dumps({"familyLoss": loss}))
+    return d
+
+
 def test_cli_run_writes(tmp_path):
-    cur, ref = tmp_path / "cur", tmp_path / "ref"
-    for d in (cur, ref):
-        d.mkdir()
-        (d / "worlds.jsonl").write_text(world_line() + "\n")
-    (cur / "manifest.json").write_text(json.dumps({"familyLoss": {}}))
-    (ref / "diversity.json").write_text(json.dumps({"skewOk": True}))
+    cur, ref = make_dir(tmp_path / "cur"), make_dir(tmp_path / "ref")
     rep = run(cur, ref, None, embed=None)
-    assert rep["backend"] == "builtin" and rep["status"] == "insufficient"
+    assert rep["backend"] == "builtin" and rep["status"] == "insufficient" and rep["skewOk"] is True
     assert (cur / "diversity.json").exists()
+
+
+def test_skew_ok_false_without_family_loss(tmp_path):
+    cur, ref = make_dir(tmp_path / "cur", loss={}), make_dir(tmp_path / "ref")
+    assert run(cur, ref, None)["skewOk"] is False
+
+
+def test_reference_skew_from_its_manifest_and_archived_layout(tmp_path):
+    # archived version layout: worlds.jsonl, manifest.json, (diversity.json, card.json); no skewOk file
+    bad = {"a": {"generated": 100, "kept": 20}, "b": {"generated": 100, "kept": 100}}
+    ref = make_dir(tmp_path / "versions" / "test@abc", loss=bad)
+    cur = make_dir(tmp_path / "cur")
+    import pytest
+    with pytest.raises(ValueError):
+        run(cur, ref, None)
+    ref2 = make_dir(tmp_path / "versions" / "test@def")
+    prev = make_dir(tmp_path / "versions" / "test@ghi")
+    (prev / "diversity.json").write_text(json.dumps({"checks": [{"name": "mix:family", "flagged": True}]}))
+    assert run(cur, ref2, prev)["status"] == "insufficient"
+
+
+def test_sibling_family_mix_is_a_check(tmp_path):
+    root = tmp_path / "data"
+    train = make_dir(root / "train", n=60, family="paraphrase")
+    test = make_dir(root / "test", n=60, family="paraphrase")
+    ref = make_dir(tmp_path / "ref", n=60, family="paraphrase")
+    rep = run(train, ref, None)
+    assert rep["siblingMix"]["split"] == "test"
+    assert any(c["name"] == "mix:family-vs-test" for c in rep["checks"])
+    rep2 = run(test, ref, None)
+    assert rep2["siblingMix"]["split"] == "train"

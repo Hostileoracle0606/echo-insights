@@ -43,9 +43,10 @@ def mix_test(counts_a: dict, counts_b: dict, min_expected: int = 5) -> dict:
 
 
 def matched(metric, a_rows, b_rows, repeats: int = 200, seed: int = 1) -> dict:
-    """Metric on both sides subsampled to the smaller size, repeated. p is the two-sided probability of
+    """Metric on both sides subsampled (without replacement) to max(10, min(len)//2), repeated. p is the two-sided probability of
     superiority over all repeat pairs (ties half), R20: min(1, 2*min(P(a>b), P(a<b)))."""
-    n = min(len(a_rows), len(b_rows))
+    n = max(10, min(len(a_rows), len(b_rows)) // 2)  # R22: both sides vary; size-matched
+    n = min(n, len(a_rows), len(b_rows))
     rnd = random.Random(seed)
     a = [float(metric(rnd.sample(list(a_rows), n))) for _ in range(repeats)]
     b = [float(metric(rnd.sample(list(b_rows), n))) for _ in range(repeats)]
@@ -100,7 +101,8 @@ def _holm(ps: list[float]) -> list[float]:
     return adj
 
 
-def drift_report(current: dict, reference: dict, previous: dict | None, previous_report: dict | None) -> dict:
+def drift_report(current: dict, reference: dict, previous: dict | None, previous_report: dict | None,
+                 extra_checks: list | None = None) -> dict:
     """Drift of current vs the reference (and vs the previous build when given).
 
     Family-skew alarms fail at once (R21). Statistical checks are Holm-corrected at alpha 0.05 together;
@@ -108,17 +110,17 @@ def drift_report(current: dict, reference: dict, previous: dict | None, previous
     if not reference.get("skewOk"):
         raise ValueError("reference must have skewOk: true")
     cur = current["rows"]
+    skew_checks = [{"name": f"family_skew:{s['family']}", "p": 0.0, "flagged": True, "failed": True}
+                   for s in family_skew(current.get("familyLoss") or {}) if s["alarm"]]
     if len(cur) < MIN_ROWS or len(reference["rows"]) < MIN_ROWS:
-        return {"checks": [], "status": "insufficient"}
+        return {"checks": skew_checks, "status": "fail" if skew_checks else "insufficient"}
     prev_flagged = {c["name"] for c in (previous_report or {}).get("checks", []) if c.get("flagged")}
-    checks = _statistical(cur, reference["rows"])
+    checks = _statistical(cur, reference["rows"]) + [dict(c) for c in (extra_checks or [])]
     if previous and len(previous["rows"]) >= MIN_ROWS:
         checks += _statistical(cur, previous["rows"], prefix="prev:")
     for c, adj in zip(checks, _holm([c["p"] for c in checks])):
         c["flagged"] = adj < ALPHA
         c["failed"] = c["flagged"] and c["name"] in prev_flagged
-    for s in family_skew(current.get("familyLoss") or {}):
-        if s["alarm"]:
-            checks.append({"name": f"family_skew:{s['family']}", "p": 0.0, "flagged": True, "failed": True})
+    checks += skew_checks
     status = "fail" if any(c["failed"] for c in checks) else "warn" if any(c["flagged"] for c in checks) else "ok"
     return {"checks": checks, "status": status}

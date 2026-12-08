@@ -78,3 +78,19 @@ def test_family_skew_alarm_fails_immediately():
     cur = {**mk(60), "familyLoss": LOSS}
     r = drift_report(cur, ref, None, None)
     assert r["status"] == "fail"
+
+
+def test_alarm_fails_even_when_insufficient():
+    ref = {**mk(60), "skewOk": True}
+    r = drift_report({**mk(5), "familyLoss": LOSS}, ref, None, None)
+    assert r["status"] == "fail"
+
+
+def test_matched_null_rarely_flags():
+    m = lambda rows: distinct_n([r["text"] for r in rows], 2)
+    flagged = 0
+    for seed in range(10):
+        a, b = corpus(300, seed=100 + seed), corpus(300, seed=200 + seed)
+        if matched(m, a, b)["p"] < 0.05:
+            flagged += 1
+    assert flagged <= 2

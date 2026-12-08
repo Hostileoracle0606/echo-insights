@@ -6,6 +6,9 @@ dependencies = [
     "data-designer==1.1.0",
     "synthtexteval==1.1.1",
     "scipy==1.18.1",
+    "numpy==2.5.5",
+    "torch==2.15.0",
+    "transformers==5.27.0",
 ]
 
 [dependency-groups]

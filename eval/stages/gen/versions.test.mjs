@@ -39,3 +39,11 @@ test('archiveVersion is a no-op when there is nothing built yet', () => {
   assert.equal(archiveVersion(dir), null);
   assert.ok(!existsSync(join(dir, 'versions')));
 });
+
+test('archiveVersion also keeps diversity.json and card.json when present', () => {
+  const dir = fixture();
+  writeFileSync(join(dir, 'diversity.json'), '{"status":"ok"}\n');
+  writeFileSync(join(dir, 'card.json'), '{}\n');
+  const target = join(dir, 'versions', archiveVersion(dir));
+  assert.ok(existsSync(join(target, 'diversity.json')) && existsSync(join(target, 'card.json')));
+});
