@@ -15,6 +15,11 @@ const RULES = [
   [/^qwen/i, 'alibaba'],
 ];
 const JUDGE_OF = { anthropic: { backend: 'codex', model: 'gpt-6-luna' }, openai: { backend: 'claude', model: 'opus' } };
+/** The model a backend will actually call; role checks and runners both use this. */
+export function effectiveModel(backend, env = process.env, model) {
+  if (backend === 'codex') return env.JUDGE_MODEL ?? model ?? JUDGE_OF.anthropic.model;
+  return model ?? JUDGE_OF.openai.model;
+}
 const BACKEND_FAMILY = { codex: 'openai', claude: 'anthropic' };
 
 export function familyOf(model) {
@@ -30,11 +35,11 @@ function latest(calibration, backend, kind) {
 }
 
 // `subjects` is accepted for symmetry; checkRoles enforces the subject rule.
-export function judgeFor({ writerFamily, kind, calibration = [] }) {
+export function judgeFor({ writerFamily, kind, calibration = [], env = process.env }) {
   const judge = JUDGE_OF[writerFamily];
   if (!judge) throw new Error(`no judge for writer family ${writerFamily}`);
   const entry = latest(calibration, judge.backend, kind);
-  return { ...judge, exploratory: entry?.calibrated !== true };
+  return { ...judge, model: effectiveModel(judge.backend, env), exploratory: entry?.calibrated !== true };
 }
 
 export function checkRoles({ writer, judge, subjects = [], env = process.env }) {
@@ -53,11 +58,11 @@ export function checkRoles({ writer, judge, subjects = [], env = process.env }) 
 /** A runner for one backend only; a failure propagates and never falls back to the other. */
 export function runnerFor({ backend, env = process.env, createCodexRunner = realCodex, createPlanRunner = realPlan, ...options }) {
   if (backend === 'codex') {
-    const model = env.JUDGE_MODEL ?? options.model ?? 'gpt-6-luna';
+    const model = effectiveModel('codex', env, options.model);
     return { ...createCodexRunner({ ...options, model, env }), backend, model };
   }
   if (backend === 'claude') {
-    const model = options.model ?? 'opus';
+    const model = effectiveModel('claude', env, options.model);
     return { ...createPlanRunner({ ...options, model, env }), backend, model };
   }
   throw new Error(`judge backend must be claude or codex, not ${backend}`);
@@ -105,10 +110,10 @@ export function planRoles({ writerFamilies, kind, subjects = SUBJECT_MODELS, cal
   const byFamily = {};
   const violations = [];
   for (const family of writerFamilies) {
-    const judge = judgeFor({ writerFamily: family, kind, subjects, calibration });
+    const judge = judgeFor({ writerFamily: family, kind, subjects, calibration, env });
     const check = checkRoles({ writer: family, judge: judge.model, subjects, env });
     if (!check.ok) violations.push(...check.violations.map((v) => `${family}: ${v}`));
-    byFamily[family] = { judge, check, runner: check.ok ? runnerFor({ backend: judge.backend, env, ...factories }) : null };
+    byFamily[family] = { judge, check, runner: check.ok ? runnerFor({ backend: judge.backend, env, model: judge.model, ...factories }) : null };
   }
   const judges = [...new Set(Object.values(byFamily).map((x) => x.judge.backend))];
   const overrides = Object.values(byFamily).map((x) => x.check.override).filter(Boolean);
@@ -121,4 +126,12 @@ export function planRoles({ writerFamilies, kind, subjects = SUBJECT_MODELS, cal
       leniency: leniency(calibration),
     },
   };
+}
+
+/** One printable line for a report: who judged, whether it is exploratory, and any same-family override reason. */
+export function rolesLine(roles) {
+  const parts = [`writers ${roles.writers.join(', ')}`, `judges ${roles.judges.join(', ')}`, `subjects ${roles.subjects.join(', ')}`];
+  if (roles.exploratory) parts.push('judged numbers are exploratory (judge not calibrated)');
+  if (roles.override) parts.push(`SAME-FAMILY JUDGE OVERRIDE: ${roles.override.reason}`);
+  return `roles: ${parts.join(' · ')}`;
 }

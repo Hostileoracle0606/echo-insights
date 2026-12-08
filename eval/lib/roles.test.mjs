@@ -96,3 +96,27 @@ test('planRoles builds one checked runner per writer family and reports violatio
   const clash = planRoles({ writerFamilies: ['anthropic'], kind: 'stage', subjects: ['gpt-6-luna'], calibration: [], env: {}, factories });
   assert.ok(clash.violations.length, 'a Codex judge for a GPT subject is a violation');
 });
+
+test('JUDGE_MODEL naming the writer family is caught by the role check on the effective model', async () => {
+  const { planRoles, rolesLine } = await import('./roles.mjs');
+  const factories = { createCodexRunner: () => ({ run: async () => ({}) }), createPlanRunner: () => ({ run: async () => ({}) }) };
+  const bad = planRoles({ writerFamilies: ['anthropic'], kind: 'stage', calibration: [], env: { JUDGE_MODEL: 'opus' }, factories });
+  assert.ok(bad.violations.some((v) => /judge family anthropic equals writer family/.test(v)));
+  assert.equal(bad.byFamily.anthropic.runner, null);
+  const gem = planRoles({ writerFamilies: ['anthropic'], kind: 'stage', calibration: [], env: { JUDGE_MODEL: 'gemini-2.5-pro' }, factories });
+  assert.ok(gem.violations.some((v) => /subject family/.test(v)));
+  const ok = planRoles({ writerFamilies: ['anthropic'], kind: 'stage', calibration: [], env: { JUDGE_MODEL: 'gpt-6-sol' }, factories });
+  assert.deepEqual(ok.violations, []);
+  assert.equal(ok.byFamily.anthropic.runner.model, 'gpt-6-sol');
+  assert.equal(judgeFor({ writerFamily: 'anthropic', kind: 'stage', calibration: [], env: { JUDGE_MODEL: 'opus' } }).model, 'opus');
+  void rolesLine;
+});
+
+test('rolesLine prints judges, exploratory and the override reason', async () => {
+  const { rolesLine } = await import('./roles.mjs');
+  const line = rolesLine({ writers: ['anthropic'], judges: ['codex'], subjects: ['gemini-2.5-flash'], exploratory: true, override: { reason: 'smoke run' } });
+  assert.match(line, /judges codex/);
+  assert.match(line, /exploratory/);
+  assert.match(line, /OVERRIDE: smoke run/);
+  assert.doesNotMatch(rolesLine({ writers: ['a'], judges: ['b'], subjects: [], exploratory: false, override: null }), /exploratory|OVERRIDE/);
+});
