@@ -33,7 +33,7 @@ Train: 163 removed in total, 75 (46%) from the one paraphrase template. The rest
 near-duplicate removal (about 5 of the 119). Val: 6 of its 7 leaked removals are paraphrase.
 
 Colliding pairs re-run against the other splits (`leakageByTemplate`, one count per colliding pair):
-train `paraphrase.indirect` 447 (443 shared 8-gram, 4 near-duplicate) val
+train `paraphrase.indirect` 447 (443 shared 8-gram, 4 near-duplicate); val
 `paraphrase.indirect` 129 (125 shared 8-gram, 4 near-duplicate). Every partner is another split's question,
 none a conversation turn. Rerunning today finds 17 colliding val queries (7 paraphrase) against 7 in the
 manifest, because the manifest was written while the other splits were being built.
