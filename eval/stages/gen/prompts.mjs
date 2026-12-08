@@ -64,26 +64,42 @@ export function turnsPrompt(session, facts, retryErrors = [], attempt = 0) {
 
 // Sentence shapes handed out per question id, so questions with the same intent
 // (the paraphrase template asks the same thing in every world) don't converge on
-// one wording. Chosen from a hash of the id: reproducible, no randomness.
-export const SHAPES = [
-  'open with a short aside about what you were just doing',
-  'start with "I was wondering" or a similar softener',
-  'lead with a time reference (this morning, lately, the other day)',
-  'put the person or role first, then ask',
-  'ask in two short sentences, the second adding a small hedge',
-  'start with a direct "Where do things stand with"',
-  'start with "Remind me" and a short ask',
-  'phrase it as a worry or a bit of guilt about having forgotten',
-  'open with "Quick one" and keep it under fifteen words',
-  'start with a connective such as "Also" or "Oh, and"',
-  'frame it as wanting an update',
-  'begin with the topic, then the question word',
-];
+// one wording. Disjoint per split, like PHRASING_SETS in write.mjs (a framing used
+// in one split never appears in another), and each set fits its split's style.
+// Chosen from a hash of the id: reproducible, no randomness.
+export const SHAPES = {
+  train: [
+    'open with a short aside about what you were just doing',
+    'lead with a time reference (this morning, lately, the other day)',
+    'put the person or role first, then ask',
+    'start with a connective such as "Also" or "Oh, and"',
+    'begin with the topic, then the question word',
+    'frame it as wanting an update',
+  ],
+  val: [
+    'use a bare noun phrase and a question mark',
+    'start with "Quick one"',
+    'trail off right after naming the person or role',
+    'put the question word last',
+    'drop the subject, as in a text message',
+  ],
+  test: [
+    'open with a clause about a related moment, then the ask',
+    'start with "I was wondering"',
+    'use "Remind me" as a gentle prompt',
+    'close with a friendly tag such as "if you remember"',
+    'say what you half-remember and let Lumen complete it',
+    'use precise, record-like wording ("on file", "as recorded")',
+  ],
+};
 
-const shapeFor = (id) => SHAPES[[...String(id)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % SHAPES.length];
+const shapeFor = (split, id) => {
+  const set = SHAPES[split];
+  return set ? set[[...String(id)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % set.length] : null;
+};
 
-export function queriesPrompt(queries, style, retryErrors = [], attempt = 0) {
-  const lines = queries.map((q) => `[${q.id}] intent: ${q.intent}${q.avoidTerms.length ? ` | avoid: ${q.avoidTerms.join(', ')}` : ''}\n  shape: ${shapeFor(q.id)}`).join('\n');
+export function queriesPrompt(queries, style, retryErrors = [], attempt = 0, split = null) {
+  const lines = queries.map((q) => `[${q.id}] intent: ${q.intent}${q.avoidTerms.length ? ` | avoid: ${q.avoidTerms.join(', ')}` : ''}${shapeFor(split, q.id) ? `\n  shape: ${shapeFor(split, q.id)}` : ''}`).join('\n');
   const retry = retryErrors.length ? `\n\nAttempt ${attempt + 1}. A previous attempt was rejected for these reasons; fix them:\n- ${retryErrors.join('\n- ')}` : '';
   return `<style>${style}</style>\n<questions>\n${lines}\n</questions>${retry}`;
 }

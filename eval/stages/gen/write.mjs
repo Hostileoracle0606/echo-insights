@@ -143,7 +143,7 @@ export async function writeWorld({ world, runner, cache, maxRetries = 2 }) {
   const style = styleFor(world);
   let errors = [];
   for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
-    const out = await cachedRun(runner, cache, { system: QUERIES_SYSTEM, prompt: queriesPrompt(world.queries, style, errors, attempt), schema: QUERIES_SCHEMA });
+    const out = await cachedRun(runner, cache, { system: QUERIES_SYSTEM, prompt: queriesPrompt(world.queries, style, errors, attempt, world.split), schema: QUERIES_SCHEMA });
     errors = validateQueries(world, out.queries);
     if (!errors.length) return { turns, queries: out.queries, style };
   }

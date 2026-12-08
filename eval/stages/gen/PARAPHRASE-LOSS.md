@@ -60,9 +60,13 @@ template's train questions, and counts under 25 pairs each. They are covered by 
 
 1. `QUERIES_SYSTEM` forbids stock wording and names the offending phrases, and tells the writer to refer to the
    shared project in its own words instead of "that thing I've been working on with my ...".
-2. `queriesPrompt` adds a per-question `shape:` hint, one of 12 openings/framings chosen by a hash of the
-   question id (reproducible, no randomness), so same-intent questions stop converging.
-3. Tests in `prompts.test.mjs`.
+2. `queriesPrompt` adds a per-question `shape:` hint chosen by a hash of the question id (reproducible, no
+   randomness) from `SHAPES`, which is keyed by split with disjoint pools (6 train, 5 val, 6 test), the same
+   discipline as `PHRASING_SETS` in `write.mjs`: a framing used in one split never appears in another, so the hints
+   cannot create new shared skeletons across splits, and each pool fits its split's style (val shapes stay short,
+   test shapes stay indirect or roundabout). `write.mjs` passes `world.split`; an unknown split gets no hint.
+3. Tests in `prompts.test.mjs` (pools disjoint including quoted openings, no shape equals any split style, no
+   style contradictions, each prompt shows only its own split's shapes).
 
 Not changed: the leakage thresholds, and `world.mjs` intents. If the next round still loses paraphrase questions,
 the next lever is the intent text in `world.mjs` ("the thing" anchors the writer on that noun).
