@@ -7,12 +7,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createPlanRunner as realPlan } from './claude-plan.mjs';
 import { createCodexRunner as realCodex } from './codex-plan.mjs';
 
-export const FAMILIES = ['anthropic', 'openai', 'google', 'qwen'];
+export const FAMILIES = ['anthropic', 'openai', 'google', 'alibaba', 'human', 'code'];
 const RULES = [
   [/^(opus|sonnet|haiku|fable|claude)/i, 'anthropic'],
   [/^(gpt|o\d|codex)/i, 'openai'],
-  [/^gemini/i, 'google'],
-  [/^qwen/i, 'qwen'],
+  [/^(gemini|gemma)/i, 'google'],
+  [/^qwen/i, 'alibaba'],
 ];
 const JUDGE_OF = { anthropic: { backend: 'codex', model: 'gpt-6-luna' }, openai: { backend: 'claude', model: 'opus' } };
 const BACKEND_FAMILY = { codex: 'openai', claude: 'anthropic' };

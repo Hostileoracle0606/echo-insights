@@ -9,7 +9,9 @@ test('familyOf maps known models and throws on an unknown one', () => {
   assert.equal(familyOf('opus'), 'anthropic');
   assert.equal(familyOf('gpt-6-luna'), 'openai');
   assert.equal(familyOf('gemini-2.5-flash'), 'google');
-  assert.equal(familyOf('qwen3:8b'), 'qwen');
+  assert.equal(familyOf('qwen3:8b'), 'alibaba');
+  assert.equal(familyOf('qwen2.5:1.5b'), 'alibaba');
+  assert.equal(familyOf('gemma3:4b'), 'google');
   assert.throws(() => familyOf('mystery'), /mystery/);
 });
 
