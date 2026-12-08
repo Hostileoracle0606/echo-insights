@@ -134,7 +134,7 @@ export function writerShares(records) {
 // The family joins the key only off the default, so existing anthropic caches stay valid.
 const key = (system, prompt, schema, family = 'anthropic') => createHash('sha256').update(`${family === 'anthropic' ? '' : `${family}\n`}${system}\n${prompt}\n${JSON.stringify(schema)}`).digest('hex');
 
-async function cachedRun(runner, cache, req, family) {
+export async function cachedRun(runner, cache, req, family) {
   const k = key(req.system, req.prompt, req.schema, family);
   const hit = cache.get(k);
   if (hit) return hit;

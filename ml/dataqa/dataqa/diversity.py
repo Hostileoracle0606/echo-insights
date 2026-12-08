@@ -60,8 +60,16 @@ def embed_rows(rows: list[dict], embed) -> list[dict]:
 
 
 def build_rows(split_dir: Path) -> list[dict]:
-    """Turn and query rows from worlds.jsonl with family/template/hops/entityType/action where present."""
+    """Turn and query rows from worlds.jsonl with family/template/hops/entityType/action where present.
+    An alias split (cases.jsonl, no worlds.jsonl) gives one 'alias' row per case with its aliasKind."""
     rows = []
+    cases = Path(split_dir) / "cases.jsonl"
+    if cases.exists() and not (Path(split_dir) / "worlds.jsonl").exists():
+        for line in cases.read_text().splitlines():
+            if line.strip():
+                c = json.loads(line)
+                rows.append({"kind": "alias", "text": c.get("text", ""), "aliasKind": c.get("kind")})
+        return rows
     for line in (Path(split_dir) / "worlds.jsonl").read_text().splitlines():
         if not line.strip():
             continue
@@ -93,8 +101,9 @@ def _load_side(d, embed):
 def _family_counts(rows) -> dict:
     c: dict = {}
     for r in rows:
-        if r.get("kind") == "query" and r.get("family"):
-            c[r["family"]] = c.get(r["family"], 0) + 1
+        key = r.get("family") if r.get("kind") == "query" else r.get("aliasKind") if r.get("kind") == "alias" else None
+        if key:
+            c[key] = c.get(key, 0) + 1
     return c
 
 
@@ -124,7 +133,7 @@ def run(split_dir, reference_dir, previous_dir=None, embed=None) -> dict:
     extra, sibling = [], None
     sib_name = "train" if split_dir.name == "test" else "test"
     sib_dir = split_dir.parent / sib_name
-    if sib_dir.is_dir() and (sib_dir / "worlds.jsonl").exists() and sib_dir.resolve() != split_dir.resolve():
+    if sib_dir.is_dir() and ((sib_dir / "worlds.jsonl").exists() or (sib_dir / "cases.jsonl").exists()) and sib_dir.resolve() != split_dir.resolve():
         mine, theirs = _family_counts(cur["rows"]), _family_counts(build_rows(sib_dir))
         if mine and theirs:
             mt = mix_test(mine, theirs)

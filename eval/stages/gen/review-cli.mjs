@@ -4,6 +4,7 @@
 //   is written to review-sample-batchN.json; record --batch N adds its tally to manifest.review.
 // node eval/stages/gen/review-cli.mjs record --split test [--smoke] --verdicts ~/Downloads/review-verdicts.json
 //   writes the tally into <split>/manifest.json (review.perFamily, review.wrongIds).
+// --dir <split dir> replaces --split/--smoke (e.g. eval/alias/data/val, whose batches the alias build writes).
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,13 +14,14 @@ import { proportionalSample, recordReview, reviewPage, reviewSample } from './re
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const [command, ...args] = process.argv.slice(2);
 const flag = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
-const dir = join(root, 'eval/stages/data', args.includes('--smoke') ? 'smoke' : '', flag('--split') ?? 'test');
-const records = readFileSync(join(dir, 'worlds.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+const dir = flag('--dir') ? resolve(flag('--dir')) : join(root, 'eval/stages/data', args.includes('--smoke') ? 'smoke' : '', flag('--split') ?? 'test');
+const loadRecords = () => readFileSync(join(dir, 'worlds.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
 
 const manifestOf = () => (existsSync(join(dir, 'manifest.json')) ? JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')) : {});
 
 if (command === 'page') {
   const batch = flag('--batch');
+  const records = loadRecords();
   const sample = batch
     ? proportionalSample(records, { batch: 50, seed: 1, index: Number(batch), exclude: manifestOf().removedDuplicateQueries ?? [] })
     : reviewSample(records, { perFamily: Number(flag('--per-family') ?? 10), seed: 1 });

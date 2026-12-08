@@ -60,7 +60,9 @@ def fidelity_section(path: Path) -> dict | None:
 def build_card(split_dir: Path, anchor_path: Path = ANCHOR_PATH, calibration_path: Path = CALIBRATION_PATH) -> dict:
     split_dir = Path(split_dir)
     m = json.loads((split_dir / "manifest.json").read_text())
-    worlds = split_dir / "worlds.jsonl"
+    # A benchmark split hashes worlds.jsonl; an alias split (eval/alias) hashes cases.jsonl.
+    alias = (split_dir / "cases.jsonl").exists() and not (split_dir / "worlds.jsonl").exists()
+    main = "cases.jsonl" if alias else "worlds.jsonl"
     upstream = m.get("upstream") or []
     floor = round(sum(u["upper95"] for u in upstream if isinstance(u.get("upper95"), (int, float))), 6)
     card = {
@@ -68,6 +70,7 @@ def build_card(split_dir: Path, anchor_path: Path = ANCHOR_PATH, calibration_pat
                     "purpose": m.get("purpose", "eval"), "generatorCommit": m.get("generatorCommit")},
         "version": m.get("version"),
         "writers": m.get("writers"),
+        "judges": m.get("judges"),
         "lineage": {"labelDepth": m.get("labelDepth"), "inputDepth": m.get("inputDepth"),
                     "inputFromProductionPipeline": m.get("inputFromProductionPipeline"),
                     "labelSources": m.get("labelSources"), "evaluatedOn": m.get("evaluatedOn"),
@@ -78,11 +81,13 @@ def build_card(split_dir: Path, anchor_path: Path = ANCHOR_PATH, calibration_pat
         "labelError": label_error(m),
         "upstream": upstream,
         "uncertaintyFloor": floor,  # sum of upstream upper95 bounds; the label-error bound is reported separately
-        "splitHashes": {"worlds.jsonl": _sha256(worlds)},
+        "splitHashes": {main: _sha256(split_dir / main)},
         "fidelity": fidelity_section(split_dir / "fidelity.json"),
         "anchor": anchor_section(anchor_path),
         "calibration": calibration_section(calibration_path),
     }
+    if alias:
+        card["qa"] = m.get("qa")
     card["warnings"] = evaluate(card)[1]
     return card
 
@@ -94,6 +99,8 @@ def evaluate(card: dict) -> tuple[list[str], list[str]]:
     s, lin = card["summary"], card["lineage"]
     if not card.get("writers"):
         violations.append("unknown lineage: writers missing")
+    if "qa" in card and not card.get("judges"):
+        violations.append("unknown lineage: judges missing")
     gated = s["split"] in GATED_SPLITS
     le = card["labelError"]
     if le["status"] == "unreviewed":

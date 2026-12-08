@@ -84,3 +84,27 @@ def test_sibling_family_mix_is_a_check(tmp_path):
     assert any(c["name"] == "mix:family-vs-test" for c in rep["checks"])
     rep2 = run(test, ref, None)
     assert rep2["siblingMix"]["split"] == "train"
+
+
+def alias_dir(d, n=30, kinds=("same", "pick", "new", "ambiguous")):
+    d.mkdir(parents=True, exist_ok=True)
+    rows = [{"id": f"a{i}", "kind": kinds[i % len(kinds)], "text": f"felix number {i} came by today {i % 7}"} for i in range(n)]
+    (d / "cases.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    loss = {k: {"generated": n // len(kinds), "kept": n // len(kinds)} for k in kinds}
+    (d / "manifest.json").write_text(json.dumps({"familyLoss": loss}))
+    return d
+
+
+def test_build_rows_reads_alias_cases(tmp_path):
+    rows = build_rows(alias_dir(tmp_path, n=4))
+    assert [r["aliasKind"] for r in rows] == ["same", "pick", "new", "ambiguous"]
+    assert all(r["kind"] == "alias" and r["text"] for r in rows)
+
+
+def test_alias_split_runs_against_itself_and_its_sibling(tmp_path):
+    val, test = alias_dir(tmp_path / "val"), alias_dir(tmp_path / "test")
+    rep = run(val, val, None)
+    assert rep["status"] == "ok" and rep["skewOk"] is True
+    assert rep["siblingMix"]["split"] == "test"
+    assert any(c["name"] == "mix:aliasKind" for c in rep["checks"])
+    assert test.exists()

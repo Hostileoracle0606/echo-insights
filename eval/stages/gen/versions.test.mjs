@@ -47,3 +47,13 @@ test('archiveVersion also keeps diversity.json and card.json when present', () =
   const target = join(dir, 'versions', archiveVersion(dir));
   assert.ok(existsSync(join(target, 'diversity.json')) && existsSync(join(target, 'card.json')));
 });
+
+test('archiveVersion versions an alias split by its cases.jsonl and keeps its QA files', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'versions-'));
+  writeFileSync(join(dir, 'cases.jsonl'), '{"id":"a1"}\n');
+  writeFileSync(join(dir, 'manifest.json'), '{"split":"val"}\n');
+  for (const f of ['qa.jsonl', 'disagreements.json', 'writer-cache.json']) writeFileSync(join(dir, f), '{}\n');
+  const id = archiveVersion(dir, { main: 'cases.jsonl' });
+  assert.equal(id, versionId('val', '{"id":"a1"}\n'));
+  for (const f of ['cases.jsonl', 'manifest.json', 'qa.jsonl', 'disagreements.json', 'writer-cache.json']) assert.ok(existsSync(join(dir, 'versions', id, f)), f);
+});

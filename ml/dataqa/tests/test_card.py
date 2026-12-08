@@ -137,3 +137,21 @@ def test_card_empty_anchor_counts_zero(tmp_path):
     c = build_card(split, anchor_path=anchor, calibration_path=tmp_path / "missing.json")
     assert c["anchor"]["rows"] == 0 and c["anchor"]["byKind"] == {}
     assert c["calibration"] is None
+
+
+def test_alias_card_records_judges_qa_and_cases_hash(tmp_path):
+    judges = [{"role": "qa", "family": "alibaba", "model": "qwen2.5:1.5b"}]
+    qa = {"rows": 4, "passed": 3, "disagreements": 1}
+    (tmp_path / "manifest.json").write_text(json.dumps(base(judges=judges, qa=qa)))
+    (tmp_path / "cases.jsonl").write_text('{"id":"a1"}\n')
+    c = build_card(tmp_path, anchor_path=tmp_path / "x", calibration_path=tmp_path / "y")
+    assert c["judges"] == judges and c["qa"] == qa
+    assert len(c["splitHashes"]["cases.jsonl"]) == 64
+    assert "worlds.jsonl" not in c["splitHashes"]
+
+
+def test_alias_card_without_judges_is_a_violation(tmp_path):
+    (tmp_path / "manifest.json").write_text(json.dumps(base(qa={"rows": 1})))
+    (tmp_path / "cases.jsonl").write_text('{"id":"a1"}\n')
+    c = build_card(tmp_path, anchor_path=tmp_path / "x", calibration_path=tmp_path / "y")
+    assert "unknown lineage: judges missing" in check_card(c)
