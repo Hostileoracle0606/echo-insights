@@ -23,3 +23,9 @@ Offline results on 3 smoke rows: `fid` ran (0.755) only because `all-MiniLM-L6-v
 ## CuratorKIT: not adopted
 
 Not installed or evaluated. By its description it targets curation and filtering of large corpora (dedup, scoring, ranking at scale) using model-based scorers, which adds heavy dependencies and models. The existing checks already cover dedup, leakage and structural validity on corpora of this size (hundreds of rows), and Data Designer validators cover per-row rules. Revisit only if corpus size or curation needs grow.
+
+## Fidelity reference (style only, owner's command)
+
+`uv run python -m dataqa.fidelity <split_dir>` compares synthetic turns with the owner's consented dogfood transcripts at `~/.lumen/fidelity-reference` (override: `LUMEN_FIDELITY_REFERENCE`; needs a `CONSENT.md` there). It writes `<split_dir>/fidelity.json` with style aggregates only (turn length, filler, restart and punctuation rates, each with the reference's bootstrap interval, plus `gap`); no vocabulary or topic statistics, no reference text. Without the folder the result is `{"status": "skipped"}`, which the card reports as not a pass.
+
+Protection: `.claude/settings.json` denies `Read` and `Edit` on `~/.lumen/fidelity-reference/**` (Read rules also govern Grep and Glob). Bash cannot be path-scoped reliably, so an agent shell could still `cat` the folder; the deny rule does not close that. Run this command yourself, never from an agent session, and do not add allow rules for the folder.

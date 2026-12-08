@@ -106,10 +106,36 @@ export function validateQueries(world, queries) {
   return errors;
 }
 
-const key = (system, prompt, schema) => createHash('sha256').update(`${system}\n${prompt}\n${JSON.stringify(schema)}`).digest('hex');
+// Seeded writer assignment: about 20% of worlds are written by Codex (openai), the rest by Claude.
+export const OPENAI_SHARE = 0.2;
+export const WRITER_MODELS = { anthropic: 'opus', openai: 'gpt-6-luna' };
+export function writerFor(worldId, seed) {
+  let h = 0x811c9dc5;
+  for (const c of `writer:${seed}:${worldId}`) { h ^= c.charCodeAt(0); h = Math.imul(h, 0x01000193) >>> 0; }
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) >>> 0;
+  h = Math.imul(h ^ (h >>> 12), 0x297a2d39) >>> 0;
+  h = (h ^ (h >>> 15)) >>> 0;
+  return h / 4294967296 < OPENAI_SHARE ? 'openai' : 'anthropic';
+}
 
-async function cachedRun(runner, cache, req) {
-  const k = key(req.system, req.prompt, req.schema);
+/** Manifest `writers` from the per-world assignment: [{ family, model, share }]. Records without a writer count as anthropic/opus. */
+export function writerShares(records) {
+  if (!records.length) return [{ family: 'anthropic', model: WRITER_MODELS.anthropic, share: 1 }];
+  const counts = new Map();
+  for (const r of records) {
+    const w = r.writer ?? { family: 'anthropic', model: WRITER_MODELS.anthropic };
+    const k = `${w.family}\u0000${w.model}`;
+    counts.set(k, { family: w.family, model: w.model, n: (counts.get(k)?.n ?? 0) + 1 });
+  }
+  return [...counts.values()].sort((a, b) => a.family.localeCompare(b.family) || a.model.localeCompare(b.model))
+    .map(({ family, model, n }) => ({ family, model, share: n / records.length }));
+}
+
+// The family joins the key only off the default, so existing anthropic caches stay valid.
+const key = (system, prompt, schema, family = 'anthropic') => createHash('sha256').update(`${family === 'anthropic' ? '' : `${family}\n`}${system}\n${prompt}\n${JSON.stringify(schema)}`).digest('hex');
+
+async function cachedRun(runner, cache, req, family) {
+  const k = key(req.system, req.prompt, req.schema, family);
   const hit = cache.get(k);
   if (hit) return hit;
   const { output } = await runner.run(req);
@@ -123,7 +149,7 @@ const styleFor = (world) => {
 };
 
 /** Returns { turns: [{session, text, factIds}], queries: [{id, text}], style }; throws WorldDropped. */
-export async function writeWorld({ world, runner, cache, maxRetries = 2 }) {
+export async function writeWorld({ world, runner, cache, maxRetries = 2, family = 'anthropic' }) {
   const turns = [];
   for (let i = 0; i < world.sessions.length; i += 1) {
     const facts = world.sessions[i].facts;
@@ -131,7 +157,7 @@ export async function writeWorld({ world, runner, cache, maxRetries = 2 }) {
     let errors = [];
     let accepted = null;
     for (let attempt = 0; attempt <= maxRetries && !accepted; attempt += 1) {
-      const out = await cachedRun(runner, cache, { system: TURNS_SYSTEM, prompt: turnsPrompt(i + 1, facts, errors, attempt), schema: TURNS_SCHEMA });
+      const out = await cachedRun(runner, cache, { system: TURNS_SYSTEM, prompt: turnsPrompt(i + 1, facts, errors, attempt), schema: TURNS_SCHEMA }, family);
       const candidate = out.turns.map((t) => ({ session: i + 1, text: t.text, factIds: t.factIds }));
       errors = sessionErrors(world, i + 1, candidate);
       if (!errors.length) accepted = candidate;
@@ -143,7 +169,7 @@ export async function writeWorld({ world, runner, cache, maxRetries = 2 }) {
   const style = styleFor(world);
   let errors = [];
   for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
-    const out = await cachedRun(runner, cache, { system: QUERIES_SYSTEM, prompt: queriesPrompt(world.queries, style, errors, attempt, world.split), schema: QUERIES_SCHEMA });
+    const out = await cachedRun(runner, cache, { system: QUERIES_SYSTEM, prompt: queriesPrompt(world.queries, style, errors, attempt, world.split), schema: QUERIES_SCHEMA }, family);
     errors = validateQueries(world, out.queries);
     if (!errors.length) return { turns, queries: out.queries, style };
   }

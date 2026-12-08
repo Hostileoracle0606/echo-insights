@@ -16,13 +16,15 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { PlanLimitReached, assertPlanAuth, createPlanRunner } from "../../lib/claude-plan.mjs";
+import { createCodexRunner } from "../../lib/codex-plan.mjs";
 import { familyLoss } from "./familyloss.mjs";
 import { dedupe, heldOutItems, leakageByTemplate, leakageReport, nameCollisions } from "./leakage.mjs";
 import { SPLITS } from "./names.mjs";
+import { applyNoise } from "./noise.mjs";
 import { WorldSchema } from "./schema.mjs";
 import { makeWorld } from "./world.mjs";
 import { archiveVersion, versionId } from "./versions.mjs";
-import { WorldDropped, writeWorld } from "./write.mjs";
+import { WRITER_MODELS, WorldDropped, writeWorld, writerFor, writerShares } from "./write.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const args = process.argv.slice(2);
@@ -53,7 +55,12 @@ const droppedWorlds: any[] = [];
 let stopped: string | null = null;
 
 await assertPlanAuth();
-const runner = createPlanRunner();
+// Two writer families: Claude for most worlds, Codex (on the ChatGPT plan) for about 20%.
+// Same prompts, checks and regeneration for both; the assignment is seeded per world.
+const codexModel = process.env.LUMEN_CODEX_WRITER_MODEL ?? WRITER_MODELS.openai;
+const runners: Record<string, any> = { anthropic: createPlanRunner() };
+const runnerFor = (family: string) => (runners[family] ??= (createCodexRunner as any)({ model: codexModel }));
+const modelFor = (family: string) => (family === "openai" ? codexModel : WRITER_MODELS.anthropic);
 const seeds = Array.from({ length: count }, (_, i) => start + i);
 const todo = seeds.map((seed) => makeWorld({ seed, split })).filter((w) => !existing.has(w.id));
 
@@ -63,9 +70,12 @@ async function worker() {
     const parsed = WorldSchema.safeParse(world);
     if (!parsed.success) { droppedWorlds.push(world); dropped.push({ id: world.id, errors: [`schema: ${parsed.error.issues[0]?.message}`] }); continue; }
     try {
-      const written = await writeWorld({ world, runner, cache });
-      existing.set(world.id, { world, written });
-      console.log(`build ${world.id}: ${written.turns.length} turns, ${written.queries.length} questions`);
+      const family = writerFor(world.id, world.seed);
+      // The cache keeps the writer's raw output; speech noise is applied after the checks passed and never cached.
+      const raw = await writeWorld({ world, runner: runnerFor(family), cache, family });
+      const written = { ...raw, turns: applyNoise(world, raw.turns, world.seed) };
+      existing.set(world.id, { world, written, writer: { family, model: modelFor(family) } });
+      console.log(`build ${world.id}: ${written.turns.length} turns (${written.turns.filter((t: { noised?: boolean }) => t.noised).length} noised), ${written.queries.length} questions, writer ${family}`);
     } catch (error) {
       if (error instanceof WorldDropped) { droppedWorlds.push(world); dropped.push({ id: world.id, errors: error.errors }); console.log(`build ${world.id}: dropped`); continue; }
       if (error instanceof PlanLimitReached) { stopped = error.message; break; }
@@ -114,7 +124,7 @@ const manifest = {
   split,
   smoke,
   generatorCommit,
-  writer: "Claude (opus) via Claude Code headless on the owner's plan",
+  writer: "Claude (opus) via Claude Code headless and Codex via codex exec, both on the owner's plans; see writers for the per-world split",
   seeds: { start, requested: count },
   counts: {
     worlds: records.length,
@@ -132,7 +142,8 @@ const manifest = {
   stoppedByPlanLimit: stopped,
   version: versionId(split, worldsText),
   previousVersion: archivedVersion,
-  writers: [{ family: "anthropic", model: "opus", share: 1 }],
+  writers: writerShares(records),
+  speechNoise: { rate: 0.3, noisedTurns: records.flatMap((r) => r.written.turns).filter((t: { noised?: boolean }) => t.noised).length },
   promptSha256: createHash("sha256").update(readFileSync(join(root, "eval/stages/gen/prompts.mjs"))).digest("hex"),
   labelDepth: 0,
   inputDepth: 1,

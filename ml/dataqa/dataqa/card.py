@@ -51,6 +51,12 @@ def calibration_section(path: Path) -> dict | None:
             "calibrated": [f"{e['backend']}/{e['kind']}" for e in entries if e.get("calibrated") is True]}
 
 
+def fidelity_section(path: Path) -> dict | None:
+    """The style-only fidelity result the owner produced with dataqa.fidelity; None when not run."""
+    path = Path(path)
+    return json.loads(path.read_text()) if path.exists() else None
+
+
 def build_card(split_dir: Path, anchor_path: Path = ANCHOR_PATH, calibration_path: Path = CALIBRATION_PATH) -> dict:
     split_dir = Path(split_dir)
     m = json.loads((split_dir / "manifest.json").read_text())
@@ -73,7 +79,7 @@ def build_card(split_dir: Path, anchor_path: Path = ANCHOR_PATH, calibration_pat
         "upstream": upstream,
         "uncertaintyFloor": floor,  # sum of upstream upper95 bounds; the label-error bound is reported separately
         "splitHashes": {"worlds.jsonl": _sha256(worlds)},
-        "fidelity": None,     # Task 9
+        "fidelity": fidelity_section(split_dir / "fidelity.json"),
         "anchor": anchor_section(anchor_path),
         "calibration": calibration_section(calibration_path),
     }
@@ -107,6 +113,11 @@ def evaluate(card: dict) -> tuple[list[str], list[str]]:
             for key in ("measuredErrorRate", "upper95"):
                 if not isinstance(u.get(key), (int, float)):
                     violations.append(f"inputs from a model stage need upstream error rates: stage {u.get('stage', '?')} is missing {key}")
+    fid = card.get("fidelity")
+    if fid is not None and fid.get("status") != "ok":
+        warnings.append(f"fidelity {fid.get('status')}: not a pass")
+    elif fid is not None and fid.get("gap"):
+        warnings.append("fidelity gap: synthetic turn style falls outside the reference interval")
     return violations, warnings
 
 
