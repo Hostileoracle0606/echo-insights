@@ -1,7 +1,7 @@
 // One gate over a synthetic split version:
 //   npm run data:check -- --split-dir <dir> --reference <version_dir> [--previous <version_dir>] [--calibration <file>]
 // Runs every check built so far (card lineage/depth/label error/upstream, role separation,
-// held-out leakage, diversity skew and drift, fidelity) and prints one line per check:
+// held-out leakage, within-split duplicates, diversity skew and drift, fidelity) and prints one line per check:
 //   <check>: <ok|warn|fail|skipped|insufficient|exploratory> — <reason>
 // Exits 1 iff any line is `fail`. Failure lines name their check and reason so they can be grepped.
 import { spawnSync } from 'node:child_process';
@@ -10,7 +10,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-import { heldOutItems, leakageReport, nameCollisions } from './stages/gen/leakage.mjs';
+import { duplicateReport, heldOutItems, leakageReport, nameCollisions } from './stages/gen/leakage.mjs';
 import { SUBJECT_MODELS, checkRoles, effectiveModel, isCalibrated, judgeFor, loadCalibration } from './lib/roles.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -144,8 +144,26 @@ function leakageLine(splitDir, manifest, records, layout, opts) {
   return problems.length ? line('leakage', 'fail', problems.join('; ')) : line('leakage', 'ok', `clean against ${heldOut.length} held-out item(s)`);
 }
 
+// --- duplicates: deterministic, within the split (the drift statistics are too weak to catch duplication) ---
+export const MAX_DUPLICATE_SHARE = 0.05;
+function duplicateLine(manifest, records, layout) {
+  const items = layout === 'alias'
+    ? records.map((r) => ({ id: r.id, text: r.text ?? '' }))
+    : records.flatMap((r) => (r.written?.turns ?? []).map((t, i) => ({ id: `${r.world?.id}-t${i + 1}`, text: t.text ?? '' })));
+  const what = layout === 'alias' ? 'case lines' : 'turns';
+  if (!items.length) return line('duplicates', 'fail', `no ${what} to check`);
+  const d = duplicateReport(items);
+  const exact = d.duplicates.filter((x) => x.reason === 'exact').length;
+  const reason = `duplicate ${what}: ${d.duplicates.length} of ${d.n} (${(d.share * 100).toFixed(1)}%; ${exact} exact, ${d.duplicates.length - exact} near-duplicate at Jaccard >= 0.8), limit ${MAX_DUPLICATE_SHARE * 100}%`;
+  if (d.share > MAX_DUPLICATE_SHARE) return line('duplicates', 'fail', `${reason}; e.g. ${d.duplicates.slice(0, 3).map((x) => `${x.id} ~ ${x.of}`).join(', ')}`);
+  return line('duplicates', 'ok', reason);
+}
+
 // --- diversity ---
-function diversityLines(splitDir, run) {
+// Names of drift checks against the reference (not prev:, not the sibling-split mix, not family skew).
+const isReferenceCheck = (name) => !/^(prev:|mix:family-vs-|family_skew:)/.test(name);
+
+function diversityLines(splitDir, run, { selfReference = null } = {}) {
   // diversity.json was removed before the child ran, so anything on disk now was written by this run.
   const d = readJson(join(splitDir, 'diversity.json'));
   const exitOk = run.status === 0 || run.status === 1;
@@ -164,6 +182,17 @@ function diversityLines(splitDir, run) {
     return [line('diversity-skew', 'insufficient', 'too few rows to judge family skew'), line('diversity-drift', 'insufficient', 'too few rows to judge drift; not a pass')];
   }
   const skew = skewBad ? line('diversity-skew', d.status === 'fail' ? 'fail' : 'warn', `family loss skew: ${alarms.join('; ') || 'skew not ok'}`) : line('diversity-skew', 'ok', 'no family loss skew');
+  if (selfReference) {
+    // A version compared with itself says nothing: only the checks against something else count.
+    const rest = (d.checks ?? []).filter((c) => !isReferenceCheck(c.name) && !/^family_skew:/.test(c.name));
+    const why = `reference is this version itself (${selfReference}), so the reference comparison is vacuous`;
+    if (!rest.length) return [skew, line('diversity-drift', 'skipped', `${why}; no previous version to compare either. Not a pass.`)];
+    const restFailed = rest.filter((c) => c.failed);
+    const restFlagged = rest.filter((c) => c.flagged || c.failed);
+    if (restFailed.length) return [skew, line('diversity-drift', 'fail', `failed: ${names(restFailed)} (${why})`)];
+    if (restFlagged.length) return [skew, line('diversity-drift', 'warn', `first-time drift flag: ${names(restFlagged)} (${why})`)];
+    return [skew, line('diversity-drift', 'ok', `${rest.length} checks against the previous version / sibling split, none flagged (${why})`)];
+  }
   let drift;
   if (failed.length || (d.status === 'fail' && !skewBad)) drift = line('diversity-drift', 'fail', `failed: ${names(failed) || 'status fail'}`);
   else if (flagged.length || d.status === 'warn') drift = line('diversity-drift', 'warn', `first-time drift flag: ${names(flagged) || 'status warn'}`);
@@ -178,6 +207,22 @@ function fidelityLine(splitDir) {
   if (f.status !== 'ok') return line('fidelity', 'warn', `fidelity ${f.status}: not a pass`);
   if (f.gap) return line('fidelity', 'warn', 'synthetic turn style falls outside the reference interval');
   return line('fidelity', 'ok', 'turn style inside the reference interval');
+}
+
+/** Without --previous: the archived previous build, versions/<manifest.previousVersion>, when it exists. */
+export function defaultPrevious(splitDir, manifest) {
+  const id = manifest?.previousVersion;
+  if (typeof id !== 'string' || !id || id === manifest.version) return undefined;
+  const dir = join(splitDir, 'versions', id);
+  return existsSync(dir) ? dir : undefined;
+}
+
+/** The version id when `reference` is the split itself (same dir, or the same manifest.version), else null. */
+export function selfReferenceOf(splitDir, reference, manifest) {
+  if (!reference) return null;
+  if (resolve(reference) === resolve(splitDir)) return manifest?.version ?? 'the split dir itself';
+  const ref = readJson(join(reference, 'manifest.json'));
+  return manifest?.version && ref?.version === manifest.version ? manifest.version : null;
 }
 
 export function runChecks({
@@ -196,9 +241,11 @@ export function runChecks({
   lines.push(rolesLine(card, manifest, records, calibration, env));
   lines.push(qaLine(card, calibration));
   lines.push(leakageLine(splitDir, manifest, records, layout, { memoryScenariosDir, anchorPath }));
+  lines.push(duplicateLine(manifest, records, layout));
   rmSync(join(splitDir, 'diversity.json'), { force: true });
-  const divRun = runner('uv', dataqa('diversity', [splitDir, '--reference', reference, ...(previous ? ['--previous', previous] : [])]));
-  lines.push(...diversityLines(splitDir, divRun));
+  const prev = previous ?? defaultPrevious(splitDir, manifest);
+  const divRun = runner('uv', dataqa('diversity', [splitDir, '--reference', reference, ...(prev ? ['--previous', prev] : [])]));
+  lines.push(...diversityLines(splitDir, divRun, { selfReference: selfReferenceOf(splitDir, reference, manifest) }));
   lines.push(fidelityLine(splitDir));
   return lines;
 }

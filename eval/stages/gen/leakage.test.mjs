@@ -94,3 +94,18 @@ test('leakageByTemplate counts collisions per query template', () => {
   ];
   assert.deepEqual(leakageByTemplate(report, records), { 'paraphrase.indirect': 3, 'temporal_change.current': 1 });
 });
+
+import { duplicateReport } from './leakage.mjs';
+
+test('C3: duplicateReport counts exact and near-duplicate (Jaccard >= 0.8) items within one split', () => {
+  const items = [
+    { id: 'a', text: 'Felix fixed the gate on Saturday morning before lunch with his brother' },
+    { id: 'b', text: 'felix FIXED the gate, on Saturday morning before lunch with his brother!' },
+    { id: 'c', text: 'Felix fixed the gate on Saturday morning before lunch with his sister' },
+    { id: 'd', text: 'Mira is learning to bake sourdough bread at home' },
+  ];
+  const r = duplicateReport(items);
+  assert.deepEqual(r.duplicates.map((d) => [d.id, d.of, d.reason]), [['b', 'a', 'exact'], ['c', 'a', 'near-duplicate']]);
+  assert.equal(r.share, 0.5);
+  assert.equal(duplicateReport([]).share, 0);
+});

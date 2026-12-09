@@ -20,10 +20,14 @@ function card(over = {}) {
 }
 
 /** Builds an alias-layout split and returns { dir, run(overrides) }. */
-function fixture({ cardOver, diversity, fidelity, manifest = {}, cases, calibration = CAL, cardRun = { status: 0, stdout: '' }, divRun = { status: 0, stdout: '' }, env = {} } = {}) {
+function fixture({ cardOver, diversity, fidelity, manifest = {}, cases, calibration = CAL, cardRun = { status: 0, stdout: '' }, divRun = { status: 0, stdout: '' }, env = {}, selfReference = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'dc-'));
   const split = join(dir, 'test');
   mkdirSync(split);
+  // A reference version distinct from the split (a self-reference is reported as skipped, C2).
+  const ref = join(dir, 'reference');
+  mkdirSync(ref);
+  writeFileSync(join(ref, 'manifest.json'), JSON.stringify({ version: 'test@reference000' }));
   writeFileSync(join(split, 'cases.jsonl'), (cases ?? [{ id: 'c1', writer: { family: 'anthropic', model: 'opus' }, text: 'x', candidates: [{ name: 'Nolan Everly' }] }]).map((c) => JSON.stringify(c)).join('\n'));
   writeFileSync(join(split, 'manifest.json'), JSON.stringify({ writers: [{ family: 'anthropic', model: 'opus', share: 1 }], leakage: 'clean', heldOutLeakage: 'clean', heldOutNameCollisions: 'clean', ...manifest }));
   writeFileSync(join(split, 'card.json'), JSON.stringify(card(cardOver)));
@@ -36,8 +40,8 @@ function fixture({ cardOver, diversity, fidelity, manifest = {}, cases, calibrat
     if (divRun.status <= 1) writeFileSync(join(split, 'diversity.json'), JSON.stringify(diversity ?? { status: 'ok', skewOk: true, familySkew: [], checks: [] })); // the child writes it
     return divRun;
   };
-  const run = () => runChecks({ splitDir: split, reference: split, runner, calibration, env, memoryScenariosDir: join(dir, 'none'), anchorPath: join(dir, 'none.jsonl') });
-  return { split, calls, run };
+  const run = (extra = {}) => runChecks({ splitDir: split, reference: selfReference ? split : ref, runner, calibration, env, memoryScenariosDir: join(dir, 'none'), anchorPath: join(dir, 'none.jsonl'), ...extra });
+  return { split, ref, calls, run };
 }
 const okRunner = (split) => (cmd, args) => { if (/diversity/.test(args.join(' '))) writeFileSync(join(split, 'diversity.json'), JSON.stringify({ status: 'ok', skewOk: true, familySkew: [], checks: [] })); return { status: 0, stdout: '' }; };
 const by = (lines, name) => lines.find((l) => l.check === name);
@@ -216,4 +220,48 @@ test('B6: the Qwen QA judge is calibrated as kind alias, the kind calibrate() ca
   assert.equal(by(fixture({ cardOver: { qa }, calibration: [...CAL, entry] }).run(), 'qa').status, 'ok');
   const legacyQa = [...CAL, { ...entry, kind: 'qa' }];
   assert.equal(by(fixture({ cardOver: { qa }, calibration: legacyQa }).run(), 'qa').status, 'exploratory', "a 'qa' kind entry is not the QA judge's calibration");
+});
+
+const divArgs = (f) => f.calls.find((c) => c.includes('dataqa.diversity'));
+
+test('C1: without --previous the gate compares with versions/<manifest.previousVersion> when it is archived', () => {
+  const f = fixture({ manifest: { version: 'test@new000000000', previousVersion: 'test@old000000000' } });
+  f.run();
+  assert.ok(!divArgs(f).includes('--previous'), 'no archived dir: no previous');
+  mkdirSync(join(f.split, 'versions', 'test@old000000000'), { recursive: true });
+  f.calls.length = 0;
+  f.run();
+  const args = divArgs(f);
+  assert.equal(args[args.indexOf('--previous') + 1], join(f.split, 'versions', 'test@old000000000'));
+  f.calls.length = 0;
+  f.run({ previous: '/explicit/prev' });
+  assert.equal(divArgs(f)[divArgs(f).indexOf('--previous') + 1], '/explicit/prev', 'an explicit --previous wins');
+});
+
+test('C2: a split compared with itself reports drift as skipped, never ok', () => {
+  const self = fixture({ selfReference: true, manifest: { version: 'test@same00000000' } }).run();
+  assert.equal(by(self, 'diversity-drift').status, 'skipped');
+  assert.match(by(self, 'diversity-drift').reason, /reference is this version itself/);
+  // A different dir holding the same version is a self-reference too.
+  const f = fixture({ manifest: { version: 'test@same00000000' } });
+  writeFileSync(join(f.ref, 'manifest.json'), JSON.stringify({ version: 'test@same00000000' }));
+  assert.equal(by(f.run(), 'diversity-drift').status, 'skipped');
+  // Checks against a previous version still count under a self-reference.
+  const prev = fixture({ selfReference: true, diversity: { status: 'warn', skewOk: true, familySkew: [], checks: [{ name: 'matched:distinct2', p: 0.9, flagged: false }, { name: 'prev:matched:distinct2', p: 0.001, flagged: true, failed: false }] } }).run();
+  assert.equal(by(prev, 'diversity-drift').status, 'warn');
+  assert.match(by(prev, 'diversity-drift').reason, /prev:matched:distinct2/);
+  assert.equal(by(fixture().run(), 'diversity-drift').status, 'ok', 'a distinct reference with no flags is ok');
+});
+
+test('C3: duplicated lines over 5% of the split fail deterministically; a clean split passes', () => {
+  const mk = (i, text) => ({ id: `c${i}`, writer: { family: 'anthropic', model: 'opus' }, text, candidates: [{ name: 'Nolan Everly' }] });
+  const distinct = Array.from({ length: 40 }, (_, i) => mk(i, `line ${i} talks about topic number ${i} with words w${i}a w${i}b w${i}c`));
+  assert.equal(by(fixture({ cases: distinct }).run(), 'duplicates').status, 'ok');
+  const dup = distinct.map((c, i) => (i < 4 ? { ...c, text: distinct[39].text } : c)); // 4 of 40 = 10%
+  const lines = fixture({ cases: dup }).run();
+  assert.equal(by(lines, 'duplicates').status, 'fail');
+  assert.match(by(lines, 'duplicates').reason, /duplicate case lines: 4 of 40/);
+  assert.equal(exitCode(lines), 1);
+  const two = distinct.map((c, i) => (i < 2 ? { ...c, text: distinct[39].text } : c)); // 2 of 40 = 5%: at the limit, not over
+  assert.equal(by(fixture({ cases: two }).run(), 'duplicates').status, 'ok');
 });

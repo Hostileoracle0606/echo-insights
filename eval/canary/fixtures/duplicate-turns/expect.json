@@ -1,7 +1,4 @@
 {
   "exit": 1,
-  "reason": "distinct2",
-  "previousFlagged": [
-    "matched:distinct2"
-  ]
+  "reason": "duplicates: fail — duplicate turns"
 }

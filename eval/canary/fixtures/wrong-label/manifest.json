@@ -6,18 +6,18 @@
   "writer": "Claude (opus) via Claude Code headless on the owner's plan",
   "seeds": {
     "start": 20001,
-    "requested": 24
+    "requested": 3
   },
   "counts": {
-    "worlds": 24,
-    "queries": 80,
-    "answerable": 80,
+    "worlds": 3,
+    "queries": 10,
+    "answerable": 10,
     "byFamily": {
-      "distractor": 8,
-      "paraphrase": 16,
-      "multi_hop": 16,
-      "temporal_change": 32,
-      "contradiction": 8
+      "distractor": 1,
+      "paraphrase": 2,
+      "multi_hop": 2,
+      "temporal_change": 4,
+      "contradiction": 1
     }
   },
   "droppedWorlds": [],
@@ -53,24 +53,24 @@
   "upstream": [],
   "familyLoss": {
     "distractor": {
-      "generated": 8,
-      "kept": 8
+      "generated": 1,
+      "kept": 1
     },
     "paraphrase": {
-      "generated": 16,
-      "kept": 16
+      "generated": 2,
+      "kept": 2
     },
     "multi_hop": {
-      "generated": 16,
-      "kept": 16
+      "generated": 2,
+      "kept": 2
     },
     "temporal_change": {
-      "generated": 32,
-      "kept": 32
+      "generated": 4,
+      "kept": 4
     },
     "contradiction": {
-      "generated": 8,
-      "kept": 8
+      "generated": 1,
+      "kept": 1
     }
   },
   "review": {

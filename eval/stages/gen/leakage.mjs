@@ -52,6 +52,35 @@ export function leakageReport(testItems, otherItems) {
   return report;
 }
 
+export const NEAR_DUPLICATE = 0.8;
+
+/**
+ * Duplicates within one split: an item is a duplicate when its text is identical (after normalize) to an
+ * earlier item's, or near-identical (token Jaccard >= 0.8). items: [{ id, text }]. Returns
+ * { n, duplicates: [{ id, of, reason: 'exact'|'near-duplicate' }], share } with share = duplicates / n.
+ */
+export function duplicateReport(items) {
+  const kept = [];
+  const exact = new Map();
+  const duplicates = [];
+  for (const item of items) {
+    const norm = normalize(item.text);
+    if (exact.has(norm)) { duplicates.push({ id: item.id, of: exact.get(norm), reason: 'exact' }); continue; }
+    const set = new Set(tokens(item.text));
+    let of = null;
+    for (const k of kept) {
+      let inter = 0;
+      for (const t of set) if (k.set.has(t)) inter += 1;
+      const union = set.size + k.set.size - inter;
+      if ((union ? inter / union : 1) >= NEAR_DUPLICATE) { of = k.id; break; }
+    }
+    if (of) { duplicates.push({ id: item.id, of, reason: 'near-duplicate' }); continue; }
+    exact.set(norm, item.id);
+    kept.push({ id: item.id, set });
+  }
+  return { n: items.length, duplicates, share: items.length ? duplicates.length / items.length : 0 };
+}
+
 /** Keeps the first of any near-identical items (Jaccard >= 0.8) within one split. */
 export function dedupe(items) {
   const kept = [];

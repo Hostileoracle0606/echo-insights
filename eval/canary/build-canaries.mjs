@@ -31,9 +31,11 @@ function rng(seed) {
   };
 }
 
-// The smoke split has 3 worlds (about 30 rows), too few for the drift test to see anything. The clean fixture
-// replicates them COPIES times under new ids with seeded renames of every person (invented names only).
-const COPIES = 8;
+// The clean fixture is the smoke split itself (3 worlds, 20 turns, 10 questions: enough rows for the drift
+// statistics to run). It used to replicate them 8 times under seeded renames, but renamed copies are
+// near-duplicates of each other (88% of turns), which the deterministic duplicate check rightly fails, so a
+// clean fixture must not be built that way. replicate() is kept for COPIES > 1 experiments.
+const COPIES = 1;
 const FIRST = ['Ansel', 'Brisa', 'Corwin', 'Delphine', 'Emeric', 'Farrah', 'Gideon', 'Halina', 'Idris', 'Jorunn', 'Kestrel', 'Lowell', 'Maren', 'Nikolai', 'Odalys', 'Pascoe', 'Quill', 'Rosalind', 'Soren', 'Tamsin', 'Ulric', 'Verity', 'Wystan', 'Xanthe'];
 const LAST = ['Ashgrove', 'Blackwell', 'Carraway', 'Dunmore', 'Everhart', 'Fenwick', 'Galloway', 'Hartigan', 'Ingram', 'Jessop', 'Kettering', 'Lockhart', 'Merriweather', 'Northcott', 'Oakhurst', 'Pemberton', 'Quarrington', 'Redfern', 'Strathmore', 'Thackeray', 'Underhill', 'Vanterpool', 'Wetherby', 'Yarrow'];
 const slug = (n) => n.toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -95,11 +97,10 @@ function allTurns(worlds) {
 
 const CORRUPTIONS = {
   'duplicate-turns': {
-    // The gate only fails drift that was already flagged on the previous build, so the test hands it a previous
-    // version (a copy of the clean fixture) whose diversity report flagged these checks.
-    expect: { exit: 1, reason: 'distinct2', previousFlagged: ['matched:distinct2'] },
+    // Caught by data:check's deterministic within-split duplicate check (> 5% of turns), with no previous report.
+    expect: { exit: 1, reason: 'duplicates: fail — duplicate turns' },
     apply({ worlds }) {
-      // 30% of all turns are overwritten with copies of one turn from another world (the same text, repeated across worlds).
+      // 30% of all turns are overwritten with copies of one turn (the same text, repeated across worlds).
       const rnd = rng(12);
       const turns = allTurns(worlds);
       const pool = turns.slice(0, 1).map((x) => x.t.text);

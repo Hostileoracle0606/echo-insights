@@ -52,4 +52,8 @@ As expected, the existing split fails on `unknown lineage` and `unreviewed` unti
 
 ## Canary splits
 
-`eval/canary/fixtures/<name>/` are built by `node eval/canary/build-canaries.mjs` from the smoke split (`clean` replicates its 3 worlds 8 times with seeded renames so the drift test has power; every other fixture is `clean` plus one corruption). `eval/canary/canary.test.mjs` (part of `npm run test:eval`) runs `data:check --calibration <fixture>/calibration.json` on each and asserts exit and reason. `duplicate-turns` only fails with a `--previous` whose report already flagged `matched:distinct2` (the gate fails drift only on a repeat flag); the test builds that previous version.
+`eval/canary/fixtures/<name>/` are built by `node eval/canary/build-canaries.mjs` from the smoke split (`clean` is the smoke split's 3 worlds with a stub review, judge and calibration; every other fixture is `clean` plus one corruption). `eval/canary/canary.test.mjs` (part of `npm run test:eval`) runs `data:check --calibration <fixture>/calibration.json` on each and asserts exit and reason. `duplicate-turns` fails on the deterministic `duplicates` line (more than 5% of turns exact or near-duplicate, Jaccard >= 0.8) with no previous report; the drift statistics were too weak for it (30% duplicated turns flagged in only 7 of 20 power runs). `clean` used to replicate the smoke worlds 8 times under renames, but those copies are near-duplicates of each other, so it is now the smoke split itself.
+
+## Gate defaults
+
+Without `--previous`, `data:check` compares with `<split>/versions/<manifest.previousVersion>` when that archived version exists. A reference that is the split itself (same dir or same `manifest.version`) makes the reference comparison vacuous, so `diversity-drift` reports `skipped` (not `ok`) unless checks against a previous version exist.
