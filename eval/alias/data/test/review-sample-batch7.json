@@ -1,0 +1,146 @@
+[
+  {
+    "worldId": "test-20023",
+    "queryId": "test-20023-a1",
+    "family": "ambiguous",
+    "intent": "code label: ambiguous → can't tell which Niamh (judge said unclear: The line mentions 'Niamh' and states that the user still can't picture Niamh training for a half marathon. This implies that the user is not familiar with Niamh, which could be any of the listed people. The line does not provide enough information to determine which specific person it is.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Dorian Yardley (works as a paramedic; is the user's brother; grew up in Westmoor; works at Bramblewood Architects)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Niamh Rutherford (works as a teacher; is the user's friend; grew up in Westmere)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Niamh Northam (works as an accountant; is the user's cousin)"
+      }
+    ],
+    "question": "Niamh is training for a half marathon at the moment, which I still can't quite picture.",
+    "answer": "can't tell which Niamh",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20015",
+    "queryId": "test-20015-a4",
+    "family": "ambiguous",
+    "intent": "code label: ambiguous → can't tell which Zephyr (judge said disagree: The line 'Zephyr missed the last train home' does not provide any information that distinguishes between the different Zephyrs mentioned in the list. Zephyr Jardine, Zephyr Achterberg, and Zephyr Gaskell are all listed as Zephyr, and the line does not specify which one it is referring to. Therefore, the proposed reading that the line can't tell which person it is supports the line.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Zephyr Jardine (works as a carpenter; is the user's old classmate; grew up in Calder; lives in Kittering)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Kiran Gaskell (works as a chef; is the user's neighbour; grew up in Caldwell; is helping you with the boat refit)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Zephyr Achterberg (works as an accountant; is the user's brother)"
+      }
+    ],
+    "question": "Zephyr missed the last train home.",
+    "answer": "can't tell which Zephyr",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20033",
+    "queryId": "test-20033-a1",
+    "family": "ambiguous",
+    "intent": "code label: ambiguous → can't tell which Dorian (judge said unclear: The line mentions 'Dorian sent me a voice note today that went on absolutely forever, like nine minutes straight.' This statement is ambiguous and does not provide enough information to determine which of the three individuals (Dorian Achterberg, Gwendolyn Elphick, or Dorian Penrose) is being referred to.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Dorian Achterberg (works as a chef; is the user's brother; grew up in Calder)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Gwendolyn Elphick (works as a carpenter; is the user's old classmate; grew up in Caldwell)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Dorian Penrose (works as a paramedic; is the user's coworker)"
+      }
+    ],
+    "question": "Dorian sent me a voice note today that went on absolutely forever, like nine minutes straight.",
+    "answer": "can't tell which Dorian",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20066",
+    "queryId": "test-20066-a5",
+    "family": "ambiguous",
+    "intent": "code label: ambiguous → can't tell which Gwendolyn (judge said unclear: The line mentions 'Gwendolyn' and states that 'Gwendolyn is training for a half marathon, which honestly makes me feel a bit lazy.' This statement is neutral and does not provide any information that would allow us to determine which specific Gwendolyn is being referred to. The line could be referring to any of the listed Gwendolyns, and there is no additional context that would help identify which one.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Aisling Ellingham (works as a librarian; is the user's coworker; lives in Juniper Cove)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Gwendolyn Uematsu (works as a data analyst; is the user's brother; works at Kestrelworks Theatre)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Gwendolyn Elphick (works as a chef; is the user's sister)"
+      }
+    ],
+    "question": "Gwendolyn is training for a half marathon, which honestly makes me feel a bit lazy.",
+    "answer": "can't tell which Gwendolyn",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20003",
+    "queryId": "test-20003-a5",
+    "family": "new",
+    "intent": "code label: new → a new person (judge said disagree: The line mentions 'Lysander' and states that he is the new tenant downstairs who works as an architect. This information is not aligned with the list of people the speaker has told the journal about. Tobiah Tolliver, Fintan Achterberg, and Lysander are all different individuals, and the line does not provide any additional context to distinguish between them.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Tobiah Tolliver (works as a nurse; is the user's old classmate; lives in Pellingham)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Fintan Achterberg (works as a chef; is the user's cousin; is helping you with the violin restoration)"
+      }
+    ],
+    "question": "I met Lysander for the very first time today—he’s the new tenant downstairs, and he works as an architect.",
+    "answer": "a new person",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20035",
+    "queryId": "test-20035-a2",
+    "family": "pick",
+    "intent": "code label: pick → Aisling Arkwright (judge said disagree: The line mentions 'Aisling found the scarf I lost' and the proposed reading states that 'Aisling' means 'Aisling Arkwright'. The line does not provide any additional information that would help identify which specific Aisling it is. Therefore, the line does not support the proposed reading.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Barnaby Marchetti (works as a carpenter; is the user's friend)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Gwendolyn Strand (works as a physiotherapist; is the user's neighbour; lives in Quillmoor)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Aisling Dunstan (works as a librarian; is the user's coworker; works at Bramblewood Robotics)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Aisling Arkwright (works as an architect; is the user's climbing partner)"
+      }
+    ],
+    "question": "my climbing partner Aisling found the scarf i lost",
+    "answer": "Aisling Arkwright",
+    "answerable": true,
+    "gold": []
+  }
+]

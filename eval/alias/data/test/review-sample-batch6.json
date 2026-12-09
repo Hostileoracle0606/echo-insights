@@ -1,0 +1,1202 @@
+[
+  {
+    "worldId": "test-20077",
+    "queryId": "test-20077-a2",
+    "family": "ambiguous",
+    "intent": "code label: ambiguous → can't tell which Ysolde (judge said unclear: The line mentions 'Ysolde' and provides a description of a situation involving Ysolde, but it does not specify which Ysolde it is referring to. The line does not give any additional information that would allow us to determine which Ysolde it is talking about.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Annika Tolliver (works as an accountant; is the user's friend)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Valentin Vandermeer (works as a physiotherapist; is the user's neighbour; is helping you with the boat refit)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Ysolde Yardley (works as a physiotherapist; is the user's coworker; works at Hollowell Roastery)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Ysolde Uematsu (works as a physiotherapist; is the user's climbing partner)"
+      }
+    ],
+    "question": "Ysolde fixed my squeaky gate today, and the quiet is honestly blissful.",
+    "answer": "can't tell which Ysolde",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20018",
+    "queryId": "test-20018-a3",
+    "family": "ambiguous",
+    "intent": "code label: ambiguous → can't tell which Valentin (judge said unclear: The line mentions 'Valentin' and provides a context about Valentin's plans, but it does not specify which of the three people named Valentin it refers to. The context does not provide enough information to determine which of the three individuals is being referred to.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Valentin Elphick (works as a sound engineer; is the user's climbing partner; works at Fieldstone Robotics; grew up in Thornbury)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Ysolde Zabini (works as a carpenter; is the user's sister; grew up in Thornby)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Valentin Blythe (works as an architect; is the user's neighbour)"
+      }
+    ],
+    "question": "well— Valentin is planning a trip to the coast",
+    "answer": "can't tell which Valentin",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20086",
+    "queryId": "test-20086-a3",
+    "family": "ambiguous",
+    "intent": "code label: ambiguous → can't tell which Gwendolyn (judge said unclear: The line 'Gwendolyn fixed my squeaky gate' does not provide any information that distinguishes between the listed people. It could be any of the Gwendolyns mentioned in the list, and there is no additional context or information that would point to a specific person.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Tobiah Osei (works as a pharmacist; is the user's brother; grew up in Ravensby)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Annika Gaskell (works as a pharmacist; is the user's sister; grew up in Ravensdale)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Gwendolyn Northam (works as a librarian; is the user's coworker; works at Ivorygate Architects)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Gwendolyn Tolliver (works as an accountant; is the user's climbing partner)"
+      }
+    ],
+    "question": "Gwendolyn fixed my squeaky gate.",
+    "answer": "can't tell which Gwendolyn",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20026",
+    "queryId": "test-20026-a5",
+    "family": "ambiguous",
+    "intent": "code label: ambiguous → can't tell which Saoirse (judge said unclear: The line mentions 'Saoirse is planning a trip to the coast, apparently, and it sounds like exactly what I need right now too.' This statement does not provide any information that distinguishes between the listed people. It could be referring to any of the three individuals listed, and the line does not specify which one it is.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Margaux Darrow (works as an architect; is the user's neighbour; works at Fieldstone Veterinary; grew up in Thornbury)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Saoirse Blythe (works as a nurse; is the user's friend; grew up in Thornby)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Saoirse Hargreaves (works as a physiotherapist; is the user's sister)"
+      }
+    ],
+    "question": "Saoirse is planning a trip to the coast, apparently, and it sounds like exactly what I need right now too.",
+    "answer": "can't tell which Saoirse",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20081",
+    "queryId": "test-20081-a4",
+    "family": "ambiguous",
+    "intent": "code label: ambiguous → can't tell which Ilse (judge said unclear: The line mentions 'Ilse' and provides a list of people who work with Ilse, which suggests that 'Ilse' could be any of the listed people. The line does not provide enough information to determine which specific person it is.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Dorian Fenwick (works as a data analyst; is the user's sister)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Tobiah Kilbride (works as a librarian; is the user's climbing partner; works at Ivorygate Roastery)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Ilse Lockhart (works as a teacher; is the user's coworker; works at Cinderfield Robotics)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Ilse Uematsu (works as a paramedic; is the user's climbing partner)"
+      }
+    ],
+    "question": "Ilse sent me a voice note that went on forever today. I had to pause it halfway through and come back to it later.",
+    "answer": "can't tell which Ilse",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20040",
+    "queryId": "test-20040-a6",
+    "family": "ambiguous",
+    "intent": "code label: ambiguous → can't tell which Valentin (judge said unclear: The line mentions 'Valentin' but does not specify which person it refers to. It could be any of the listed people: Valentin Zabini, Barnaby Crowther, or Valentin Darrow. The line does not provide enough information to determine which specific person it is.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Valentin Zabini (works as a nurse; is the user's climbing partner; is helping you with the recipe zine)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Barnaby Crowther (works as a physiotherapist; is the user's brother)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Valentin Darrow (works as a chef; is the user's brother)"
+      }
+    ],
+    "question": "Valentin just got a puppy, apparently, and I'm already desperate to meet it.",
+    "answer": "can't tell which Valentin",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20035",
+    "queryId": "test-20035-a8",
+    "family": "ambiguous",
+    "intent": "code label: ambiguous → can't tell which Aisling (judge said disagree: The line states 'Aisling is planning a trip to the coast.' This indicates that Aisling is the one planning the trip, but it does not specify which Aisling. The list provided includes multiple Aislings, each with different occupations and relationships to the user. Therefore, the line does not provide enough information to determine which specific Aisling is being referred to.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Barnaby Marchetti (works as a carpenter; is the user's friend)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Gwendolyn Strand (works as a physiotherapist; is the user's neighbour; lives in Quillmoor)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Aisling Dunstan (works as a librarian; is the user's coworker; works at Bramblewood Robotics)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Aisling Arkwright (works as an architect; is the user's climbing partner)"
+      }
+    ],
+    "question": "Aisling is planning a trip to the coast.",
+    "answer": "can't tell which Aisling",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20014",
+    "queryId": "test-20014-a7",
+    "family": "ambiguous",
+    "intent": "code label: ambiguous → can't tell which Ursula (judge said unclear: The line mentions 'Ursula' and provides context about the person's plans being cancelled, which could refer to any of the listed people. The line does not explicitly state which person it is, and it does not give enough information to determine which specific person it is.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Gwendolyn Marchetti (works as a carpenter; is the user's climbing partner)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Ursula Northam (works as a physiotherapist; is the user's neighbour; works at Larkspur Architects)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Ursula Jardine (works as a chef; is the user's sister)"
+      }
+    ],
+    "question": "Ursula cancelled the cinema plans, I mean, which left my evening weirdly empty.",
+    "answer": "can't tell which Ursula",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20076",
+    "queryId": "test-20076-a2",
+    "family": "ambiguous",
+    "intent": "code label: ambiguous → can't tell which Eulalie (judge said disagree: The line mentions 'Eulalie' and provides a context about Eulalie missing the last train home. The context does not specify which Eulalie it is referring to, as there are three Eulalies listed in the provided information. Therefore, the line does not give enough information to definitively identify which Eulalie it is referring to.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Saoirse Zabini (works as a pharmacist; is the user's brother; grew up in Calder)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Eulalie Tolliver (works as a pharmacist; is the user's brother; grew up in Caldwell; is helping you with the violin restoration)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Eulalie Fenwick (works as an accountant; is the user's neighbour)"
+      }
+    ],
+    "question": "Eulalie missed the last train home last night, so that was a whole saga.",
+    "answer": "can't tell which Eulalie",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20020",
+    "queryId": "test-20020-a3",
+    "family": "ambiguous",
+    "intent": "code label: ambiguous → can't tell which Valentin (judge said unclear: The line mentions 'Valentin sent me a voice note today that just went on forever.' This statement does not provide any information that distinguishes between the different people listed. It could be referring to any of the four individuals mentioned, and the line does not specify which one it is.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Cressida Crowther (works as an architect; is the user's cousin; grew up in Westmoor)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Benedikt Dunstan (works as a teacher; is the user's old classmate; grew up in Westmere)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Valentin Ellingham (works as a chef; is the user's coworker; works at Ivorygate Veterinary)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Valentin Rutherford (works as a nurse; is the user's climbing partner)"
+      }
+    ],
+    "question": "Valentin sent me a voice note today that just went on forever.",
+    "answer": "can't tell which Valentin",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20099",
+    "queryId": "test-20099-a1",
+    "family": "ambiguous",
+    "intent": "code label: ambiguous → can't tell which Ysolde (judge said unclear: The line mentions 'Ysolde' winning a pub quiz, but it does not specify which Ysolde. The list includes Ysolde Gaskell, Ysolde Arkwright, and Tobiah Darrow, but it does not provide enough information to determine which Ysolde won the pub quiz.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Ysolde Gaskell (works as a librarian; is the user's friend)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Tobiah Darrow (works as a paramedic; is the user's neighbour; is helping you with the allotment shed)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Ysolde Arkwright (works as a teacher; is the user's neighbour)"
+      }
+    ],
+    "question": "Ysolde won the pub quiz on Tuesday, which I still can't quite believe.",
+    "answer": "can't tell which Ysolde",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20096",
+    "queryId": "test-20096-a7",
+    "family": "ambiguous",
+    "intent": "code label: ambiguous → can't tell which Ilse (judge said unclear: The line mentions 'Ilse found the scarf I lost,' which could refer to any of the listed people: Ilse Lockhart, Ilse Quayle, or Ilse Quayle. The line does not provide enough information to determine which specific person it is referring to.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Jovan Cavendish (works as a carpenter; is the user's old classmate; grew up in Calder)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Ilse Lockhart (works as an accountant; is the user's coworker; grew up in Caldwell)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Ilse Quayle (works as a pharmacist; is the user's friend)"
+      }
+    ],
+    "question": "you know, Ilse found the scarf I lost.",
+    "answer": "can't tell which Ilse",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20100",
+    "queryId": "test-20100-a6",
+    "family": "ambiguous",
+    "intent": "code label: ambiguous → can't tell which Hamish (judge said unclear: The line mentions 'Hamish' but does not specify which Hamish. It could be any of the listed Hamishes: Hamish Osei, Hamish Penrose, or Hamish Penrose (the user's old classmate). The line does not provide enough information to determine which Hamish it refers to.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Hamish Osei (works as a physiotherapist; is the user's cousin; works at Alderglen Roastery)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Ilse Lockhart (works as a chef; is the user's friend; is helping you with the recipe zine)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Hamish Penrose (works as a nurse; is the user's old classmate)"
+      }
+    ],
+    "question": "Hamish just got a puppy and has sent me roughly forty photos of it already",
+    "answer": "can't tell which Hamish",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20018",
+    "queryId": "test-20018-a2",
+    "family": "ambiguous",
+    "intent": "code label: ambiguous → can't tell which Valentin (judge said unclear: The line mentions 'Valentin' and provides context about who 'Valentin' could be, but it does not explicitly state which person it is. The context suggests that 'Valentin' could be any of the listed people, but it does not give enough information to definitively identify which one.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Valentin Elphick (works as a sound engineer; is the user's climbing partner; works at Fieldstone Robotics; grew up in Thornbury)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Ysolde Zabini (works as a carpenter; is the user's sister; grew up in Thornby)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Valentin Blythe (works as an architect; is the user's neighbour)"
+      }
+    ],
+    "question": "Valentin found the scarf I lost, which is such a relief.",
+    "answer": "can't tell which Valentin",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20054",
+    "queryId": "test-20054-a8",
+    "family": "ambiguous",
+    "intent": "code label: ambiguous → can't tell which Benedikt (judge said disagree: The line mentions 'Benedikt dropped off some homemade jam today, completely out of nowhere.' This statement does not provide any information that distinguishes between the different Benedikt individuals listed. It could refer to any of the Benedikt individuals from the list, including Benedikt Wexley, Benedikt Tolliver, or any of the others. Therefore, the line does not support the proposed reading that it can't tell which person it is.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Evander Blythe (works as a carpenter; is the user's sister; is helping you with the recipe zine; grew up in Ravensby)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Aisling Uematsu (works as a data analyst; is the user's neighbour; grew up in Ravensdale)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Benedikt Wexley (works as a carpenter; is the user's coworker; works at Dovetail Veterinary)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Benedikt Tolliver (works as a librarian; is the user's climbing partner)"
+      }
+    ],
+    "question": "Benedikt dropped off some homemade jam today, completely out of nowhere.",
+    "answer": "can't tell which Benedikt",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20043",
+    "queryId": "test-20043-a7",
+    "family": "ambiguous",
+    "intent": "code label: ambiguous → can't tell which Benedikt (judge said unclear: The line mentions 'Benedikt' and provides context about the user's cousin, which aligns with Benedikt Uematsu. The line also mentions the user's cousin, which is consistent with Benedikt Uematsu. The line does not provide any specific information that would allow us to determine which person Benedikt is referring to.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Benedikt Uematsu (works as a nurse; is the user's cousin)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Saoirse Inglis (works as a data analyst; is the user's cousin; lives in Quillmoor; works at Juniperline Theatre)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Benedikt Osei (works as a sound engineer; is the user's climbing partner)"
+      }
+    ],
+    "question": "Benedikt cancelled the cinema plans, so my evening is suddenly free.",
+    "answer": "can't tell which Benedikt",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20021",
+    "queryId": "test-20021-a5",
+    "family": "ambiguous",
+    "intent": "code label: ambiguous → can't tell which Philippa (judge said unclear: The line states 'Philippa is training for a half marathon.' This information is not specific enough to identify which of the three Philippas mentioned in the list. The line does not provide any additional context or details that would allow us to determine which Philippa is being referred to.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Rafferty Ellingham (works as a librarian; is the user's old classmate; lives in Gullsworth)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Philippa Dunstan (works as a teacher; is the user's old classmate; works at Ivorygate Veterinary)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Philippa Northam (works as a sound engineer; is the user's sister)"
+      }
+    ],
+    "question": "Philippa is training for a half marathon.",
+    "answer": "can't tell which Philippa",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20017",
+    "queryId": "test-20017-a2",
+    "family": "ambiguous",
+    "intent": "code label: ambiguous → can't tell which Annika (judge said unclear: The line mentions 'Annika' and provides context about Annika's plans and the user's feelings towards Annika. The context does not explicitly state which Annika it is referring to, but it does not provide enough information to definitively say it is one of the listed Annikas.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Annika Penrose (works as a chef; is the user's climbing partner; grew up in Westmoor)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Ursula Yardley (works as a nurse; is the user's sister; is helping you with the family history archive; grew up in Westmere)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Annika Northam (works as a nurse; is the user's cousin)"
+      }
+    ],
+    "question": "Annika is planning a trip to the coast, and I'm a little jealous.",
+    "answer": "can't tell which Annika",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20033",
+    "queryId": "test-20033-a2",
+    "family": "ambiguous",
+    "intent": "code label: ambiguous → can't tell which Dorian (judge said unclear: The line mentions 'Dorian' but does not specify which person it refers to. It could be any of the listed people: Dorian Achterberg, Gwendolyn Elphick, or Dorian Penrose. The line does not provide enough information to determine which specific person it is.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Dorian Achterberg (works as a chef; is the user's brother; grew up in Calder)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Gwendolyn Elphick (works as a carpenter; is the user's old classmate; grew up in Caldwell)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Dorian Penrose (works as a paramedic; is the user's coworker)"
+      }
+    ],
+    "question": "Dorian just got a puppy, which I'm still processing.",
+    "answer": "can't tell which Dorian",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20085",
+    "queryId": "test-20085-a5",
+    "family": "ambiguous",
+    "intent": "code label: ambiguous → can't tell which Ysolde (judge said disagree: The line mentions 'Ysolde' and provides a specific action ('fixed my squeaky gate') and a result ('I can finally open it without wincing'). This information is consistent with Ysolde Inglis, who is described as a physiotherapist at Juniperline Architects. The line does not provide any additional information that would allow us to determine if it is Ysolde Inglis or another person.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Zephyr Achterberg (works as a pharmacist; is the user's friend)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Orson Northam (works as a chef; is the user's sister)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Ysolde Inglis (works as a physiotherapist; is the user's coworker; works at Juniperline Architects)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Ysolde Quayle (works as an architect; is the user's climbing partner)"
+      }
+    ],
+    "question": "Ysolde fixed my squeaky gate today and I can finally open it without wincing.",
+    "answer": "can't tell which Ysolde",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20075",
+    "queryId": "test-20075-a8",
+    "family": "ambiguous",
+    "intent": "code label: ambiguous → can't tell which Orson (judge said disagree: The line mentions 'Orson' and states that 'Orson started a pottery course, which I thought was pretty cool.' This suggests that the person referred to as 'Orson' is the one who started the pottery course. The line does not provide any additional information that would help identify which specific person 'Orson' is.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Fintan Fenwick (works as a data analyst; is the user's brother)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Orson Northam (works as a carpenter; is the user's old classmate; lives in Gullsworth; is helping you with the allotment shed)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Orson Darrow (works as a teacher; is the user's friend)"
+      }
+    ],
+    "question": "Orson started a pottery course, which I thought was pretty cool.",
+    "answer": "can't tell which Orson",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20070",
+    "queryId": "test-20070-a5",
+    "family": "ambiguous",
+    "intent": "code label: ambiguous → can't tell which Xavi (judge said unclear: The line mentions 'Xavi' and 'fixed my squeaky gate today', which could refer to any of the listed people. The line does not provide enough information to determine which specific person it is referring to.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Evander Achterberg (works as a nurse; is the user's old classmate; lives in Kittering)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Xavi Cavendish (works as an architect; is the user's cousin)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Xavi Bexley (works as a data analyst; is the user's sister)"
+      }
+    ],
+    "question": "Xavi fixed my squeaky gate today and I'm weirdly delighted about it.",
+    "answer": "can't tell which Xavi",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20043",
+    "queryId": "test-20043-a8",
+    "family": "ambiguous",
+    "intent": "code label: ambiguous → can't tell which Benedikt (judge said unclear: The line mentions 'Benedikt' and 'Benedikt found the scarf i lost which was such a relief'. This suggests that Benedikt is the person who found the scarf, which could be any of the listed Benedikt's. The line does not provide enough information to determine which specific Benedikt it is referring to.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Benedikt Uematsu (works as a nurse; is the user's cousin)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Saoirse Inglis (works as a data analyst; is the user's cousin; lives in Quillmoor; works at Juniperline Theatre)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Benedikt Osei (works as a sound engineer; is the user's climbing partner)"
+      }
+    ],
+    "question": "Benedikt found the scarf i lost which was such a relief",
+    "answer": "can't tell which Benedikt",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20002",
+    "queryId": "test-20002-a1",
+    "family": "ambiguous",
+    "intent": "code label: ambiguous → can't tell which Lysander (judge said disagree: The line 'Lysander cancelled the cinema plans' does not provide any information that distinguishes between the people listed. It could be referring to any of the three individuals: Lysander Tolliver, Benedikt Vandermeer, or Lysander Darrow. The line does not specify which person it is referring to, so it does not support the proposed reading that the line can't tell which person it is.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Lysander Tolliver (works as a chef; is the user's coworker)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Benedikt Vandermeer (works as a chef; is the user's climbing partner; lives in Fennimore; works at Bramblewood Theatre)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Lysander Darrow (works as an architect; is the user's climbing partner)"
+      }
+    ],
+    "question": "Lysander cancelled the cinema plans.",
+    "answer": "can't tell which Lysander",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20095",
+    "queryId": "test-20095-a2",
+    "family": "ambiguous",
+    "intent": "code label: ambiguous → can't tell which Fintan (judge said unclear: The line mentions 'Fintan' and provides a context about a puppy, but it does not specify which person is being referred to. The context does not differentiate between the listed people, and it does not provide enough information to determine which person is being talked about.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Fintan Osei (works as a carpenter; is the user's sister; is helping you with the allotment shed)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Ursula Arkwright (works as a sound engineer; is the user's old classmate; lives in Otterburn)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Fintan Achterberg (works as a paramedic; is the user's climbing partner)"
+      }
+    ],
+    "question": "Fintan just got a puppy, apparently, and I'm already being sent far too many photos of it.",
+    "answer": "can't tell which Fintan",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20091",
+    "queryId": "test-20091-a8",
+    "family": "ambiguous",
+    "intent": "code label: ambiguous → can't tell which Jovan (judge said unclear: The line mentions 'Jovan' and provides context about the person's profession and hometown, but does not specify which person it is. It could be any of the listed people, and the line does not give enough information to determine which one it is.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Jovan Zabini (works as a nurse; is the user's coworker; grew up in Westmoor)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Fintan Crowther (works as a teacher; is the user's climbing partner; grew up in Westmere)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Jovan Vandermeer (works as an accountant; is the user's old classmate)"
+      }
+    ],
+    "question": "Jovan started a pottery course, which I thought was a lovely idea.",
+    "answer": "can't tell which Jovan",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20046",
+    "queryId": "test-20046-a5",
+    "family": "new",
+    "intent": "code label: new → a new person (judge said unclear: The line mentions 'Rafferty' and states that it is a new person the speaker has just met, not any of the people listed. The line does not provide any information that would allow the speaker to distinguish between the person they just met and the people listed.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Rafferty Dunstan (works as a sound engineer; is the user's friend)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Margaux Zabini (works as a nurse; is the user's climbing partner; works at Kestrelworks Architects)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Niamh Osei (works as a carpenter; is the user's coworker; works at Glasswing Insurance)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Niamh Northam (works as a data analyst; is the user's climbing partner)"
+      }
+    ],
+    "question": "i met the new tenant downstairs today and his name is Rafferty too a different Rafferty from the one i already know and he's an architect",
+    "answer": "a new person",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20067",
+    "queryId": "test-20067-a5",
+    "family": "new",
+    "intent": "code label: new → a new person (judge said unclear: The line mentions 'Annika' and states that she is a new tenant downstairs who works as a carpenter. This information is consistent with the list provided, specifically with Gwendolyn Crowther, who is the user's coworker and works at Glasswing Roastery. The line does not provide any additional information that would allow it to distinguish between the people listed or a new person.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Dorian Lockhart (works as a pharmacist; is the user's cousin; is helping you with the family history archive)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Niamh Uematsu (works as a data analyst; is the user's sister)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Gwendolyn Crowther (works as a paramedic; is the user's coworker; works at Glasswing Roastery)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Gwendolyn Dunstan (works as a chef; is the user's climbing partner)"
+      }
+    ],
+    "question": "I met someone new today, Annika, the new tenant downstairs. She works as a carpenter, which I thought was pretty cool.",
+    "answer": "a new person",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20036",
+    "queryId": "test-20036-a7",
+    "family": "new",
+    "intent": "code label: new → a new person (judge said disagree: The line mentions that the person is a 'completely different Margaux' who works as an architect, which is not the same as the Margaux Bexley who is a teacher and the coworker of the user. This information points to a new person, not any of the people listed.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Margaux Bexley (works as a teacher; is the user's coworker)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Winifred Blythe (works as an architect; is the user's sister; is helping you with the violin restoration)"
+      }
+    ],
+    "question": "I met someone brand new today at the school gate, another parent, and her name is also Margaux — a completely different Margaux from the one I already know. She works as an architect, which I thought was pretty cool.",
+    "answer": "a new person",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20033",
+    "queryId": "test-20033-a5",
+    "family": "new",
+    "intent": "code label: new → a new person (judge said disagree: The line mentions a 'new Dorian' who is an architect, which is not one of the people listed (Dorian Achterberg or Gwendolyn Elphick). This suggests that the line is referring to a new person, not any of the people already mentioned.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Dorian Achterberg (works as a chef; is the user's brother; grew up in Calder)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Gwendolyn Elphick (works as a carpenter; is the user's old classmate; grew up in Caldwell)"
+      }
+    ],
+    "question": "So I met a new Dorian today at a friend's barbecue, uh, a different Dorian from the one I already know, and this one's an architect.",
+    "answer": "a new person",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20083",
+    "queryId": "test-20083-a3",
+    "family": "new",
+    "intent": "code label: new → a new person (judge said disagree: The line mentions 'Fintan' and states that they met 'Fintan' for the very first time today. The proposed reading suggests that 'Fintan' is a new person the speaker has just met, not any of the people listed. The line does not provide any information that would allow the speaker to distinguish between the people they have told the journal about and 'Fintan'. Therefore, the line does not support the proposed reading.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Dorian Arkwright (works as a librarian; is the user's cousin; works at Everbright Veterinary)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Jovan Hargreaves (works as a chef; is the user's climbing partner; lives in Mistlebrook)"
+      }
+    ],
+    "question": "I met Fintan for the very first time today at a friend's barbecue; they're an architect.",
+    "answer": "a new person",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20040",
+    "queryId": "test-20040-a1",
+    "family": "new",
+    "intent": "code label: new → a new person (judge said unclear: The line mentions that the new Valentin is a carpenter, which is different from the Valentin who is a nurse. This information is not provided for any of the people listed (Valentin Zabini or Barnaby Crowther). Therefore, the line gives no information that would allow us to determine which person it is.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Valentin Zabini (works as a nurse; is the user's climbing partner; is helping you with the recipe zine)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Barnaby Crowther (works as a physiotherapist; is the user's brother)"
+      }
+    ],
+    "question": "I met a brand new teammate at five-a-side tonight, and he's also called Valentin — a completely different Valentin from the one I already know, which threw me for a second and this one works as a carpenter, and it was the first time we'd ever met.",
+    "answer": "a new person",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20047",
+    "queryId": "test-20047-a4",
+    "family": "new",
+    "intent": "code label: new → a new person (judge said disagree: The line mentions 'Barnaby' as a new volunteer at the food bank who works as a nurse, which is not one of the people listed. The speaker has not mentioned any other details that would help identify Barnaby as Xavi Wexley or Ysolde Blythe. Therefore, the line does not support the proposed reading.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Xavi Wexley (works as a nurse; is the user's cousin; works at Hollowell Insurance; is helping you with the beekeeping setup)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Ysolde Blythe (works as a sound engineer; is the user's old classmate)"
+      }
+    ],
+    "question": "I met someone new today, Barnaby, a new volunteer at the food bank who works as a nurse. First time we've ever spoken.",
+    "answer": "a new person",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20027",
+    "queryId": "test-20027-a7",
+    "family": "new",
+    "intent": "code label: new → a new person (judge said disagree: The line mentions 'another Evander' who works as a paramedic, which is not the same as the Evander who is a pharmacist and works as a volunteer at the food bank. This clearly indicates that the speaker has met a new person, not any of the people listed.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Evander Quayle (works as a pharmacist; is the user's old classmate)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Rafferty Darrow (works as a pharmacist; is the user's climbing partner; works at Larkspur Roastery; lives in Fennimore)"
+      }
+    ],
+    "question": "I met a new volunteer at the food bank today, another Evander, not the Evander I already know, and this one works as a paramedic.",
+    "answer": "a new person",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20040",
+    "queryId": "test-20040-a5",
+    "family": "new",
+    "intent": "code label: new → a new person (judge said disagree: The line mentions 'Margaux' and 'teacher', which are not listed in the provided information. The line also mentions 'food bank', which is not mentioned in the list. Therefore, the line does not support the proposed reading.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Valentin Zabini (works as a nurse; is the user's climbing partner; is helping you with the recipe zine)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Barnaby Crowther (works as a physiotherapist; is the user's brother)"
+      }
+    ],
+    "question": "I met Margaux for the first time today, a new volunteer who's just started at the food bank. She works as a teacher, and we got on really well straight away.",
+    "answer": "a new person",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20086",
+    "queryId": "test-20086-a1",
+    "family": "new",
+    "intent": "code label: new → a new person (judge said unclear: The line mentions 'Rafferty' and states they are a new volunteer and a sound engineer. The proposed reading suggests 'Rafferty' is a new person the speaker has just met, not any of the people listed. The line does not provide enough information to determine if 'Rafferty' is one of the people listed or a new person.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Tobiah Osei (works as a pharmacist; is the user's brother; grew up in Ravensby)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Annika Gaskell (works as a pharmacist; is the user's sister; grew up in Ravensdale)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Gwendolyn Northam (works as a librarian; is the user's coworker; works at Ivorygate Architects)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Gwendolyn Tolliver (works as an accountant; is the user's climbing partner)"
+      }
+    ],
+    "question": "I met Rafferty for the very first time today at the food bank; they’re a new volunteer and a sound engineer.",
+    "answer": "a new person",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20076",
+    "queryId": "test-20076-a4",
+    "family": "new",
+    "intent": "code label: new → a new person (judge said disagree: The line mentions 'Fintan' and states that he is a new volunteer at the food bank. The proposed reading suggests that 'Fintan' is a new person the speaker has just met, not any of the people listed. The line does not provide any information that would help distinguish between the people listed or a new person. Therefore, the line does not support the proposed reading.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Saoirse Zabini (works as a pharmacist; is the user's brother; grew up in Calder)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Eulalie Tolliver (works as a pharmacist; is the user's brother; grew up in Caldwell; is helping you with the violin restoration)"
+      }
+    ],
+    "question": "I met someone new today, Fintan, a new volunteer at the food bank and turns out he works as a sound engineer, which I thought was pretty cool.",
+    "answer": "a new person",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20017",
+    "queryId": "test-20017-a5",
+    "family": "new",
+    "intent": "code label: new → a new person (judge said disagree: The line mentions 'Cressida' and states that she works as a carpenter. The proposed reading suggests that 'Cressida' is a new person the speaker has just met, not any of the people listed. The line does not provide any information that would help distinguish between the people listed or the new person. Therefore, the line does not support the proposed reading.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Annika Penrose (works as a chef; is the user's climbing partner; grew up in Westmoor)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Ursula Yardley (works as a nurse; is the user's sister; is helping you with the family history archive; grew up in Westmere)"
+      }
+    ],
+    "question": "I met someone new today at a friend's barbecue called Cressida, and she works as a carpenter.",
+    "answer": "a new person",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20060",
+    "queryId": "test-20060-a7",
+    "family": "new",
+    "intent": "code label: new → a new person (judge said disagree: The line mentions 'Fintan' and states that 'it turns out he works as a teacher'. The proposed reading suggests that 'Fintan' is a new person the speaker has just met, not any of the people listed. The line does not provide any information that would allow the speaker to distinguish between the people listed or a new person.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Cressida Jardine (works as a data analyst; is the user's old classmate; grew up in Thornbury)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Niamh Achterberg (works as a carpenter; is the user's coworker; grew up in Thornby; lives in Wrenfield)"
+      }
+    ],
+    "question": "I met a new volunteer at the food bank for the first time today, called Fintan, and it turns out he works as a teacher.",
+    "answer": "a new person",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20019",
+    "queryId": "test-20019-a2",
+    "family": "new",
+    "intent": "code label: new → a new person (judge said disagree: The line mentions that the new tenant's name is Margaux, which is the same as the one the speaker already knows. This suggests that the speaker has met this person before, and the new information is just a repetition of what they already know.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Margaux Inglis (works as a carpenter; is the user's coworker; grew up in Ravensby)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Dashiell Ellingham (works as a paramedic; is the user's cousin; grew up in Ravensdale)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Orson Rutherford (works as a sound engineer; is the user's coworker; works at Everbright Roastery)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Orson Bexley (works as a sound engineer; is the user's climbing partner)"
+      }
+    ],
+    "question": "I met the new tenant downstairs for the first time today, and her name is Margaux too, which threw me for a second because she's a completely different Margaux from the one I already know. This one's a sound engineer and seems lovely.",
+    "answer": "a new person",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20089",
+    "queryId": "test-20089-a6",
+    "family": "new",
+    "intent": "code label: new → a new person (judge said disagree: The line mentions 'Hamish' and 'Hamish Gaskell' as people the speaker has told it about before. It also mentions 'Hamish' as a new teammate. The proposed reading states that 'Hamish' is a new person the speaker has just met, not any of the people listed. This directly contradicts the information provided in the line.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Hamish Gaskell (works as an accountant; is the user's sister; grew up in Thornbury)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Jovan Rutherford (works as a pharmacist; is the user's brother; works at Bramblewood Robotics; grew up in Thornby)"
+      }
+    ],
+    "question": "We had a new teammate turn up at five-a-side tonight, and he's called Hamish too, so now there are two Hamishes in my life. This new one works as a librarian.",
+    "answer": "a new person",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20066",
+    "queryId": "test-20066-a8",
+    "family": "new",
+    "intent": "code label: new → a new person (judge said disagree: The line mentions 'Aisling Ellingham' and 'Aisling Ellingham: works as a librarian; is the user's coworker; lives in Juniper Cove'. This information suggests that the speaker has met someone named Aisling before, and the person they met today is not the one they already know.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Aisling Ellingham (works as a librarian; is the user's coworker; lives in Juniper Cove)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Gwendolyn Uematsu (works as a data analyst; is the user's brother; works at Kestrelworks Theatre)"
+      }
+    ],
+    "question": "I met another Aisling today, not the one I already know, just a parent at the school gate I'd never spoken to before. She works as a carpenter, which I thought was pretty cool.",
+    "answer": "a new person",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20010",
+    "queryId": "test-20010-a3",
+    "family": "new",
+    "intent": "code label: new → a new person (judge said disagree: The line mentions 'Xavi' and states that 'Xavi' works as a physiotherapist. The proposed reading suggests that 'Xavi' is a new person the speaker has just met, not any of the people listed. The line does not provide any information that would allow the speaker to distinguish between the people listed or the new person. Therefore, the line does not support the proposed reading.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Aisling Hargreaves (works as a teacher; is the user's old classmate; grew up in Thornbury)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Rafferty Darrow (works as a physiotherapist; is the user's cousin; grew up in Thornby)"
+      }
+    ],
+    "question": "I met a guy called Xavi for the first time today, a new teammate on the five-a-side team, and it turns out he works as a physiotherapist.",
+    "answer": "a new person",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20007",
+    "queryId": "test-20007-a6",
+    "family": "pick",
+    "intent": "code label: pick → Cressida Northam (judge said unclear: The line mentions 'the one who works as a pharmacist' and the proposed reading identifies 'Cressida Northam' as the one who works as a pharmacist. The line does not provide any additional information that would help determine which person it is referring to, so it cannot be definitively determined which person the line is referring to.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Gwendolyn Elphick (works as a teacher; is the user's cousin; lives in Juniper Cove)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Cressida Osei (works as a sound engineer; is the user's climbing partner)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Cressida Northam (works as a pharmacist; is the user's sister)"
+      }
+    ],
+    "question": "Cressida cancelled the cinema plans again, the one who works as a pharmacist I mean.",
+    "answer": "Cressida Northam",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20020",
+    "queryId": "test-20020-a8",
+    "family": "pick",
+    "intent": "code label: pick → Valentin Rutherford (judge said disagree: The line mentions 'Valentin' and the proposed reading states that 'Valentin' means Valentin Rutherford (works as a nurse; is the user's climbing partner). The line does not provide any additional information that would help identify which person 'Valentin' refers to. Therefore, the line does not support the proposed reading.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Cressida Crowther (works as an architect; is the user's cousin; grew up in Westmoor)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Benedikt Dunstan (works as a teacher; is the user's old classmate; grew up in Westmere)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Valentin Ellingham (works as a chef; is the user's coworker; works at Ivorygate Veterinary)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Valentin Rutherford (works as a nurse; is the user's climbing partner)"
+      }
+    ],
+    "question": "Valentin cancelled the cinema plans on me, the one who works as a nurse.",
+    "answer": "Valentin Rutherford",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20087",
+    "queryId": "test-20087-a6",
+    "family": "pick",
+    "intent": "code label: pick → Barnaby Osei (judge said disagree: The line mentions 'Barnaby' and Barnaby Osei is the user's neighbour. The line also mentions 'yapping' and Barnaby Osei is the user's neighbour. The line does not provide any additional information that would help identify Barnaby Osei as Barnaby Zabini or Barnaby Uematsu.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Barnaby Zabini (works as a data analyst; is the user's coworker; is helping you with the allotment shed)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Aisling Uematsu (works as a carpenter; is the user's cousin)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Barnaby Osei (works as a carpenter; is the user's neighbour)"
+      }
+    ],
+    "question": "My neighbour Barnaby just got a puppy, and I could hear it yapping away this morning.",
+    "answer": "Barnaby Osei",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20001",
+    "queryId": "test-20001-a7",
+    "family": "pick",
+    "intent": "code label: pick → Benedikt Zabini (judge said unclear: The line mentions 'Benedikt who works as a data analyst' and the list includes Benedikt Zabini, Benedikt Dunstan, and Benedikt Zabini. The proposed reading aligns with Benedikt Zabini, who is the user's coworker. The line does not provide any additional information that would differentiate between Benedikt Zabini and Benedikt Dunstan, so it is not clear which one it is.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Niamh Kilbride (works as a data analyst; is the user's climbing partner; grew up in Calder; works at Dovetail Roastery)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Benedikt Dunstan (works as a nurse; is the user's neighbour; grew up in Caldwell; is helping you with the mural commission)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Benedikt Zabini (works as a data analyst; is the user's coworker)"
+      }
+    ],
+    "question": "The Benedikt who works as a data analyst started a pottery course.",
+    "answer": "Benedikt Zabini",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20081",
+    "queryId": "test-20081-a3",
+    "family": "same",
+    "intent": "code label: same → Dorian Fenwick (judge said no-verdict: the judge returned no valid verdict for this row)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Dorian Fenwick (works as a data analyst; is the user's sister)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Tobiah Kilbride (works as a librarian; is the user's climbing partner; works at Ivorygate Roastery)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Ilse Lockhart (works as a teacher; is the user's coworker; works at Cinderfield Robotics)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Ilse Uematsu (works as a paramedic; is the user's climbing partner)"
+      }
+    ],
+    "question": "oh Dorian found the scarf i lost it was wedged behind the couch the whole time nice to have a sister with better eyes than mine",
+    "answer": "Dorian Fenwick",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20052",
+    "queryId": "test-20052-a3",
+    "family": "same",
+    "intent": "code label: same → Dorian Hargreaves (judge said disagree: The line mentions 'My cousin Dorian sent me a voice note today that went on absolutely forever, like nine minutes straight.' The proposed reading states that 'Dorian' means Dorian Hargreaves, who is the user's cousin. The line does not provide any additional information that would help identify the person sending the voice note. Therefore, the line does not support the proposed reading.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Dorian Hargreaves (works as a carpenter; is the user's cousin)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Tobiah Inglis (works as a carpenter; is the user's brother)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Annika Yardley (works as a sound engineer; is the user's coworker; works at Alderglen Insurance)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Annika Uematsu (works as a carpenter; is the user's climbing partner)"
+      }
+    ],
+    "question": "My cousin Dorian sent me a voice note today that went on absolutely forever, like nine minutes straight.",
+    "answer": "Dorian Hargreaves",
+    "answerable": true,
+    "gold": []
+  },
+  {
+    "worldId": "test-20022",
+    "queryId": "test-20022-a2",
+    "family": "same",
+    "intent": "code label: same → Philippa Crowther (judge said disagree: The line mentions 'my cousin Philippa' and the proposed reading states that 'Philippa' means Philippa Crowther. The line does not provide any additional information that would help identify the person, such as a name or a specific context. Therefore, the line does not support the proposed reading.)",
+    "turns": [
+      {
+        "session": 0,
+        "text": "known person: Cressida Achterberg (works as a pharmacist; is the user's neighbour)"
+      },
+      {
+        "session": 0,
+        "text": "known person: Philippa Crowther (works as a teacher; is the user's cousin; lives in Kittering; works at Everbright Architects)"
+      }
+    ],
+    "question": "Oh, and my cousin Philippa just got a puppy, apparently.",
+    "answer": "Philippa Crowther",
+    "answerable": true,
+    "gold": []
+  }
+]
