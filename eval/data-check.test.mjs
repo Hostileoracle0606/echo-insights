@@ -1,0 +1,167 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+
+import { exitCode, formatLine, runChecks } from './data-check.mjs';
+
+const CAL = [{ backend: 'codex', kind: 'alias', calibrated: true, at: '2026-12-01' }, { backend: 'claude', kind: 'alias', calibrated: true, at: '2026-12-01' }];
+
+function card(over = {}) {
+  return {
+    summary: { split: 'test', smoke: false, purpose: 'eval' },
+    writers: [{ family: 'anthropic', model: 'opus', share: 1 }],
+    judges: [{ role: 'primary', writerFamily: 'anthropic', kind: 'alias', backend: 'codex', model: 'gpt-6-luna' }],
+    labelError: { status: 'pass', reviewed: 200, point: 0.01, upper95: 0.04 },
+    upstream: [],
+    ...over,
+  };
+}
+
+/** Builds an alias-layout split and returns { dir, run(overrides) }. */
+function fixture({ cardOver, diversity, fidelity, manifest = {}, cases, calibration = CAL, cardRun = { status: 0, stdout: '' }, divRun = { status: 0, stdout: '' }, env = {} } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'dc-'));
+  const split = join(dir, 'test');
+  mkdirSync(split);
+  writeFileSync(join(split, 'cases.jsonl'), (cases ?? [{ id: 'c1', writer: { family: 'anthropic', model: 'opus' }, text: 'x', candidates: [{ name: 'Nolan Everly' }] }]).map((c) => JSON.stringify(c)).join('\n'));
+  writeFileSync(join(split, 'manifest.json'), JSON.stringify({ writers: [{ family: 'anthropic', model: 'opus', share: 1 }], leakage: 'clean', heldOutLeakage: 'clean', heldOutNameCollisions: 'clean', ...manifest }));
+  writeFileSync(join(split, 'card.json'), JSON.stringify(card(cardOver)));
+  writeFileSync(join(split, 'diversity.json'), JSON.stringify(diversity ?? { status: 'ok', skewOk: true, familySkew: [], checks: [] }));
+  if (fidelity) writeFileSync(join(split, 'fidelity.json'), JSON.stringify(fidelity));
+  const calls = [];
+  const runner = (cmd, args) => { calls.push([cmd, ...args]); return /dataqa\.card/.test(args.join(' ')) ? cardRun : divRun; };
+  const run = () => runChecks({ splitDir: split, reference: split, runner, calibration, env, memoryScenariosDir: join(dir, 'none'), anchorPath: join(dir, 'none.jsonl') });
+  return { split, calls, run };
+}
+const by = (lines, name) => lines.find((l) => l.check === name);
+
+test('all green: every line ok, exit 0, one line per check in a stable format', () => {
+  const lines = fixture().run();
+  assert.ok(lines.every((l) => ['ok', 'skipped'].includes(l.status)), JSON.stringify(lines));
+  assert.equal(exitCode(lines), 0);
+  assert.match(formatLine(by(lines, 'leakage')), /^leakage: ok — /);
+  for (const n of ['lineage', 'depth', 'upstream', 'label-error', 'roles', 'leakage', 'diversity-skew', 'diversity-drift', 'fidelity']) assert.ok(by(lines, n), n);
+});
+
+test('the child commands run with the split dir, reference and previous', () => {
+  const f = fixture();
+  f.run();
+  assert.ok(f.calls.some((c) => c.includes('dataqa.card') && c.includes(f.split)));
+  assert.ok(f.calls.some((c) => c.includes('dataqa.diversity') && c.includes('--reference')));
+});
+
+test('a card violation fails the check that names it', () => {
+  const lines = fixture({ cardRun: { status: 1, stdout: 'violation: training labels must be depth 0\n' } }).run();
+  assert.equal(by(lines, 'depth').status, 'fail');
+  assert.match(by(lines, 'depth').reason, /depth 0/);
+  assert.equal(exitCode(lines), 1);
+  const up = fixture({ cardRun: { status: 1, stdout: 'violation: inputs from a model stage need upstream error rates\n' } }).run();
+  assert.equal(by(up, 'upstream').status, 'fail');
+  const lin = fixture({ cardRun: { status: 1, stdout: 'violation: unknown lineage: writers missing\n' } }).run();
+  assert.equal(by(lin, 'lineage').status, 'fail');
+});
+
+test('a card that fails only on label error leaves lineage ok', () => {
+  const lines = fixture({ cardRun: { status: 1, stdout: 'violation: unreviewed\n' }, cardOver: { labelError: { status: 'unreviewed', reviewed: 0 } } }).run();
+  assert.equal(by(lines, 'lineage').status, 'ok');
+  assert.equal(by(lines, 'label-error').status, 'fail');
+});
+
+test('label error: continue on test fails and says to review the next batch; on train only warns', () => {
+  const cont = { labelError: { status: 'continue', reviewed: 100, point: 0.02, upper95: 0.07 } };
+  const t = fixture({ cardOver: cont }).run();
+  assert.equal(by(t, 'label-error').status, 'fail');
+  assert.match(by(t, 'label-error').reason, /review the next batch/);
+  assert.equal(exitCode(t), 1);
+  const tr = fixture({ cardOver: { ...cont, summary: { split: 'train', purpose: 'training' } } }).run();
+  assert.equal(by(tr, 'label-error').status, 'warn');
+  assert.equal(exitCode(tr), 0);
+});
+
+test('label error: unreviewed fails on test and warns on train; fail state fails on test', () => {
+  const un = { labelError: { status: 'unreviewed', reviewed: 0 } };
+  assert.equal(by(fixture({ cardOver: un }).run(), 'label-error').status, 'fail');
+  assert.match(by(fixture({ cardOver: un }).run(), 'label-error').reason, /unreviewed/);
+  assert.equal(by(fixture({ cardOver: { ...un, summary: { split: 'train' } } }).run(), 'label-error').status, 'warn');
+  const bad = fixture({ cardOver: { labelError: { status: 'fail', reviewed: 200, point: 0.09, upper95: 0.12 } } }).run();
+  assert.equal(by(bad, 'label-error').status, 'fail');
+});
+
+test('same-family judge is a roles failure; an override with a reason is a warning that carries the reason', () => {
+  const bad = { judges: [{ role: 'primary', writerFamily: 'anthropic', kind: 'alias', backend: 'claude', model: 'opus' }] };
+  const lines = fixture({ cardOver: bad }).run();
+  assert.equal(by(lines, 'roles').status, 'fail');
+  assert.match(by(lines, 'roles').reason, /judge family anthropic equals writer family/);
+  const ov = fixture({ cardOver: bad, env: { ALLOW_SAME_FAMILY_JUDGE: '1', ALLOW_SAME_FAMILY_JUDGE_REASON: 'no other judge today' } }).run();
+  assert.equal(by(ov, 'roles').status, 'warn');
+  assert.match(by(ov, 'roles').reason, /no other judge today/);
+  assert.equal(exitCode(ov), 0);
+});
+
+test('a judge that equals the subject family fails', () => {
+  const lines = fixture({ cardOver: { judges: [{ role: 'qa', family: 'google', model: 'gemini-2.5-pro' }] } }).run();
+  assert.equal(by(lines, 'roles').status, 'fail');
+  assert.match(by(lines, 'roles').reason, /equals subject family/);
+});
+
+test('uncalibrated judges: exit 0, every judged line is exploratory', () => {
+  const f = fixture({ calibration: [], cardOver: { qa: { status: 'done', judge: { family: 'alibaba', model: 'qwen2.5:1.5b' }, rows: 10, passed: 8, disagreements: 2 }, judges: [{ role: 'qa', family: 'alibaba', model: 'qwen2.5:1.5b' }, { role: 'primary', writerFamily: 'anthropic', kind: 'alias', backend: 'codex', model: 'gpt-6-luna' }] } });
+  const lines = f.run();
+  assert.equal(by(lines, 'roles').status, 'exploratory');
+  assert.equal(by(lines, 'qa').status, 'exploratory');
+  assert.equal(exitCode(lines), 0);
+});
+
+test('leakage: a recorded collision fails; a held-out name collision found now fails', () => {
+  const rec = fixture({ manifest: { heldOutLeakage: [{ testId: 'c1', otherId: 'a', reason: 'near-duplicate' }] } }).run();
+  assert.equal(by(rec, 'leakage').status, 'fail');
+  assert.match(by(rec, 'leakage').reason, /held-out/);
+  const f = fixture();
+  const dir = join(f.split, '..');
+  writeFileSync(join(dir, 'anchor.jsonl'), `${JSON.stringify({ id: 'a1', ask: 'who?', entities: [{ name: 'Nolan Everly' }], history: [] })}\n`);
+  const lines = runChecks({ splitDir: f.split, reference: f.split, runner: () => ({ status: 0, stdout: '' }), calibration: CAL, env: {}, memoryScenariosDir: join(dir, 'none'), anchorPath: join(dir, 'anchor.jsonl') });
+  assert.equal(by(lines, 'leakage').status, 'fail');
+  assert.match(by(lines, 'leakage').reason, /Nolan Everly/);
+});
+
+test('diversity: warn is a warning; fail fails and names the check; insufficient exits 0 with a warning', () => {
+  const warn = fixture({ diversity: { status: 'warn', skewOk: true, familySkew: [], checks: [{ name: 'matched:distinct2', p: 0.01, flagged: true, failed: false }] } }).run();
+  assert.equal(by(warn, 'diversity-drift').status, 'warn');
+  assert.match(by(warn, 'diversity-drift').reason, /matched:distinct2/);
+  assert.equal(exitCode(warn), 0);
+  const fail = fixture({ diversity: { status: 'fail', skewOk: true, familySkew: [], checks: [{ name: 'mix:aliasKind', p: 0.0001, flagged: true, failed: true }] }, divRun: { status: 1, stdout: '' } }).run();
+  assert.equal(by(fail, 'diversity-drift').status, 'fail');
+  assert.match(by(fail, 'diversity-drift').reason, /mix:aliasKind/);
+  assert.equal(exitCode(fail), 1);
+  const skew = fixture({ diversity: { status: 'fail', skewOk: false, familySkew: [{ family: 'new', lossRate: 0.4, overall: 0.1, alarm: true }], checks: [] }, divRun: { status: 1, stdout: '' } }).run();
+  assert.equal(by(skew, 'diversity-skew').status, 'fail');
+  assert.match(by(skew, 'diversity-skew').reason, /new/);
+  const ins = fixture({ diversity: { status: 'insufficient', skewOk: true, familySkew: [], checks: [] } }).run();
+  assert.equal(by(ins, 'diversity-drift').status, 'insufficient');
+  assert.equal(exitCode(ins), 0);
+});
+
+test('fidelity: absent or skipped is skipped; a gap is a warning; neither fails', () => {
+  assert.equal(by(fixture().run(), 'fidelity').status, 'skipped');
+  assert.equal(by(fixture({ fidelity: { status: 'skipped', reason: 'no reference' } }).run(), 'fidelity').status, 'skipped');
+  const gap = fixture({ fidelity: { status: 'ok', gap: true } }).run();
+  assert.equal(by(gap, 'fidelity').status, 'warn');
+  assert.equal(exitCode(gap), 0);
+  assert.equal(by(fixture({ fidelity: { status: 'ok', gap: false } }).run(), 'fidelity').status, 'ok');
+});
+
+test('stage layout: writer family comes from the record, role-correct judge from judgeFor', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dc-'));
+  const split = join(dir, 'test');
+  mkdirSync(split);
+  writeFileSync(join(split, 'worlds.jsonl'), `${JSON.stringify({ writer: { family: 'openai', model: 'gpt-6-luna' }, world: { id: 'w1', finalGraph: { entities: [{ name: 'Zed Quill', aliases: [] }] } }, written: { turns: [{ text: 'hi there' }], queries: [{ id: 'q1', text: 'who is zed' }] } })}\n`);
+  writeFileSync(join(split, 'manifest.json'), JSON.stringify({ leakage: 'clean' }));
+  writeFileSync(join(split, 'card.json'), JSON.stringify(card({ judges: undefined, qa: undefined })));
+  writeFileSync(join(split, 'diversity.json'), JSON.stringify({ status: 'ok', skewOk: true, familySkew: [], checks: [] }));
+  const lines = runChecks({ splitDir: split, reference: split, runner: () => ({ status: 0, stdout: '' }), calibration: [], env: {}, memoryScenariosDir: join(dir, 'n'), anchorPath: join(dir, 'n.jsonl') });
+  assert.equal(by(lines, 'roles').status, 'exploratory');
+  assert.match(by(lines, 'roles').reason, /openai/);
+  assert.equal(by(lines, 'qa').status, 'skipped');
+  assert.equal(exitCode(lines), 0);
+});
