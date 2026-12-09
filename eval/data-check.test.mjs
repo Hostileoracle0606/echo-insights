@@ -30,10 +30,16 @@ function fixture({ cardOver, diversity, fidelity, manifest = {}, cases, calibrat
   writeFileSync(join(split, 'diversity.json'), JSON.stringify(diversity ?? { status: 'ok', skewOk: true, familySkew: [], checks: [] }));
   if (fidelity) writeFileSync(join(split, 'fidelity.json'), JSON.stringify(fidelity));
   const calls = [];
-  const runner = (cmd, args) => { calls.push([cmd, ...args]); return /dataqa\.card/.test(args.join(' ')) ? cardRun : divRun; };
+  const runner = (cmd, args) => {
+    calls.push([cmd, ...args]);
+    if (/dataqa\.card/.test(args.join(' '))) return cardRun;
+    if (divRun.status <= 1) writeFileSync(join(split, 'diversity.json'), JSON.stringify(diversity ?? { status: 'ok', skewOk: true, familySkew: [], checks: [] })); // the child writes it
+    return divRun;
+  };
   const run = () => runChecks({ splitDir: split, reference: split, runner, calibration, env, memoryScenariosDir: join(dir, 'none'), anchorPath: join(dir, 'none.jsonl') });
   return { split, calls, run };
 }
+const okRunner = (split) => (cmd, args) => { if (/diversity/.test(args.join(' '))) writeFileSync(join(split, 'diversity.json'), JSON.stringify({ status: 'ok', skewOk: true, familySkew: [], checks: [] })); return { status: 0, stdout: '' }; };
 const by = (lines, name) => lines.find((l) => l.check === name);
 
 test('all green: every line ok, exit 0, one line per check in a stable format', () => {
@@ -120,7 +126,7 @@ test('leakage: a recorded collision fails; a held-out name collision found now f
   const f = fixture();
   const dir = join(f.split, '..');
   writeFileSync(join(dir, 'anchor.jsonl'), `${JSON.stringify({ id: 'a1', ask: 'who?', entities: [{ name: 'Nolan Everly' }], history: [] })}\n`);
-  const lines = runChecks({ splitDir: f.split, reference: f.split, runner: () => ({ status: 0, stdout: '' }), calibration: CAL, env: {}, memoryScenariosDir: join(dir, 'none'), anchorPath: join(dir, 'anchor.jsonl') });
+  const lines = runChecks({ splitDir: f.split, reference: f.split, runner: okRunner(split), calibration: CAL, env: {}, memoryScenariosDir: join(dir, 'none'), anchorPath: join(dir, 'anchor.jsonl') });
   assert.equal(by(lines, 'leakage').status, 'fail');
   assert.match(by(lines, 'leakage').reason, /Nolan Everly/);
 });
@@ -159,9 +165,29 @@ test('stage layout: writer family comes from the record, role-correct judge from
   writeFileSync(join(split, 'manifest.json'), JSON.stringify({ leakage: 'clean' }));
   writeFileSync(join(split, 'card.json'), JSON.stringify(card({ judges: undefined, qa: undefined })));
   writeFileSync(join(split, 'diversity.json'), JSON.stringify({ status: 'ok', skewOk: true, familySkew: [], checks: [] }));
-  const lines = runChecks({ splitDir: split, reference: split, runner: () => ({ status: 0, stdout: '' }), calibration: [], env: {}, memoryScenariosDir: join(dir, 'n'), anchorPath: join(dir, 'n.jsonl') });
+  const lines = runChecks({ splitDir: split, reference: split, runner: okRunner(split), calibration: [], env: {}, memoryScenariosDir: join(dir, 'n'), anchorPath: join(dir, 'n.jsonl') });
   assert.equal(by(lines, 'roles').status, 'exploratory');
   assert.match(by(lines, 'roles').reason, /openai/);
   assert.equal(by(lines, 'qa').status, 'skipped');
   assert.equal(exitCode(lines), 0);
+});
+
+test('a diversity child that crashes never passes on a stale diversity.json', () => {
+  const f = fixture({ divRun: { status: 2, stdout: '', stderr: 'Traceback: boom' } });
+  writeFileSync(join(f.split, 'diversity.json'), JSON.stringify({ status: 'ok', skewOk: true, familySkew: [], checks: [] }));
+  const lines = f.run();
+  assert.equal(by(lines, 'diversity-drift').status, 'fail');
+  assert.match(by(lines, 'diversity-drift').reason, /diversity child exited 2/);
+  assert.equal(by(lines, 'diversity-skew').status, 'fail');
+  assert.equal(exitCode(lines), 1);
+});
+
+test('diversity exit status must agree with diversity.json: exit 1 iff status fail', () => {
+  const okFile = { status: 'ok', skewOk: true, familySkew: [], checks: [] };
+  const a = fixture({ diversity: okFile, divRun: { status: 1, stdout: '' } }).run();
+  assert.match(by(a, 'diversity-drift').reason, /diversity child exited 1 but diversity.json status is ok/);
+  assert.equal(exitCode(a), 1);
+  const b = fixture({ diversity: { ...okFile, status: 'fail' }, divRun: { status: 0, stdout: '' } }).run();
+  assert.match(by(b, 'diversity-drift').reason, /diversity child exited 0 but diversity.json status is fail/);
+  assert.equal(exitCode(b), 1);
 });

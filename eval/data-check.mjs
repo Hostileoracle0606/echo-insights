@@ -5,7 +5,7 @@
 //   <check>: <ok|warn|fail|skipped|insufficient|exploratory> — <reason>
 // Exits 1 iff any line is `fail`. Failure lines name their check and reason so they can be grepped.
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -146,9 +146,13 @@ function leakageLine(splitDir, manifest, records, layout, opts) {
 
 // --- diversity ---
 function diversityLines(splitDir, run) {
+  // diversity.json was removed before the child ran, so anything on disk now was written by this run.
   const d = readJson(join(splitDir, 'diversity.json'));
-  if (!d) {
-    const why = `diversity did not run: ${(run.stderr || run.stdout || `exit ${run.status}`).trim().split('\n').pop()}`;
+  const exitOk = run.status === 0 || run.status === 1;
+  const mismatch = d && exitOk && (run.status === 1) !== (d.status === 'fail');
+  if (!exitOk || !d || mismatch) {
+    const tail = (run.stderr || run.stdout || '').trim().split('\n').pop();
+    const why = `diversity child exited ${run.status}${!d ? ' without writing diversity.json' : mismatch ? ` but diversity.json status is ${d.status}` : ''}${tail && !exitOk ? `: ${tail}` : ''}`;
     return [line('diversity-skew', 'fail', why), line('diversity-drift', 'fail', why)];
   }
   const alarms = (d.familySkew ?? []).filter((f) => f.alarm).map((f) => `${f.family} loss ${f.lossRate} vs overall ${f.overall}`);
@@ -192,6 +196,7 @@ export function runChecks({
   lines.push(rolesLine(card, manifest, records, calibration, env));
   lines.push(qaLine(card, calibration));
   lines.push(leakageLine(splitDir, manifest, records, layout, { memoryScenariosDir, anchorPath }));
+  rmSync(join(splitDir, 'diversity.json'), { force: true });
   const divRun = runner('uv', dataqa('diversity', [splitDir, '--reference', reference, ...(previous ? ['--previous', previous] : [])]));
   lines.push(...diversityLines(splitDir, divRun));
   lines.push(fidelityLine(splitDir));
