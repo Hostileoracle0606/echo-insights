@@ -1,15 +1,23 @@
 // Locked-rubric judge calibration against the human anchor set (G8).
 //
-// A judge's rubric (system prompt + output schema) is hashed. Every attempt is
-// logged per (backend, kind). Once a rubric has been tried, a different rubric
-// for the same backend and kind may only use anchor rows written after that
-// attempt, so a rubric cannot be tuned on the rows that will grade it.
+// A judge's rubric is hashed: its system prompt and output schema, the code that
+// builds its input and maps its verdict, the candidate builder (calibration-items.mjs)
+// and the CALIBRATION_VERSION / rubric version constants, so any judge-side change
+// is a new rubric. Every attempt is logged with its kind, rubric and the anchor rows
+// it saw. Once a rubric has been tried for a kind (by ANY backend), a different
+// rubric for that kind may only use anchor rows written after that attempt and never
+// a row that attempt saw, so a rubric cannot be tuned on the rows that will grade it.
 import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import { loadAnchor } from '../anchor/schema.mjs';
 import { calibrationItems, rowKindFor, usableFor } from './calibration-items.mjs';
+
+/** Bump when calibrate()'s method changes (thresholds, item construction, scoring); it re-locks every rubric. */
+export const CALIBRATION_VERSION = 2;
+// The candidate builder and verdict adapters live in this file; its exact source joins every rubric hash.
+const CANDIDATE_SOURCE = readFileSync(new URL('./calibration-items.mjs', import.meta.url), 'utf8');
 
 export const MIN_N = 60;
 export const MIN_KAPPA = 0.7;
@@ -23,9 +31,20 @@ function canon(v) {
   return JSON.stringify(v);
 }
 
-/** sha256 of the judge's system prompt and its output schema (key order does not matter). */
-export function rubricHash(systemPrompt, schema) {
-  return createHash('sha256').update(`${systemPrompt}\n${canon(schema)}`).digest('hex');
+const sources = (xs) => [].concat(xs ?? []).map((f) => (typeof f === 'function' ? f.toString() : String(f))).join('\n--\n');
+
+/**
+ * sha256 of everything on the judge's side of a verdict (schema key order does not matter): the system prompt,
+ * the output schema, `template` (the functions that build the judge's input), `verdict` (the functions that map
+ * its output to correct/wrong), `version` (the judge's own RUBRIC_VERSION), CALIBRATION_VERSION and the source of
+ * calibration-items.mjs (the candidate builder). Changing any of them changes the hash: the lock (R4) and
+ * recalibration (R17) follow.
+ */
+export function rubricHash(systemPrompt, schema, { template = [], verdict = [], version = null } = {}) {
+  return createHash('sha256').update([
+    `calibration-version ${CALIBRATION_VERSION}`, `rubric-version ${version}`, systemPrompt, canon(schema),
+    '--template--', sources(template), '--verdict--', sources(verdict), '--candidates--', CANDIDATE_SOURCE,
+  ].join('\n')).digest('hex');
 }
 
 export function mulberry32(seed) {
@@ -90,24 +109,24 @@ export function consistency(a, b) {
   return same / a.length;
 }
 
-/** Latest entry by `at` for (backend, kind), or undefined. */
-export function latestEntry(entries, backend, kind) {
-  return (entries ?? []).filter((e) => e.backend === backend && e.kind === kind)
+/** Latest entry by `at` for (backend, model, kind), or undefined; with no model, any model of the backend. */
+export function latestEntry(entries, backend, kind, model) {
+  return (entries ?? []).filter((e) => e.backend === backend && e.kind === kind && (model === undefined || e.model === model))
     .sort((x, y) => String(y.at).localeCompare(String(x.at)))[0];
 }
 
 /**
- * Anchor rows a rubric may be calibrated on (R4): rows of the judged kind
- * written after the most recent logged attempt, for this backend and kind,
- * whose rubric differs. With no such attempt, every row of the kind.
+ * Anchor rows a rubric may be calibrated on (R4, scoped per kind across backends): rows of the judged kind
+ * written after the most recent logged attempt for this kind whose rubric differs, by any backend, and not
+ * among the rows (`rowIds`) any such attempt saw. With no such attempt, every row of the kind.
+ * `backend` is accepted for callers but no longer narrows the lock.
  */
-export function eligibleRows({ anchorRows, log, backend, kind, rubric }) {
+export function eligibleRows({ anchorRows, log, kind, rubric }) {
   const rowKind = rowKindFor(kind);
-  const cutoff = (log ?? [])
-    .filter((e) => e.backend === backend && e.kind === kind && e.rubric !== rubric)
-    .map((e) => Date.parse(e.at))
-    .reduce((m, t) => Math.max(m, t), -Infinity);
-  return (anchorRows ?? []).filter((r) => r?.kind === rowKind && Date.parse(r.writtenAt) > cutoff);
+  const others = (log ?? []).filter((e) => e.kind === kind && e.rubric !== rubric);
+  const cutoff = others.map((e) => Date.parse(e.at)).reduce((m, t) => Math.max(m, t), -Infinity);
+  const seen = new Set(others.flatMap((e) => e.rowIds ?? []));
+  return (anchorRows ?? []).filter((r) => r?.kind === rowKind && Date.parse(r.writtenAt) > cutoff && !seen.has(r.id));
 }
 
 /** sha256 of the eligible rows' canonical JSON, independent of file order (R17). */
@@ -139,7 +158,7 @@ async function verdictOf(judgeOne, item, ctx) {
  * a rotated order so it sits in a different batch position. The attempt is
  * pushed onto `log` (an array of earlier attempts) and returned.
  *
- * R17: when the latest logged attempt for (backend, kind) has the same model,
+ * R17: when the latest logged attempt for (backend, model, kind) has the same
  * rubric and anchorHash, that entry is returned as is: no judge calls, nothing
  * pushed. R18: rows `usableFor(kind)` rejects are counted in `skipped`, not n.
  */
@@ -147,7 +166,7 @@ export async function calibrate({ runner, anchorRows, kind, rubric, judgeOne, lo
   const at = now ?? new Date().toISOString();
   const eligible = eligibleRows({ anchorRows, log, backend: runner.backend, kind, rubric });
   const hash = anchorHash(eligible);
-  const previous = latestEntry(log, runner.backend, kind);
+  const previous = latestEntry(log, runner.backend, kind, runner.model);
   if (previous && previous.model === runner.model && previous.rubric === rubric && previous.anchorHash === hash) return previous;
   const usable = eligible.filter((r) => usableFor(kind, r));
   const items = usable.flatMap((r) => calibrationItems(r));
@@ -176,6 +195,7 @@ export async function calibrate({ runner, anchorRows, kind, rubric, judgeOne, lo
     n: usable.length,
     skipped: eligible.length - usable.length,
     anchorHash: hash,
+    rowIds: eligible.map((r) => r.id),
     calibrated: false,
     at,
   };

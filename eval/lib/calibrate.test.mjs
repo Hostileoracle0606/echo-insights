@@ -140,13 +140,48 @@ test('locked rubric: after a failed R1 attempt, R2 on the same rows has n=0; row
   assert.equal(log.length, 3);
 });
 
-test('locked rubric is per backend and kind', () => {
+test('B2a: the rubric lock is per kind ACROSS backends', () => {
   const log = [{ backend: 'codex', kind: 'memory', rubric: 'R1', at: '2026-12-02T00:00:00.000Z' }];
   const anchor = rows(4, T0);
   assert.equal(eligibleRows({ anchorRows: anchor, log, backend: 'codex', kind: 'memory', rubric: 'R2' }).length, 0);
-  assert.equal(eligibleRows({ anchorRows: anchor, log, backend: 'claude', kind: 'memory', rubric: 'R2' }).length, 4);
+  assert.equal(eligibleRows({ anchorRows: anchor, log, backend: 'claude', kind: 'memory', rubric: 'R2' }).length, 0, 'a rubric revised after codex tried R1 cannot calibrate on those rows through claude');
   assert.equal(eligibleRows({ anchorRows: anchor, log, backend: 'codex', kind: 'stage', rubric: 'R2' }).length, 4);
-  assert.equal(eligibleRows({ anchorRows: anchor, log, backend: 'codex', kind: 'memory', rubric: 'R1' }).length, 4);
+  assert.equal(eligibleRows({ anchorRows: anchor, log, backend: 'claude', kind: 'memory', rubric: 'R1' }).length, 4, 'the same rubric on another backend is not a revision');
+});
+
+test('B2c: each attempt logs the rows it saw, and a different rubric never sees them, whatever their writtenAt', async () => {
+  const log = [];
+  const anchor = rows(3, '2026-12-02T12:00:00.000Z');
+  const r1 = await calibrate({ runner, anchorRows: anchor, kind: 'memory', rubric: 'R1', judgeOne: perfect, log, now: '2026-12-02T00:00:00.000Z' });
+  assert.deepEqual(r1.rowIds, anchor.map((r) => r.id));
+  // R1's attempt time is before these rows' writtenAt, so the time cutoff alone would let R2 see them.
+  assert.equal(eligibleRows({ anchorRows: anchor, log, kind: 'memory', rubric: 'R2' }).length, 0);
+  const fresh = rows(2, '2026-12-03T00:00:00.000Z');
+  assert.deepEqual(eligibleRows({ anchorRows: [...anchor, ...fresh], log, kind: 'memory', rubric: 'R2' }).map((r) => r.id), fresh.map((r) => r.id));
+});
+
+test('B2b: the rubric hash covers the input template, verdict mapping, rubric version and calibration version', async () => {
+  const { CALIBRATION_VERSION } = await import('./calibrate.mjs');
+  assert.equal(typeof CALIBRATION_VERSION, 'number');
+  const tpl = (x) => `<q>${x}</q>`;
+  const tpl2 = (x) => `<question>${x}</question>`;
+  const map = (v) => (v === 'stale' ? 'wrong' : 'correct');
+  const map2 = (v) => (v === 'wrong' ? 'wrong' : 'correct');
+  const base = rubricHash('sys', { a: 1 }, { template: [tpl], verdict: [map], version: 1 });
+  assert.equal(base, rubricHash('sys', { a: 1 }, { template: [tpl], verdict: [map], version: 1 }));
+  assert.notEqual(base, rubricHash('sys', { a: 1 }, { template: [tpl2], verdict: [map], version: 1 }), 'input template');
+  assert.notEqual(base, rubricHash('sys', { a: 1 }, { template: [tpl], verdict: [map2], version: 1 }), 'verdict mapping');
+  assert.notEqual(base, rubricHash('sys', { a: 1 }, { template: [tpl], verdict: [map], version: 2 }), 'rubric version');
+  assert.notEqual(rubricHash('sys', { a: 1 }), rubricHash('sys', { a: 1 }, { template: [tpl] }));
+});
+
+test('B1: latestEntry and R17 reuse are per model', () => {
+  const cal = [
+    { backend: 'codex', model: 'gpt-6-luna', kind: 'memory', at: '2026-12-01', n: 1 },
+    { backend: 'codex', model: 'gpt-7', kind: 'memory', at: '2026-12-03', n: 3 },
+  ];
+  assert.equal(latestEntry(cal, 'codex', 'memory', 'gpt-6-luna').n, 1);
+  assert.equal(latestEntry(cal, 'codex', 'memory', 'gpt-7').n, 3);
 });
 
 test('latestEntry picks the newest by at for (backend, kind)', () => {

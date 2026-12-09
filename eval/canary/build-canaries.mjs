@@ -86,7 +86,8 @@ function cleanManifest(smoke, worlds) {
   };
 }
 
-const CALIBRATION = [{ backend: 'codex', kind: 'stage', calibrated: true, at: '2026-12-01', note: 'canary stub' }];
+// Calibration is matched by (backend, model, kind): the stub names the model the clean manifest records.
+const CALIBRATION = [{ backend: 'codex', model: 'gpt-6-luna', kind: 'stage', calibrated: true, at: '2026-12-01T00:00:00Z', note: 'canary stub' }];
 
 function allTurns(worlds) {
   return worlds.flatMap((w, wi) => (w.written?.turns ?? []).map((t, ti) => ({ wi, ti, t })));

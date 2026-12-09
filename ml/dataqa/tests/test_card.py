@@ -123,8 +123,25 @@ def test_card_fills_anchor_and_calibration(tmp_path):
     latest = {(e["backend"], e["kind"]): e for e in c["calibration"]["entries"]}
     assert latest[("codex", "memory")]["n"] == 60 and latest[("codex", "memory")]["calibrated"] is True
     assert latest[("codex", "stage")]["calibrated"] is False
-    assert c["calibration"]["calibrated"] == ["codex/memory"]
+    assert c["calibration"]["calibrated"] == ["codex/gpt-6-luna/memory"]
     assert check_card(c) == []
+
+
+def test_calibration_is_per_model_never_inherited_by_a_model_swap(tmp_path):
+    """B1: a newer uncalibrated entry for another model under the same backend must not hide (or borrow) the
+    calibrated model's status; each (backend, model, kind) keeps its own latest entry."""
+    split = tmp_path / "split"
+    split.mkdir()
+    (split / "manifest.json").write_text(json.dumps(base()))
+    (split / "worlds.jsonl").write_text('{"world":{"id":"w1"}}\n')
+    cal = tmp_path / "calibration.json"
+    cal.write_text(json.dumps([
+        {"backend": "codex", "model": "gpt-6-luna", "kind": "stage", "calibrated": True, "at": "2026-12-01T00:00:00Z"},
+        {"backend": "codex", "model": "gpt-7", "kind": "stage", "calibrated": False, "at": "2026-12-02T00:00:00Z"},
+    ]))
+    c = build_card(split, anchor_path=tmp_path / "none.jsonl", calibration_path=cal)
+    assert {(e["model"], e["calibrated"]) for e in c["calibration"]["entries"]} == {("gpt-6-luna", True), ("gpt-7", False)}
+    assert c["calibration"]["calibrated"] == ["codex/gpt-6-luna/stage"]
 
 
 def test_card_empty_anchor_counts_zero(tmp_path):

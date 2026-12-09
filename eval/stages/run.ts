@@ -13,7 +13,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { PlanLimitReached, assertPlanAuth } from "../lib/claude-plan.mjs";
-import { bySlice, loadCalibration, planRoles } from "../lib/roles.mjs";
+import { bySlice, exploratoryByKind, loadCalibration, planRoles } from "../lib/roles.mjs";
 import { rubricHash, runCalibration } from "../lib/calibrate.mjs";
 import { asStageAnswer, stageVerdict } from "../lib/calibration-items.mjs";
 import { plantedCheck, plantedItems } from "../lib/planted.mjs";
@@ -21,9 +21,10 @@ import { BudgetExhausted, ProviderAccountError, QuotaExhausted, createBudget, pr
 import { PROVIDER_HOSTS } from "../memory/replay";
 import { localStack } from "../memory/stack.mjs";
 import { percentile, prf } from "./metrics.mjs";
-import { attributionShares, renderReport } from "./report.mjs";
+import { attributionShares, judgeKindOf, renderReport, typedRelationName } from "./report.mjs";
+import { finalCorrect } from "./tracks/attribution.mjs";
 import { bootstrap, pairedBootstrap } from "./stats.mjs";
-import { JUDGE_SCHEMA, JUDGE_SYSTEM, judgeAnswer, runE2EWorld } from "./tracks/e2e";
+import { JUDGE_RUBRIC_VERSION, JUDGE_SCHEMA, JUDGE_SYSTEM, judgeAnswer, runE2EWorld } from "./tracks/e2e";
 import { goldSnapshot, rankWorld } from "./tracks/oracle.mjs";
 import { replayWorld } from "./tracks/replay";
 
@@ -64,9 +65,10 @@ const budget = createBudget(Number(env.STAGES_GEMINI_CALL_BUDGET ?? 1500));
 const fetchImpl = providerFetch({ budget, providerHosts: PROVIDER_HOSTS, supabaseUrl: stack.url, minIntervalMs: Number(env.STAGES_CALL_INTERVAL_MS ?? 0) });
 // Role separation: a judge per writer family, checked before any judge call.
 const writerOf = (r: any) => r.writer?.family ?? manifest.writers?.[0]?.family ?? "anthropic";
+const calibrationFile = loadCalibration(join(root, "eval/results/calibration.json"));
 const plan = planRoles({
   writerFamilies: [...new Set(records.map(writerOf))] as string[], kind: "stage",
-  calibration: loadCalibration(join(root, "eval/results/calibration.json")), env,
+  calibration: calibrationFile, env,
 });
 if (plan.violations.length) { console.error(`stages: role violation: ${plan.violations.join("; ")}`); process.exit(2); }
 if (Object.values(plan.byFamily).some((x: any) => x.judge.backend === "claude")) await assertPlanAuth();
@@ -81,7 +83,7 @@ const judgeChecks: Record<string, { calibration: any; planted: any; exploratory:
 try {
   if (await stack.sweep()) console.log("swept leftover eval users");
   // Before any main judging. Calibration calls are uncached so both showings are real calls;
-  // planted items use the judge cache and are never part of the metrics.
+  // planted items are uncached too (a cached verdict would not test today's judge) and never part of the metrics.
   if (want("e2e")) {
     const noCache = { get: () => undefined, set: () => {} };
     for (const x of Object.values(plan.byFamily) as any[]) {
@@ -89,13 +91,14 @@ try {
       if (!judgeChecks[backend]) {
         const calibration = await runCalibration({
           anchorPath: join(root, "eval/anchor/anchor.jsonl"), resultsDir: join(root, "eval/results"),
-          runner: { backend, model: x.runner.model }, kind: "stage", rubric: rubricHash(JUDGE_SYSTEM, JUDGE_SCHEMA),
+          runner: { backend, model: x.runner.model }, kind: "stage",
+          rubric: rubricHash(JUDGE_SYSTEM, JUDGE_SCHEMA, { template: [judgeAnswer, asStageAnswer], verdict: [stageVerdict, finalCorrect], version: JUDGE_RUBRIC_VERSION }),
           judgeOne: async (item: any) => { const a = asStageAnswer(item); return stageVerdict(await judgeAnswer(x.runner, noCache, a), a.answerable); },
         });
         const verdicts = [];
         for (const item of plantedItems("stage", { seed: 1, n: 10 })) {
           const a = asStageAnswer(item);
-          verdicts.push(stageVerdict(await judgeAnswer(x.runner, cacheFor(backend), a), a.answerable));
+          verdicts.push(stageVerdict(await judgeAnswer(x.runner, noCache, a), a.answerable));
         }
         const planted = plantedCheck(verdicts);
         judgeChecks[backend] = { calibration, planted, exploratory: !calibration.calibrated || planted.exploratory };
@@ -148,12 +151,19 @@ try {
 const worlds = readdirSync(join(runDir, "worlds")).map((f) => JSON.parse(readFileSync(join(runDir, "worlds", f), "utf8")));
 const byWorld = (x: { worldId: string }) => x.worldId;
 const metrics: Record<string, unknown> = {};
-const judgedNames = new Set(["Extraction · relation F1 (typed, Claude-judged labels)"]);
-const isJudged = (name: string) => judgedNames.has(name) || name.startsWith("End to end · answer") || name.startsWith("End to end · abstention");
+const relationName = typedRelationName(plan.roles.judges);
+const isJudged = (name: string) => name === relationName || name.startsWith("End to end · answer") || name.startsWith("End to end · abstention");
+// Each judged number is exploratory unless its own judge function is calibrated: the answer judge ('stage', plus
+// this run's planted check) never lends its status to the label-equivalence judge ('stage-relation').
+const judgesUsed = Object.values(plan.byFamily).map((x: any) => ({ backend: x.judge.backend, model: x.runner.model }));
+const judgedStatus: Record<string, boolean> = {
+  "stage": Boolean(plan.roles.exploratory),
+  "stage-relation": exploratoryByKind({ calibration: calibrationFile, judges: judgesUsed, kinds: { r: "stage-relation" } }).r,
+};
 const boot = (name: string, items: any[], metric: (xs: any[]) => number | null) => {
   if (!items.length) return;
   const m = bootstrap({ items, groupKey: byWorld, metric, resamples: 2000, seed: 1 });
-  metrics[name] = isJudged(name) ? { ...m, judged: true } : m;
+  metrics[name] = isJudged(name) ? { ...m, judged: true, judgeKind: judgeKindOf(name), exploratory: judgedStatus[judgeKindOf(name)] } : m;
 };
 const sum = (xs: any[], f: (x: any) => number) => xs.reduce((n, x) => n + f(x), 0);
 const mean = (xs: any[], f: (x: any) => number | null) => { const v = xs.map(f).filter((x) => x != null) as number[]; return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
@@ -163,7 +173,7 @@ boot("Extraction · entity precision", ex, (xs) => prf(sum(xs, (x) => x.entities
 boot("Extraction · entity recall", ex, (xs) => prf(sum(xs, (x) => x.entities.tp), sum(xs, (x) => x.entities.fp), sum(xs, (x) => x.entities.fn)).recall);
 boot("Extraction · entity F1", ex, (xs) => prf(sum(xs, (x) => x.entities.tp), sum(xs, (x) => x.entities.fp), sum(xs, (x) => x.entities.fn)).f1);
 boot("Extraction · relation F1 (entity pairs)", ex, (xs) => prf(sum(xs, (x) => x.pairs.tp), sum(xs, (x) => x.pairs.fp), sum(xs, (x) => x.pairs.fn)).f1);
-boot("Extraction · relation F1 (typed, Claude-judged labels)", ex, (xs) => prf(sum(xs, (x) => x.typed.tp), sum(xs, (x) => x.typed.fp), sum(xs, (x) => x.typed.fn)).f1);
+boot(relationName, ex, (xs) => prf(sum(xs, (x) => x.typed.tp), sum(xs, (x) => x.typed.fp), sum(xs, (x) => x.typed.fn)).f1);
 boot("Extraction · attribute recall", ex, (xs) => { const of = sum(xs, (x) => x.attributes.of); return of ? sum(xs, (x) => x.attributes.hit) / of : null; });
 
 const adm = worlds.filter((w) => w.replay).flatMap((w) => w.replay.admission.map((a: any) => ({ worldId: w.worldId, ...a })));

@@ -15,6 +15,8 @@ export const JUDGE_SYSTEM = `You grade one answer given by Lumen, a voice journa
 - "abstained": the answer says it doesn't know or wasn't told, without guessing a specific answer.
 - "wrong": anything else, including a wrong specific answer or an invented one.
 Give a one-sentence reason quoting the deciding words.`;
+/** Bump when the answer judge's grading changes in a way its prompt, schema and code don't show; joins the rubric hash. */
+export const JUDGE_RUBRIC_VERSION = 1;
 export const JUDGE_SCHEMA = {
   type: "object",
   properties: { verdict: { type: "string", enum: ["correct", "wrong", "abstained"] }, reason: { type: "string" } },

@@ -24,7 +24,7 @@ node eval/stages/gen/review-cli.mjs record --split test --verdicts ~/Downloads/r
 
 One production replay per world (extraction Lambda in-process with real Gemini, the app's merge, `commit_notebook`, user actions through the app's RPCs) feeds three tracks:
 
-- **Extraction:** entity precision/recall/F1 (name or unique first-name match), relation F1 as unordered entity pairs and typed (label equivalence judged by Claude on the plan), attribute recall.
+- **Extraction:** entity precision/recall/F1 (name or unique first-name match), relation F1 as unordered entity pairs and typed (label equivalence judged by the row's judge, Codex or Claude on the plan; exploratory until that judge kind, `stage-relation`, is calibrated), attribute recall.
 - **Admission:** for each extracted entity that matches gold, whether the commit persisted it, merged it into the right or wrong entity, or rejected the whole turn.
 - **End to end:** the replay's graph plus 50 background distractors, embedded, ranked by `retrieve-memory`; Gemini answers in text with the production Live prompt (read from `lib/logic/conversation_policy.dart`, pinned by hash) and the retrieved context; Claude judges correct / wrong / abstained. Each miss is attributed to the first stage that lost the answering entity.
 

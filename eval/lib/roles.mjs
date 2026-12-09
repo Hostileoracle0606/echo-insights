@@ -28,18 +28,33 @@ export function familyOf(model) {
 }
 const asFamily = (x) => (FAMILIES.includes(x) ? x : familyOf(x));
 
-/** Latest calibration entry by `at` for (backend, kind), or undefined. */
-function latest(calibration, backend, kind) {
-  return (calibration ?? []).filter((e) => e.backend === backend && e.kind === kind)
+/**
+ * Latest calibration entry by `at` for exactly this judge: (backend, model, kind). A different model under the
+ * same backend never inherits another model's calibration. `backend` is matched only when given (the Qwen QA
+ * judge has no claude/codex backend); `model` is always required.
+ */
+export function latestCalibration(calibration, { backend, model, kind }) {
+  if (!model) return undefined;
+  return (calibration ?? []).filter((e) => (backend === undefined || e.backend === backend) && e.model === model && e.kind === kind)
     .sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
 }
+export const isCalibrated = (calibration, judge) => latestCalibration(calibration, judge)?.calibrated === true;
 
 // `subjects` is accepted for symmetry; checkRoles enforces the subject rule.
 export function judgeFor({ writerFamily, kind, calibration = [], env = process.env }) {
   const judge = JUDGE_OF[writerFamily];
   if (!judge) throw new Error(`no judge for writer family ${writerFamily}`);
-  const entry = latest(calibration, judge.backend, kind);
-  return { ...judge, model: effectiveModel(judge.backend, env), exploratory: entry?.calibrated !== true };
+  const model = effectiveModel(judge.backend, env);
+  return { ...judge, model, exploratory: !isCalibrated(calibration, { backend: judge.backend, model, kind }) };
+}
+
+/**
+ * Per judged number: exploratory unless the judge function that produced it is calibrated for its own kind.
+ * kinds: { metricOrVerdict: judgeKind }; judges: [{ backend, model }]. Returns { metricOrVerdict: boolean }.
+ */
+export function exploratoryByKind({ calibration, judges, kinds, forced = false }) {
+  return Object.fromEntries(Object.entries(kinds).map(([name, kind]) => [name,
+    forced || !judges.length || judges.some((j) => !isCalibrated(calibration, { ...j, kind }))]));
 }
 
 export function checkRoles({ writer, judge, subjects = [], env = process.env }) {
@@ -86,11 +101,15 @@ export function bySlice(rows) {
   }]));
 }
 
-/** { backend: shareCorrect } from each backend's latest calibration entry (shared anchor items). */
-export function leniency(calibration = []) {
+/**
+ * Leniency for one judge kind: { "backend (model)": shareCorrect } from each judge's latest entry of that kind
+ * (shared anchor items of that kind). Kinds are never mixed: a stage judge's share is not a memory judge's.
+ */
+export function leniency(calibration = [], kind) {
+  if (!kind) throw new Error('leniency needs a judge kind');
   const out = {};
-  for (const e of [...calibration].sort((a, b) => String(a.at).localeCompare(String(b.at)))) {
-    if (typeof e.shareCorrect === 'number') out[e.backend] = e.shareCorrect;
+  for (const e of [...calibration].filter((x) => x.kind === kind).sort((a, b) => String(a.at).localeCompare(String(b.at)))) {
+    if (typeof e.shareCorrect === 'number') out[`${e.backend} (${e.model})`] = e.shareCorrect;
   }
   return out;
 }
@@ -123,7 +142,8 @@ export function planRoles({ writerFamilies, kind, subjects = SUBJECT_MODELS, cal
       writers: writerFamilies, judges, subjects,
       override: overrides[0] ?? null,
       exploratory: Object.values(byFamily).some((x) => x.judge.exploratory),
-      leniency: leniency(calibration),
+      leniency: leniency(calibration, kind),
+      leniencyKind: kind,
     },
   };
 }

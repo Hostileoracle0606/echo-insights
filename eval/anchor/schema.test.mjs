@@ -175,3 +175,17 @@ test('on disagreement resolved may pick either class but must be valid', () => {
   assert.deepEqual(validateAnchor([dis({ verdictClass: 'stale', value: { expect_retrieved: ['x'] } })]), []);
   assert.ok(validateAnchor([dis(null)]).some((e) => /resolved/.test(e)));
 });
+
+test('B2: writtenAt must be a full ISO timestamp and not in the future, both when validated and when loaded', () => {
+  const now = Date.parse('2026-12-09T00:00:00Z');
+  for (const bad of ['2026-12-01', 'Dec 1 2026', '2026-12-01T10:00:00', '2027-01-01T00:00:00Z']) {
+    const errs = validateAnchor([memRow(1, 'correct', { writtenAt: bad })], { now });
+    assert.ok(errs.some((e) => /writtenAt/.test(e)), `${bad}: ${errs.join('; ')}`);
+    const dir = mkdtempSync(join(tmpdir(), 'anchor-'));
+    writeFileSync(join(dir, 'a.jsonl'), `${JSON.stringify(memRow(1, 'correct', { writtenAt: bad }))}\n`);
+    assert.throws(() => loadAnchor(join(dir, 'a.jsonl'), { now }), /writtenAt/, bad);
+  }
+  for (const good of ['2026-12-01T10:00:00Z', '2026-12-01T10:00:00.123+01:00', '2026-12-01T10:00Z']) {
+    assert.deepEqual(validateAnchor([memRow(1, 'correct', { writtenAt: good })], { now }), [], good);
+  }
+});

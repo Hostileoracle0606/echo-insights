@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { heldOutItems, leakageReport, nameCollisions } from './stages/gen/leakage.mjs';
-import { SUBJECT_MODELS, checkRoles, effectiveModel, familyOf, judgeFor, loadCalibration } from './lib/roles.mjs';
+import { SUBJECT_MODELS, checkRoles, effectiveModel, isCalibrated, judgeFor, loadCalibration } from './lib/roles.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const GATED = ['test', 'val'];
@@ -31,10 +31,9 @@ const readJsonl = (p) => (existsSync(p) ? readFileSync(p, 'utf8').split('\n').fi
 const line = (check, status, reason) => ({ check, status, reason });
 const uniq = (xs) => [...new Set(xs)];
 
-function latestCalibrated(calibration, match) {
-  const hit = (calibration ?? []).filter(match).sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
-  return hit?.calibrated === true;
-}
+// The alias QA judge (Qwen, Data Designer judge column) is calibrated as kind 'alias' (R16), like the
+// primary alias judges; it is told apart by its model, never by a separate 'qa' kind (rowKindFor has none).
+const QA_KIND = 'alias';
 
 // --- card: lineage, depth, upstream, label error ---
 function cardLines(splitDir, card, run) {
@@ -85,11 +84,12 @@ function rolesLine(card, manifest, records, calibration, env) {
   };
   if (recorded.length) {
     for (const j of recorded) {
-      const model = j.backend ? effectiveModel(j.backend, env, j.model) : j.model;
+      // The judge the build recorded, as recorded: today's JUDGE_MODEL never rewrites a past judge.
+      const model = j.model ?? (j.backend ? effectiveModel(j.backend, env) : undefined);
       judges.push(`${model} (${j.role ?? 'judge'})`);
       const calibrated = j.backend
-        ? latestCalibrated(calibration, (e) => e.backend === j.backend && e.kind === (j.kind ?? 'stage'))
-        : latestCalibrated(calibration, (e) => e.kind === 'qa' && e.model === j.model);
+        ? isCalibrated(calibration, { backend: j.backend, model, kind: j.kind ?? 'stage' })
+        : isCalibrated(calibration, { model, kind: QA_KIND });
       if (!calibrated) exploratory = true;
       for (const w of j.writerFamily ? [j.writerFamily] : families) check(w, model);
     }
@@ -114,7 +114,7 @@ function qaLine(card, calibration) {
   const qa = card?.qa;
   if (!qa) return line('qa', 'skipped', 'no second-family QA recorded');
   const model = qa.judge?.model;
-  const calibrated = latestCalibrated(calibration, (e) => e.kind === 'qa' && e.model === model);
+  const calibrated = isCalibrated(calibration, { model, kind: QA_KIND });
   const dis = qa.disagreements ?? qa.disagree ?? 0;
   const reason = `${model ?? 'unknown judge'} reviewed ${qa.rows ?? '?'} rows, ${qa.passed ?? '?'} agreed, ${dis} flagged for adjudication`;
   return line('qa', calibrated ? 'ok' : 'exploratory', calibrated ? reason : `${reason}; judge not calibrated`);

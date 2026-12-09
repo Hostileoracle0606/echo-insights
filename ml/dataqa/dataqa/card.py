@@ -37,18 +37,19 @@ def anchor_section(path: Path) -> dict | None:
 
 
 def calibration_section(path: Path) -> dict | None:
-    """The latest calibration entry per (backend, kind) from eval/results/calibration.json; None when missing."""
+    """The latest calibration entry per (backend, model, kind) from eval/results/calibration.json; None when missing.
+    A model never inherits another model's calibration, even under the same backend."""
     path = Path(path)
     if not path.exists():
         return None
     latest: dict = {}
     for e in json.loads(path.read_text()):
-        key = (e.get("backend"), e.get("kind"))
+        key = (e.get("backend"), e.get("model"), e.get("kind"))
         if key not in latest or str(e.get("at")) > str(latest[key].get("at")):
             latest[key] = e
-    entries = [latest[k] for k in sorted(latest, key=lambda k: (str(k[0]), str(k[1])))]
+    entries = [latest[k] for k in sorted(latest, key=lambda k: tuple(str(x) for x in k))]
     return {"path": "eval/results/calibration.json", "entries": entries,
-            "calibrated": [f"{e['backend']}/{e['kind']}" for e in entries if e.get("calibrated") is True]}
+            "calibrated": [f"{e.get('backend')}/{e.get('model')}/{e['kind']}" for e in entries if e.get("calibrated") is True]}
 
 
 def fidelity_section(path: Path) -> dict | None:

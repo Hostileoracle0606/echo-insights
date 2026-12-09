@@ -17,6 +17,7 @@ Each label asserts a verdict class. Agreement and kappa are computed on those cl
 - `kind: "memory"`: `value` has the memory probe shape from `eval/memory/scenarios/*.json`: `expect_retrieved`, and optionally `expect_not_retrieved`, `stale_text`, `expect_status`, `expect_ambiguity`.
 - Every memory row, whatever its class (`correct`, `stale`, `abstain`), needs `stale_text` or a distractor (an `expect_not_retrieved` name). The memory judge only rules on stale facts, so a row with neither cannot test it and is skipped for memory-judge calibration (it still counts for the stage judge).
 - `kind: "alias"`: the row also carries `entities: [{ id, name }]`, the people the history introduces. `value` is `{ entityId }` and must name one of those ids (it may be null for `new` and `ambiguous`).
+- `writtenAt` is the full ISO timestamp the row was written, with time and zone (`2026-12-01T10:00:00Z`). A date alone, a loose date string or a time in the future is rejected when the file is loaded: the calibration lock compares it with attempt times.
 - Every row has an `owner` label. Rows in the second-labeller sample also get a `second` label.
 
 ## Class targets
@@ -36,4 +37,4 @@ Once a kind has 30 or more rows, `validateAnchor` reports any class more than 10
 
 ## Growth and recalibration
 
-Add 20 cases before each generation round. The cases added after a rubric change are the ones used to recalibrate that rubric (Task 6).
+Add 20 cases before each generation round. The cases added after a rubric change are the ones used to recalibrate that rubric (Task 6). The lock is per judge kind across backends: once any backend has tried a rubric for a kind, a different rubric for that kind (on any backend) only sees rows written after that attempt and never a row an earlier attempt saw (each attempt logs its row ids). The rubric hash covers the judge's prompt, schema, input builder, verdict mapping, the candidate builder and the version constants, so changing any judge-side code counts as a new rubric.

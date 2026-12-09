@@ -67,10 +67,42 @@ test('bySlice emits every slice with its own judge and never one pooled number',
   assert.equal(out.anthropic.exploratory, true);
 });
 
-test('leniency reads each backend latest share correct on the anchor items', () => {
-  const cal = [entry({ shareCorrect: 0.5 }), entry({ at: '2026-12-02T00:00:00Z', shareCorrect: 0.6 }), entry({ backend: 'claude', model: 'opus', shareCorrect: 0.7 })];
-  assert.deepEqual(leniency(cal), { codex: 0.6, claude: 0.7 });
-  assert.deepEqual(leniency([]), {});
+test('B5: leniency is per judge kind: each judge latest share correct on that kind only, never mixed', () => {
+  const cal = [
+    entry({ shareCorrect: 0.5 }), entry({ at: '2026-12-02T00:00:00Z', shareCorrect: 0.6 }), entry({ backend: 'claude', model: 'opus', shareCorrect: 0.7 }),
+    entry({ kind: 'memory', at: '2026-12-09T00:00:00Z', shareCorrect: 0.95 }),
+  ];
+  assert.deepEqual(leniency(cal, 'stage'), { 'codex (gpt-6-luna)': 0.6, 'claude (opus)': 0.7 });
+  assert.deepEqual(leniency(cal, 'memory'), { 'codex (gpt-6-luna)': 0.95 });
+  assert.deepEqual(leniency([], 'stage'), {});
+  assert.throws(() => leniency(cal), /kind/);
+});
+
+test('B5: planRoles reports leniency for its own kind', async () => {
+  const { planRoles } = await import('./roles.mjs');
+  const factories = { createCodexRunner: () => ({ run: async () => ({}) }), createPlanRunner: () => ({ run: async () => ({}) }) };
+  const cal = [entry({ shareCorrect: 0.6 }), entry({ kind: 'memory', at: '2026-12-09T00:00:00Z', shareCorrect: 0.95 })];
+  const plan = planRoles({ writerFamilies: ['anthropic'], kind: 'stage', calibration: cal, env: {}, factories });
+  assert.deepEqual(plan.roles.leniency, { 'codex (gpt-6-luna)': 0.6 });
+  assert.equal(plan.roles.leniencyKind, 'stage');
+});
+
+test('B1: a JUDGE_MODEL swap never inherits the old model calibration', () => {
+  const cal = [entry({})]; // codex / gpt-6-luna / stage, calibrated
+  assert.equal(judgeFor({ writerFamily: 'anthropic', kind: 'stage', calibration: cal, env: {} }).exploratory, false);
+  const swapped = judgeFor({ writerFamily: 'anthropic', kind: 'stage', calibration: cal, env: { JUDGE_MODEL: 'gpt-7' } });
+  assert.equal(swapped.model, 'gpt-7');
+  assert.equal(swapped.exploratory, true);
+  assert.equal(judgeFor({ writerFamily: 'anthropic', kind: 'stage', calibration: [entry({ model: undefined })], env: {} }).exploratory, true, 'an entry without a model calibrates nobody');
+});
+
+test('B4: exploratoryByKind marks a judged number exploratory unless its own kind is calibrated for every judge used', async () => {
+  const { exploratoryByKind } = await import('./roles.mjs');
+  const cal = [entry({}), entry({ backend: 'claude', model: 'opus' })];
+  const judges = [{ backend: 'codex', model: 'gpt-6-luna' }, { backend: 'claude', model: 'opus' }];
+  assert.deepEqual(exploratoryByKind({ calibration: cal, judges, kinds: { answer: 'stage', relation: 'stage-relation' } }), { answer: false, relation: true });
+  assert.deepEqual(exploratoryByKind({ calibration: [entry({})], judges, kinds: { answer: 'stage' } }), { answer: true }, 'one uncalibrated judge is enough');
+  assert.deepEqual(exploratoryByKind({ calibration: cal, judges, kinds: { answer: 'stage' }, forced: true }), { answer: true });
 });
 
 test('a Codex failure propagates and never falls back to the Claude runner', async () => {

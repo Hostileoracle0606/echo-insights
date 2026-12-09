@@ -1,9 +1,10 @@
 [
   {
     "backend": "codex",
+    "model": "gpt-6-luna",
     "kind": "stage",
     "calibrated": true,
-    "at": "2026-12-01",
+    "at": "2026-12-01T00:00:00Z",
     "note": "canary stub"
   }
 ]

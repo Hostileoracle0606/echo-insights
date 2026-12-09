@@ -19,6 +19,17 @@ export function attributionShares(rows, { resamples = 2000, seed = 1 } = {}) {
   return out;
 }
 
+/** The typed relation F1 metric's name, naming the judge backends that decided label equivalence. */
+export function typedRelationName(judges) {
+  return `Extraction · relation F1 (typed, labels judged by ${[...new Set(judges)].join(' and ') || 'no judge'})`;
+}
+
+/**
+ * Judge kind behind each judged metric (R16): the answer judge ('stage') grades end-to-end answers; typed relation
+ * F1 comes from a different judge function (label equivalence, 'stage-relation') with its own calibration.
+ */
+export const judgeKindOf = (name) => (name.startsWith('Extraction · relation F1 (typed') ? 'stage-relation' : 'stage');
+
 const pct = (v) => (v == null ? '–' : `${Math.round(v * 1000) / 10}%`);
 const num = (v) => (v == null ? '–' : (Math.round(v * 1000) / 1000).toFixed(3));
 
@@ -46,7 +57,8 @@ export function renderReport(summary) {
   lines.push('| Metric | Value [95% CI] | Sample |');
   lines.push('|---|---|---|');
   for (const [name, m] of Object.entries(summary.metrics)) {
-    const tag = m.judged && summary.roles?.exploratory ? ' (exploratory)' : '';
+    // Each judged number carries its own status: a judge function calibrated for one kind never lends it to another.
+    const tag = m.judged && (m.exploratory ?? summary.roles?.exploratory ?? true) ? ' (exploratory)' : '';
     lines.push(`| ${name}${tag} | ${num(m.value)} [${num(m.lo)}–${num(m.hi)}] | n = ${m.n}, histories = ${m.histories} |`);
   }
   lines.push('');
@@ -71,7 +83,7 @@ export function renderReport(summary) {
     lines.push(`Writers: ${r.writers.join(', ')}. Judges: ${r.judges.join(', ')}. Systems under test: ${r.subjects.join(', ')}.${r.exploratory ? ' Judged numbers are **exploratory** (the judge is not calibrated for this kind).' : ''}`);
     if (r.override) lines.push(`Same-family override in effect: ${r.override.reason}`);
     const len = Object.entries(r.leniency ?? {});
-    if (len.length) lines.push(`Leniency on the shared anchor items (share judged correct): ${len.map(([b, v]) => `${b} ${pct(v)}`).join(', ')}.`);
+    if (len.length) lines.push(`Leniency on the shared${r.leniencyKind ? ` ${r.leniencyKind}` : ''} anchor items (share judged correct, this judge kind only): ${len.map(([b, v]) => `${b} ${pct(v)}`).join(', ')}.`);
   }
   if (summary.latency) {
     lines.push('');

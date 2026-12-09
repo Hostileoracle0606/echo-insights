@@ -6,7 +6,7 @@ import test from 'node:test';
 
 import { exitCode, formatLine, runChecks } from './data-check.mjs';
 
-const CAL = [{ backend: 'codex', kind: 'alias', calibrated: true, at: '2026-12-01' }, { backend: 'claude', kind: 'alias', calibrated: true, at: '2026-12-01' }];
+const CAL = [{ backend: 'codex', model: 'gpt-6-luna', kind: 'alias', calibrated: true, at: '2026-12-01' }, { backend: 'claude', model: 'opus', kind: 'alias', calibrated: true, at: '2026-12-01' }];
 
 function card(over = {}) {
   return {
@@ -190,4 +190,30 @@ test('diversity exit status must agree with diversity.json: exit 1 iff status fa
   const b = fixture({ diversity: { ...okFile, status: 'fail' }, divRun: { status: 0, stdout: '' } }).run();
   assert.match(by(b, 'diversity-drift').reason, /diversity child exited 0 but diversity.json status is fail/);
   assert.equal(exitCode(b), 1);
+});
+
+test('B1: calibration is matched by model; a recorded judge is read as recorded, not through today\'s JUDGE_MODEL', () => {
+  const swapped = fixture({ env: { JUDGE_MODEL: 'gpt-7' } }).run();
+  assert.equal(by(swapped, 'roles').status, 'ok', 'the recorded gpt-6-luna judge keeps its own calibration');
+  assert.match(by(swapped, 'roles').reason, /gpt-6-luna/);
+  const otherModel = [{ backend: 'codex', model: 'gpt-7', kind: 'alias', calibrated: true, at: '2026-12-05' }];
+  assert.equal(by(fixture({ calibration: otherModel }).run(), 'roles').status, 'exploratory', 'another model\'s calibration is not inherited');
+  const noModel = [{ backend: 'codex', kind: 'alias', calibrated: true, at: '2026-12-05' }];
+  assert.equal(by(fixture({ calibration: noModel }).run(), 'roles').status, 'exploratory');
+});
+
+test('B6: the Qwen QA judge is calibrated as kind alias, the kind calibrate() can actually produce', async () => {
+  const { calibrate } = await import('./lib/calibrate.mjs');
+  const anchorRows = Array.from({ length: 60 }, (_, i) => ({
+    id: `a${i}`, kind: 'alias', verdictClass: ['same', 'pick', 'new', 'ambiguous'][i % 4], author: 'human', writtenAt: '2026-12-01T00:00:00Z',
+    history: [{ session: 1, turns: ['Met Dana.'] }], ask: 'Who is Dana?', entities: [{ id: 'e1', name: 'Dana Orlov' }, { id: 'e2', name: 'Dana Pike' }],
+    resolved: { verdictClass: ['same', 'pick', 'new', 'ambiguous'][i % 4], value: { entityId: i % 4 < 2 ? 'e1' : null } },
+  }));
+  const qwen = { backend: 'ollama', model: 'qwen2.5:1.5b' };
+  const entry = await calibrate({ runner: qwen, anchorRows, kind: 'alias', rubric: 'Q1', judgeOne: async (item) => item.expect, log: [] });
+  assert.equal(entry.calibrated, true);
+  const qa = { judge: { family: 'alibaba', model: 'qwen2.5:1.5b' }, rows: 10, passed: 9, disagreements: 1 };
+  assert.equal(by(fixture({ cardOver: { qa }, calibration: [...CAL, entry] }).run(), 'qa').status, 'ok');
+  const legacyQa = [...CAL, { ...entry, kind: 'qa' }];
+  assert.equal(by(fixture({ cardOver: { qa }, calibration: legacyQa }).run(), 'qa').status, 'exploratory', "a 'qa' kind entry is not the QA judge's calibration");
 });

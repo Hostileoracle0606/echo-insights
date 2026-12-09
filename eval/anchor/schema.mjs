@@ -10,12 +10,29 @@ export const BALANCE_TOLERANCE = 0.1;
 const isStr = (x) => typeof x === 'string' && x.length > 0;
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 
-export function loadAnchor(path) {
+// A full ISO 8601 timestamp with time and zone: the R4 rubric lock compares writtenAt with attempt times,
+// so a date-only or loose value (parsed in an unknown zone) or a future one could reopen locked rows.
+const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+
+/** Problem with a row's writtenAt, or null: must be a full ISO timestamp (date, time, zone), not in the future. */
+export function writtenAtError(writtenAt, now = Date.now()) {
+  if (!isStr(writtenAt) || !ISO_TIMESTAMP.test(writtenAt) || Number.isNaN(Date.parse(writtenAt))) return 'writtenAt must be a full ISO timestamp with time and zone (e.g. 2026-12-01T10:00:00Z)';
+  if (Date.parse(writtenAt) > now) return `writtenAt ${writtenAt} is in the future`;
+  return null;
+}
+
+/** Rows of the anchor file; throws on invalid JSON or a bad writtenAt (the calibration lock depends on it). */
+export function loadAnchor(path, { now = Date.now() } = {}) {
   return readFileSync(path, 'utf8')
     .split('\n')
-    .filter((l) => l.trim())
-    .map((l, i) => {
-      try { return JSON.parse(l); } catch { throw new Error(`${path}:${i + 1}: invalid JSON`); }
+    .map((l, i) => [l, i])
+    .filter(([l]) => l.trim())
+    .map(([l, i]) => {
+      let row;
+      try { row = JSON.parse(l); } catch { throw new Error(`${path}:${i + 1}: invalid JSON`); }
+      const bad = writtenAtError(row?.writtenAt, now);
+      if (bad) throw new Error(`${path}:${i + 1}: ${bad}`);
+      return row;
     });
 }
 
@@ -38,7 +55,7 @@ function memoryValueErrors(v, at) {
   return e;
 }
 
-export function validateAnchor(rows) {
+export function validateAnchor(rows, { now = Date.now() } = {}) {
   const errs = [];
   const seen = new Set();
   rows.forEach((r, i) => {
@@ -50,7 +67,8 @@ export function validateAnchor(rows) {
     if (!CLASSES[r.kind]) errs.push(`${at}: kind must be memory or alias`);
     else if (!CLASSES[r.kind].includes(r.verdictClass)) errs.push(`${at}: verdictClass must be one of ${CLASSES[r.kind].join('|')} for ${r.kind}`);
     if (r.author !== 'human') errs.push(`${at}: author must be 'human'`);
-    if (!isStr(r.writtenAt) || Number.isNaN(Date.parse(r.writtenAt))) errs.push(`${at}: writtenAt must be an ISO date`);
+    const when = writtenAtError(r.writtenAt, now);
+    if (when) errs.push(`${at}: ${when}`);
     if (!Array.isArray(r.history) || r.history.length === 0 || !r.history.every((h) => isObj(h) && Number.isInteger(h.session) && Array.isArray(h.turns) && h.turns.length > 0 && h.turns.every(isStr))) errs.push(`${at}: history must be [{ session, turns: string[] }]`);
     if (!isStr(r.ask)) errs.push(`${at}: ask missing`);
 

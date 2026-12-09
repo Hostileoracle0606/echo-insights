@@ -20,7 +20,7 @@ import { interleaveByCategory, loadScenarios } from "./scenario.mjs";
 import { scoreProbe, summarize } from "./score.mjs";
 import { snapshotDigest, takeSnapshot } from "./snapshot.mjs";
 import { assertPlanAuth } from "../lib/claude-plan.mjs";
-import { loadCalibration, planRoles, rolesLine } from "../lib/roles.mjs";
+import { exploratoryByKind, loadCalibration, planRoles, rolesLine } from "../lib/roles.mjs";
 import { rubricHash, runCalibration } from "../lib/calibrate.mjs";
 import { asMemoryProbe, memoryVerdict } from "../lib/calibration-items.mjs";
 import { plantedCheck, plantedItems } from "../lib/planted.mjs";
@@ -235,7 +235,8 @@ type Judged = {
 // Calibration runs first; verdicts are cached by input hash across runs.
 async function judge({ results, sources }: { results: any[]; sources: Record<string, any> }): Promise<Judged> {
   // The scenarios are written by Claude (anthropic), so their judge is Codex; checked before any judge call.
-  const plan = planRoles({ writerFamilies: ["anthropic"], kind: "memory", calibration: loadCalibration(join(resultsRoot, "calibration.json")), env });
+  const calibrationFile = loadCalibration(join(resultsRoot, "calibration.json"));
+  const plan = planRoles({ writerFamilies: ["anthropic"], kind: "memory", calibration: calibrationFile, env });
   if (plan.violations.length) { console.error(`memory eval: role violation: ${plan.violations.join("; ")}`); process.exit(2); }
   const { runner: client, judge: roleJudge } = plan.byFamily.anthropic;
   if (roleJudge.backend === "claude") await assertPlanAuth();
@@ -264,8 +265,8 @@ async function judge({ results, sources }: { results: any[]; sources: Record<str
   const byId = new Map(scenarios.map((s) => [s.id, s]));
 
   // Before any main judging: locked-rubric calibration on the human anchor set
-  // (uncached, so the two showings are independent calls), then planted errors.
-  // Planted items are judged but never enter memory.json's metrics.
+  // (uncached, so the two showings are independent calls), then planted errors,
+  // also uncached so every run tests today's judge. Planted items never enter memory.json's metrics.
   const memoryJudgeOne = async (item: any, viaCache: boolean) => {
     const { scenario, probe, result, rule } = asMemoryProbe(item);
     const { text, checks } = probeInput(scenario, probe, result, rule);
@@ -283,14 +284,25 @@ async function judge({ results, sources }: { results: any[]; sources: Record<str
   const anchorCalibration = await runCalibration({
     anchorPath: join(root, "eval/anchor/anchor.jsonl"), resultsDir: resultsRoot,
     runner: { backend: roleJudge.backend, model: client.model }, kind: "memory",
-    rubric: rubricHash(SYSTEM_PROMPT, PROBE_SCHEMA), judgeOne: (item: any) => memoryJudgeOne(item, false),
+    rubric: rubricHash(SYSTEM_PROMPT, PROBE_SCHEMA, { template: [probeInput, asMemoryProbe], verdict: [normalizeProbeVerdict, memoryVerdict], version: RUBRIC_VERSION }),
+    judgeOne: (item: any) => memoryJudgeOne(item, false),
   });
   console.log(`judge anchor calibration: n=${anchorCalibration.n}${anchorCalibration.n ? ` kappa ${anchorCalibration.kappa?.toFixed(2)} [${anchorCalibration.lower?.toFixed(2)}, ${anchorCalibration.upper?.toFixed(2)}] consistency ${anchorCalibration.consistency?.toFixed(2)}` : ""} → ${anchorCalibration.calibrated ? "calibrated" : "not calibrated (exploratory)"}`);
   const plantedVerdicts = [];
-  for (const item of plantedItems("memory", { seed: 1, n: 10 })) plantedVerdicts.push(await memoryJudgeOne(item, true));
+  for (const item of plantedItems("memory", { seed: 1, n: 10 })) plantedVerdicts.push(await memoryJudgeOne(item, false));
   const planted = plantedCheck(plantedVerdicts);
   console.log(`judge planted errors: caught ${planted.caught}/${planted.n}${planted.exploratory ? " — below 90%, run is exploratory" : ""}`);
-  const exploratory = !anchorCalibration.calibrated || planted.exploratory;
+  // Per verdict: only 'stale' comes from the calibrated probe judge (kind 'memory'). Brief, status, order and
+  // ambiguity verdicts are other judge functions; each stays exploratory until its own kind is calibrated.
+  const exploratoryByVerdict = {
+    stale: !anchorCalibration.calibrated || planted.exploratory,
+    ...exploratoryByKind({
+      calibration: calibrationFile, judges: [{ backend: roleJudge.backend, model: client.model }], forced: planted.exploratory,
+      kinds: { brief: "memory-brief", status: "memory-status", order: "memory-order", ambiguity: "memory-ambiguity" },
+    }),
+  };
+  const exploratory = Object.values(exploratoryByVerdict).some(Boolean);
+  console.log(`judge status per verdict: ${Object.entries(exploratoryByVerdict).map(([k, v]) => `${k} ${v ? "exploratory" : "calibrated"}`).join(", ")}`);
   const roles = { ...plan.roles, exploratory }; // this run's calibration entry is now the latest
 
   const calibration = [];
@@ -335,7 +347,7 @@ async function judge({ results, sources }: { results: any[]; sources: Record<str
   console.log(`judge: ${calls} new ${roleJudge.backend} calls (${usage.input_tokens} in / ${usage.output_tokens} out tokens), ${Object.keys(used).length - calls} cached`);
   return {
     probes, briefs,
-    meta: { model: judgeLabel, backend: roleJudge.backend, exploratory, roles, anchorCalibration, planted, servedBy: [...models], rubricVersion: RUBRIC_VERSION, calibrated,
+    meta: { model: judgeLabel, backend: roleJudge.backend, exploratory, exploratoryByVerdict, roles, anchorCalibration, planted, servedBy: [...models], rubricVersion: RUBRIC_VERSION, calibrated,
       calibration: `${calibration.filter((c) => c.agreed).length}/${calibration.length}`, newCalls: calls, usage },
   };
 }
@@ -389,7 +401,7 @@ function score({ results, sources }: { results: unknown[]; sources: Record<strin
         roles: judged.meta.roles,
         judge: {
           ...judged.meta,
-          scope: "stale (retrieval and brief), status, order and ambiguity are the judge's verdicts only (exploratory until calibrated); recall, rank and precision stay deterministic",
+          scope: "stale (retrieval and brief), status, order and ambiguity are the judge's verdicts only, each exploratory until its own judge kind is calibrated (exploratoryByVerdict); recall, rank and precision stay deterministic",
           rubric: "eval/memory/judge.mjs SYSTEM_PROMPT; calibration cases in eval/memory/judge-calibration.mjs",
           ruleAgreement: Object.fromEntries(Object.entries(ruleAgreement).map(([k, [a, n]]) => [k, `${a}/${n}`])),
         },
