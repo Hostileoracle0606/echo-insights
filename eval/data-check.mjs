@@ -14,7 +14,8 @@ import { duplicateReport, heldOutItems, leakageReport, nameCollisions } from './
 import { SUBJECT_MODELS, checkRoles, effectiveModel, isCalibrated, judgeFor, loadCalibration } from './lib/roles.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const GATED = ['test', 'val'];
+// Gated unless the split is known to be ungated: a missing or unknown split gets the test/val rules (fail closed).
+const UNGATED = ['train'];
 
 export const formatLine = (l) => `${l.check}: ${l.status} — ${l.reason}`;
 export const exitCode = (lines) => (lines.some((l) => l.status === 'fail') ? 1 : 0);
@@ -55,7 +56,7 @@ function cardLines(splitDir, card, run) {
   if (run.status !== 0 && !violations.length) out[0] = line('lineage', 'fail', `card exited ${run.status} with no violation named`);
 
   const le = card.labelError ?? { status: 'unreviewed' };
-  const gated = GATED.includes(card.summary?.split);
+  const gated = !UNGATED.includes(card.summary?.split);
   const bad = gated ? 'fail' : 'warn';
   const n = le.reviewed ?? 0;
   const stats = typeof le.point === 'number' ? ` (${le.point.toFixed(3)} of ${n} reviewed, upper95 ${le.upper95?.toFixed?.(3)})` : '';

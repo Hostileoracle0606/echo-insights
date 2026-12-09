@@ -10,6 +10,8 @@ from pathlib import Path
 from dataqa.label_error import label_error
 
 GATED_SPLITS = ("test", "val")
+# Only a split known to be ungated escapes the gate: a missing or unknown split name is gated (fail closed).
+UNGATED_SPLITS = ("train",)
 REPO_ROOT = Path(__file__).resolve().parents[3]
 ANCHOR_PATH = REPO_ROOT / "eval/anchor/anchor.jsonl"
 CALIBRATION_PATH = REPO_ROOT / "eval/results/calibration.json"
@@ -102,7 +104,7 @@ def evaluate(card: dict) -> tuple[list[str], list[str]]:
         violations.append("unknown lineage: writers missing")
     if "qa" in card and not card.get("judges"):
         violations.append("unknown lineage: judges missing")
-    gated = s["split"] in GATED_SPLITS
+    gated = s["split"] not in UNGATED_SPLITS
     le = card["labelError"]
     if le["status"] == "unreviewed":
         (violations if gated else warnings).append("unreviewed")

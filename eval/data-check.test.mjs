@@ -265,3 +265,10 @@ test('C3: duplicated lines over 5% of the split fail deterministically; a clean 
   const two = distinct.map((c, i) => (i < 2 ? { ...c, text: distinct[39].text } : c)); // 2 of 40 = 5%: at the limit, not over
   assert.equal(by(fixture({ cases: two }).run(), 'duplicates').status, 'ok');
 });
+
+test('D1: a card with no split or an unknown split gets the gated rules (fail closed)', () => {
+  const un = { status: 'unreviewed', reviewed: 0 };
+  for (const summary of [{ purpose: 'eval' }, { split: 'holdout', purpose: 'eval' }]) {
+    assert.equal(by(fixture({ cardOver: { summary, labelError: un } }).run(), 'label-error').status, 'fail', JSON.stringify(summary));
+  }
+});

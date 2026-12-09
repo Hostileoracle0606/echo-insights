@@ -3,7 +3,7 @@
     uv run python -m dataqa.diversity <split_dir> --reference <version_dir> [--previous <version_dir>]
 
 Writes <split_dir>/diversity.json. Backend is always the built-in bigram distinct-n
-(SynthTextEval is a NO-GO, ruling R6, and its import downloads NLTK data).
+(SynthTextEval was a NO-GO, ruling R6, and is no longer a dependency).
 """
 import argparse
 import json

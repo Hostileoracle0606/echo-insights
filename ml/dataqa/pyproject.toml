@@ -4,7 +4,6 @@ version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "data-designer==1.1.0",
-    "synthtexteval==1.1.1",
     "scipy==1.18.1",
     "numpy==2.5.5",
     "torch==2.15.0",

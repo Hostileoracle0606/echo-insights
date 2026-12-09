@@ -172,3 +172,13 @@ def test_alias_card_without_judges_is_a_violation(tmp_path):
     (tmp_path / "cases.jsonl").write_text('{"id":"a1"}\n')
     c = build_card(tmp_path, anchor_path=tmp_path / "x", calibration_path=tmp_path / "y")
     assert "unknown lineage: judges missing" in check_card(c)
+
+
+def test_missing_or_unknown_split_is_gated(tmp_path):
+    """D1: fail closed: a manifest with no split, or a split name the gate doesn't know, gets the test/val rules."""
+    for over in ({"split": None}, {"split": "holdout"}):
+        m = base(**over)
+        if over["split"] is None:
+            del m["split"]
+        del m["review"]
+        assert "unreviewed" in check_card(card(m, tmp_path)), over

@@ -1,6 +1,8 @@
-"""Guarded-import availability check for the optional QA tools."""
-import importlib
+"""Availability check for the optional QA tools: a find_spec lookup, never an import (no side effects)."""
+import importlib.util
 
+# synthtexteval is no longer a dependency (R6 no-go; its import downloaded NLTK data). The key stays so
+# callers see it reported, False unless someone installs it by hand.
 _MODULES = {"data_designer": "data_designer", "synthtexteval": "synthtexteval"}
 
 
@@ -8,9 +10,8 @@ def available() -> dict[str, bool]:
     out = {}
     for key, mod in _MODULES.items():
         try:
-            importlib.import_module(mod)
-            out[key] = True
-        except Exception:
+            out[key] = importlib.util.find_spec(mod) is not None
+        except (ImportError, ValueError):
             out[key] = False
     return out
 

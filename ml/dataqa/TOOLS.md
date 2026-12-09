@@ -1,8 +1,8 @@
 # QA tool spike (Task 2)
 
-Pins (exact, `pyproject.toml`): `data-designer==1.1.0` (NVIDIA NeMo Data Designer; the PyPI name is `data-designer`, import `data_designer`), `synthtexteval==1.1.1`, `scipy==1.18.1`. Python 3.12, macOS arm64, no NVIDIA GPU. `uv.lock` is committed.
+Pins (exact, `pyproject.toml`): `data-designer==1.1.0` (NVIDIA NeMo Data Designer; the PyPI name is `data-designer`, import `data_designer`), `scipy==1.18.1`. SynthTextEval was pinned for the spike (`synthtexteval==1.1.1`) and has since been dropped from `pyproject.toml` and `uv.lock` (no-go below, ruling R6). Python 3.12, macOS arm64, no NVIDIA GPU. `uv.lock` is committed.
 
-`dataqa.tools.available()` reports both as importable (True/True). Importing SynthTextEval fetches the small NLTK `punkt` data on import.
+`dataqa.tools.available()` reports `{data_designer, synthtexteval}` from `importlib.util.find_spec`, without importing either (importing SynthTextEval fetched NLTK `punkt` data as a side effect). With the dependency dropped, `synthtexteval` is `False` unless installed by hand.
 
 ## NeMo Data Designer 1.1.0: GO
 
@@ -12,7 +12,7 @@ Pins (exact, `pyproject.toml`): `data-designer==1.1.0` (NVIDIA NeMo Data Designe
 - Judge model: `DATAQA_JUDGE_MODEL` (default `qwen2.5:1.5b`, see `dataqa.tools.judge_model()`). The brief's `qwen3:8b` is not installed; a larger Qwen would need the owner to `ollama pull` it. A 1.5B judge gave 3/3 on every row, so it is a plumbing check, not a discriminating judge. gemma3 is deliberately not used (same family as the system under test).
 - Only 3 smoke rows exist (`eval/stages/data/smoke/test/worlds.jsonl` has 3 lines, not 5); the spike used all 3.
 
-## SynthTextEval 1.1.1: NO-GO for diversity metrics
+## SynthTextEval 1.1.1: NO-GO for diversity metrics (dropped)
 
 It installs and imports, but it has no diversity metrics. Its surface is:
 - `text_quality`: `mauve`, `fid` (actually mean cosine similarity of synthetic vs. reference MiniLM embeddings), `synth perplexity`, `real perplexity`.
