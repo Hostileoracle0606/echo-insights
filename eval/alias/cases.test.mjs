@@ -166,3 +166,26 @@ test('everyday moments and new-person contexts are disjoint per split, so val an
   const test = intents('test', 20001);
   for (const m of MOMENTS.val) assert.ok(!test.includes(m), m);
 });
+
+test('A3: regenerate gives the marked cases new text in a fresh call and leaves every other case as cached', async () => {
+  const w = worldWith([felix, thea]);
+  const cases = aliasCases(w);
+  const cache = memoryCache();
+  const first = fakeRunner(() => ({ mentions: cases.map((c) => ({ id: c.id, text: goodText(c) })) }));
+  const before = await writeAliasWorld({ world: w, cases, runner: first, cache });
+  const marked = cases[2];
+  const second = fakeRunner((req) => ({ mentions: cases.filter((c) => req.prompt.includes(`[${c.id}]`)).map((c) => ({ id: c.id, text: `Honestly, ${goodText(c)}` })) }));
+  const after = await writeAliasWorld({ world: w, cases, runner: second, cache, regenerate: { [marked.id]: 1 } });
+  assert.equal(second.calls.length, 1, 'one fresh call, for the marked case only');
+  assert.ok(second.calls[0].prompt.includes(`[${marked.id}]`) && !second.calls[0].prompt.includes(`[${cases[0].id}]`));
+  const text = (out, id) => out.written.find((x) => x.id === id).text;
+  assert.notEqual(text(after, marked.id), text(before, marked.id));
+  for (const c of cases.filter((x) => x.id !== marked.id)) assert.equal(text(after, c.id), text(before, c.id));
+  assert.deepEqual(after.written.map((x) => x.id), before.written.map((x) => x.id), 'case order unchanged');
+  // The same round again is cached; a higher round asks once more.
+  const third = fakeRunner((req) => ({ mentions: cases.filter((c) => req.prompt.includes(`[${c.id}]`)).map((c) => ({ id: c.id, text: `So ${goodText(c)}` })) }));
+  await writeAliasWorld({ world: w, cases, runner: third, cache, regenerate: { [marked.id]: 1 } });
+  assert.equal(third.calls.length, 0);
+  await writeAliasWorld({ world: w, cases, runner: third, cache, regenerate: { [marked.id]: 2 } });
+  assert.equal(third.calls.length, 1);
+});

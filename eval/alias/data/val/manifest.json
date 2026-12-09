@@ -185,6 +185,7 @@
   },
   "labelReview": {
     "source": "all kept cases, proportionalSample by kind",
+    "version": "val@f62e869ce115",
     "batchSize": 50,
     "batches": [
       "review-sample-batch1.json",
@@ -192,18 +193,28 @@
       "review-sample-batch3.json",
       "review-sample-batch4.json"
     ],
-    "page": "review.html",
+    "pages": [
+      "review-batch1.html",
+      "review-batch2.html",
+      "review-batch3.html",
+      "review-batch4.html"
+    ],
     "record": "node eval/stages/gen/review-cli.mjs record --dir <this dir> --batch N --verdicts <file>"
   },
   "adjudicationQueue": {
     "source": "disagreements.json",
+    "version": "val@f62e869ce115",
     "items": 126,
     "batches": [
       "adjudication-batch1.json",
       "adjudication-batch2.json",
       "adjudication-batch3.json"
     ],
-    "page": "adjudication.html",
+    "pages": [
+      "adjudication-batch1.html",
+      "adjudication-batch2.html",
+      "adjudication-batch3.html"
+    ],
     "note": "judge-vs-code-label disagreements; outcome never feeds the label-error estimate; wrong rows are regenerated, never edited"
   }
 }

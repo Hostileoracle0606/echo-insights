@@ -131,11 +131,12 @@ export function writerShares(records) {
     .map(({ family, model, n }) => ({ family, model, share: n / records.length }));
 }
 
-// The family joins the key only off the default, so existing anthropic caches stay valid.
-const key = (system, prompt, schema, family = 'anthropic') => createHash('sha256').update(`${family === 'anthropic' ? '' : `${family}\n`}${system}\n${prompt}\n${JSON.stringify(schema)}`).digest('hex');
+// The family joins the key only off the default, so existing anthropic caches stay valid. A regeneration
+// salt (regenerate.json: an owner-marked-wrong row) joins it too, so that row gets a fresh writer call.
+const key = (system, prompt, schema, family = 'anthropic', salt = '') => createHash('sha256').update(`${family === 'anthropic' ? '' : `${family}\n`}${salt ? `${salt}\n` : ''}${system}\n${prompt}\n${JSON.stringify(schema)}`).digest('hex');
 
-export async function cachedRun(runner, cache, req, family) {
-  const k = key(req.system, req.prompt, req.schema, family);
+export async function cachedRun(runner, cache, req, family, salt = '') {
+  const k = key(req.system, req.prompt, req.schema, family, salt);
   const hit = cache.get(k);
   if (hit) return hit;
   const { output } = await runner.run(req);
@@ -148,8 +149,12 @@ const styleFor = (world) => {
   return set[world.seed % set.length];
 };
 
-/** Returns { turns: [{session, text, factIds}], queries: [{id, text}], style }; throws WorldDropped. */
-export async function writeWorld({ world, runner, cache, maxRetries = 2, family = 'anthropic' }) {
+/**
+ * Returns { turns: [{session, text, factIds}], queries: [{id, text}], style }; throws WorldDropped.
+ * `salt` (e.g. 'regen:1' from regenerate.json) gives every call of this world a new cache key, so a
+ * world the owner marked wrong is written afresh; without it the cached text is reused.
+ */
+export async function writeWorld({ world, runner, cache, maxRetries = 2, family = 'anthropic', salt = '' }) {
   const turns = [];
   for (let i = 0; i < world.sessions.length; i += 1) {
     const facts = world.sessions[i].facts;
@@ -157,7 +162,7 @@ export async function writeWorld({ world, runner, cache, maxRetries = 2, family 
     let errors = [];
     let accepted = null;
     for (let attempt = 0; attempt <= maxRetries && !accepted; attempt += 1) {
-      const out = await cachedRun(runner, cache, { system: TURNS_SYSTEM, prompt: turnsPrompt(i + 1, facts, errors, attempt), schema: TURNS_SCHEMA }, family);
+      const out = await cachedRun(runner, cache, { system: TURNS_SYSTEM, prompt: turnsPrompt(i + 1, facts, errors, attempt), schema: TURNS_SCHEMA }, family, salt);
       const candidate = out.turns.map((t) => ({ session: i + 1, text: t.text, factIds: t.factIds }));
       errors = sessionErrors(world, i + 1, candidate);
       if (!errors.length) accepted = candidate;
@@ -169,7 +174,7 @@ export async function writeWorld({ world, runner, cache, maxRetries = 2, family 
   const style = styleFor(world);
   let errors = [];
   for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
-    const out = await cachedRun(runner, cache, { system: QUERIES_SYSTEM, prompt: queriesPrompt(world.queries, style, errors, attempt, world.split), schema: QUERIES_SCHEMA }, family);
+    const out = await cachedRun(runner, cache, { system: QUERIES_SYSTEM, prompt: queriesPrompt(world.queries, style, errors, attempt, world.split), schema: QUERIES_SCHEMA }, family, salt);
     errors = validateQueries(world, out.queries);
     if (!errors.length) return { turns, queries: out.queries, style };
   }

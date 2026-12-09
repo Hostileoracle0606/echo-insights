@@ -30,3 +30,33 @@ test('adjudication queue (R28b) is exactly the disagreements and is labelled as 
   assert.deepEqual(ids, disagreements.rows.map((d) => d.id).sort());
   for (const s of batches.flat()) assert.match(s.intent, /judge said unclear/);
 });
+
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { writeQueues } from './review.mjs';
+
+test('A1/A4: every label-error and adjudication batch is stamped with manifest.version and has its own page', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'alias-q-'));
+  writeFileSync(join(dir, 'cases.jsonl'), rows.map((r) => JSON.stringify(r)).join('\n'));
+  writeFileSync(join(dir, 'manifest.json'), JSON.stringify({ version: 'val@0123456789ab' }));
+  writeFileSync(join(dir, 'disagreements.json'), JSON.stringify({ rows: rows.slice(0, 120).map((r) => ({ id: r.id, verdict: 'unclear', reason: 'stub' })) }));
+  const q = writeQueues(dir);
+  assert.equal(q.label.length, 4);
+  const files = readdirSync(dir);
+  const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
+  for (let n = 1; n <= 4; n += 1) {
+    const doc = JSON.parse(readFileSync(join(dir, `review-sample-batch${n}.json`), 'utf8'));
+    assert.equal(doc.version, 'val@0123456789ab');
+    assert.equal(doc.items.length, 50);
+    assert.ok(files.includes(`review-batch${n}.html`), `page for review batch ${n}`);
+    for (const s of doc.items) assert.ok(readFileSync(join(dir, `review-batch${n}.html`), 'utf8').includes(s.queryId));
+  }
+  assert.ok(manifest.adjudicationQueue.batches.length >= 2);
+  manifest.adjudicationQueue.batches.forEach((b, i) => {
+    assert.equal(JSON.parse(readFileSync(join(dir, b), 'utf8')).version, 'val@0123456789ab');
+    assert.ok(files.includes(`adjudication-batch${i + 1}.html`), `page for adjudication batch ${i + 1}`);
+  });
+  assert.deepEqual(manifest.labelReview.pages, ['review-batch1.html', 'review-batch2.html', 'review-batch3.html', 'review-batch4.html']);
+});

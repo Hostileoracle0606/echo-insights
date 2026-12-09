@@ -242,25 +242,43 @@ export function mentionsPrompt(cases, errorsById = {}, attempt = 0) {
 /**
  * One writer call for all of a world's cases; failing cases are asked again
  * (only those, with the reasons) at most `maxRetries` times, then dropped.
+ * `regenerate` ({ caseId: round }, from the split's regenerate.json) lists cases the owner marked wrong:
+ * the world's call stays as it was (cached), and those cases alone are written again in a call whose
+ * cache key carries `regen:<round>`, so they get new text and every other case keeps its text.
  * Returns { written: [{ id, text }], dropped: [{ id, errors }] }.
  */
-export async function writeAliasWorld({ world, cases, runner, cache, family = 'anthropic', maxRetries = 2 }) {
+export async function writeAliasWorld({ world, cases, runner, cache, family = 'anthropic', maxRetries = 2, regenerate = {} }) {
   void world;
-  const written = [];
-  let pending = cases;
-  let errorsById = {};
-  for (let attempt = 0; attempt <= maxRetries && pending.length; attempt += 1) {
-    const out = await cachedRun(runner, cache, { system: MENTIONS_SYSTEM, prompt: mentionsPrompt(pending, errorsById, attempt), schema: MENTIONS_SCHEMA }, family);
-    const next = [];
-    errorsById = {};
-    for (const c of pending) {
-      const mine = (out.mentions ?? []).filter((m) => m.id === c.id);
-      const errors = mine.length === 1 ? validateMention(c, mine[0].text) : [`${c.id} written ${mine.length} times`];
-      if (errors.length) { errorsById[c.id] = errors; next.push(c); } else written.push({ id: c.id, text: mine[0].text });
+  const writeSome = async (todo, salt) => {
+    const written = [];
+    let pending = todo;
+    let errorsById = {};
+    for (let attempt = 0; attempt <= maxRetries && pending.length; attempt += 1) {
+      const out = await cachedRun(runner, cache, { system: MENTIONS_SYSTEM, prompt: mentionsPrompt(pending, errorsById, attempt), schema: MENTIONS_SCHEMA }, family, salt);
+      const next = [];
+      errorsById = {};
+      for (const c of pending) {
+        const mine = (out.mentions ?? []).filter((m) => m.id === c.id);
+        const errors = mine.length === 1 ? validateMention(c, mine[0].text) : [`${c.id} written ${mine.length} times`];
+        if (errors.length) { errorsById[c.id] = errors; next.push(c); } else written.push({ id: c.id, text: mine[0].text });
+      }
+      pending = next;
     }
-    pending = next;
+    return { written, dropped: pending.map((c) => ({ id: c.id, errors: errorsById[c.id] })) };
+  };
+  const first = await writeSome(cases, '');
+  const redo = cases.filter((c) => regenerate[c.id]);
+  if (!redo.length) return first;
+  const redoIds = new Set(redo.map((c) => c.id));
+  const written = first.written.filter((w) => !redoIds.has(w.id));
+  const dropped = first.dropped.filter((d) => !redoIds.has(d.id));
+  for (const round of [...new Set(redo.map((c) => regenerate[c.id]))].sort((a, b) => a - b)) {
+    const again = await writeSome(redo.filter((c) => regenerate[c.id] === round), `regen:${round}`);
+    written.push(...again.written);
+    dropped.push(...again.dropped);
   }
-  return { written, dropped: pending.map((c) => ({ id: c.id, errors: errorsById[c.id] })) };
+  const order = new Map(cases.map((c, i) => [c.id, i]));
+  return { written: written.sort((a, b) => order.get(a.id) - order.get(b.id)), dropped };
 }
 
 /** Speech noise after the checks passed (R26): seeded per case, protected strings kept, re-checked. */

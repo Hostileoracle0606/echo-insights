@@ -23,7 +23,7 @@ import { createCodexRunner } from "../lib/codex-plan.mjs";
 import { checkRoles, judgeFor, loadCalibration } from "../lib/roles.mjs";
 import { heldOutItems, leakageReport, nameCollisions } from "../stages/gen/leakage.mjs";
 import { NOISE_RATE } from "../stages/gen/noise.mjs";
-import { archiveVersion, versionId } from "../stages/gen/versions.mjs";
+import { archiveVersion, carriedReview, loadRegenerate, readManifest, versionId } from "../stages/gen/versions.mjs";
 import { WRITER_MODELS, writerFor, writerShares } from "../stages/gen/write.mjs";
 import { ALIAS_KINDS, aliasCases, applyAliasNoise, writeAliasWorld } from "./cases.mjs";
 import { writeQueues } from "./review.mjs";
@@ -50,6 +50,14 @@ const worldsPath = join(resolve(dataRoot), split, "worlds.jsonl");
 if (!existsSync(worldsPath)) { console.error(`alias build: ${worldsPath} not found`); process.exit(2); }
 const worlds = readJsonl(worldsPath).map((r) => r.world).sort((a, b) => a.seed - b.seed).slice(0, limit);
 
+// Cases the owner marked wrong (regenerate.json { caseId: round }) get a fresh writer call; every other case keeps its cached text.
+const regenerate: Record<string, number> = loadRegenerate(dir);
+{
+  const known = new Set(worlds.flatMap((w) => aliasCases(w, { perKind }).map((c) => c.id)));
+  const unknown = Object.keys(regenerate).filter((id) => !known.has(id));
+  if (unknown.length) { console.error(`alias build: regenerate.json names unknown case(s): ${unknown.join(", ")}`); process.exit(2); }
+}
+
 const cachePath = join(dir, "writer-cache.json");
 const cacheData: Record<string, unknown> = existsSync(cachePath) ? JSON.parse(readFileSync(cachePath, "utf8")) : {};
 const cache = { get: (k: string) => cacheData[k], set: (k: string, v: unknown) => { cacheData[k] = v; } };
@@ -72,7 +80,7 @@ async function worker() {
     const cases = aliasCases(world, { perKind });
     const family = writerFor(world.id, world.seed);
     try {
-      const { written, dropped } = await writeAliasWorld({ world, cases, runner: runnerFor(family), cache, family });
+      const { written, dropped } = await writeAliasWorld({ world, cases, runner: runnerFor(family), cache, family, regenerate });
       const noised = applyAliasNoise(cases, written, world.seed);
       const byId = new Map(cases.map((c) => [c.id, c]));
       const writer = { family, model: modelFor(family) };
@@ -110,6 +118,8 @@ const heldOut = heldOutItems({ memoryScenariosDir: join(root, "eval/memory/scena
 const heldOutLeakage = leakageReport(items(rows), heldOut);
 const heldOutNames = nameCollisions(rows.map((r) => ({ id: r.id, names: r.candidates.map((c: { name: string }) => c.name) })), heldOut);
 
+// The owner's review tally carries over only to a rebuild with the very same version id.
+const oldManifest = readManifest(dir);
 const archivedVersion = archiveVersion(dir, { main: "cases.jsonl" });
 writeFileSync(join(dir, "cases.jsonl"), casesText);
 
@@ -153,6 +163,8 @@ const manifest: Record<string, any> = {
   inputDepth: 1,
   inputFromProductionPipeline: false,
   upstream: [],
+  ...(Object.keys(regenerate).length ? { regenerated: regenerate } : {}),
+  ...carriedReview(oldManifest, versionId(split, casesText)),
 };
 const manifestPath = join(dir, "manifest.json");
 const writeManifest = () => writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);

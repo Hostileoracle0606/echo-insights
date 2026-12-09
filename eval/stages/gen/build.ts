@@ -23,7 +23,7 @@ import { SPLITS } from "./names.mjs";
 import { applyNoise } from "./noise.mjs";
 import { WorldSchema } from "./schema.mjs";
 import { makeWorld } from "./world.mjs";
-import { archiveVersion, versionId } from "./versions.mjs";
+import { archiveVersion, carriedReview, loadRegenerate, readManifest, regenerateWorlds, versionId } from "./versions.mjs";
 import { WRITER_MODELS, WorldDropped, writeWorld, writerFor, writerShares } from "./write.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -50,6 +50,12 @@ const cache = { get: (k: string) => cacheData[k], set: (k: string, v: unknown) =
 const saveCache = () => writeFileSync(cachePath, `${JSON.stringify(cacheData)}\n`);
 
 const existing = new Map(readJsonl(worldsPath).map((w) => [w.world.id, w]));
+// Worlds the owner marked wrong (regenerate.json) are written again with a salted cache key: new text for them only.
+const regenerate = loadRegenerate(dir);
+let regenWorlds: Map<string, number>;
+try { regenWorlds = regenerateWorlds(regenerate, [...existing.values()]); } catch (e) { console.error(`build: ${(e as Error).message}`); process.exit(2); }
+const regenSeeds = [...regenWorlds.keys()].map((id) => existing.get(id).world.seed);
+for (const id of regenWorlds.keys()) existing.delete(id);
 const dropped: Array<{ id: string; errors: string[] }> = [];
 const droppedWorlds: any[] = [];
 let stopped: string | null = null;
@@ -61,7 +67,7 @@ const codexModel = process.env.LUMEN_CODEX_WRITER_MODEL ?? WRITER_MODELS.openai;
 const runners: Record<string, any> = { anthropic: createPlanRunner() };
 const runnerFor = (family: string) => (runners[family] ??= (createCodexRunner as any)({ model: codexModel }));
 const modelFor = (family: string) => (family === "openai" ? codexModel : WRITER_MODELS.anthropic);
-const seeds = Array.from({ length: count }, (_, i) => start + i);
+const seeds = [...new Set([...Array.from({ length: count }, (_, i) => start + i), ...regenSeeds])].sort((a, b) => a - b);
 const todo = seeds.map((seed) => makeWorld({ seed, split })).filter((w) => !existing.has(w.id));
 
 async function worker() {
@@ -72,7 +78,8 @@ async function worker() {
     try {
       const family = writerFor(world.id, world.seed);
       // The cache keeps the writer's raw output; speech noise is applied after the checks passed and never cached.
-      const raw = await writeWorld({ world, runner: runnerFor(family), cache, family });
+      const round = regenWorlds.get(world.id);
+      const raw = await writeWorld({ world, runner: runnerFor(family), cache, family, salt: round ? `regen:${round}` : "" });
       const written = { ...raw, turns: applyNoise(world, raw.turns, world.seed) };
       existing.set(world.id, { world, written, writer: { family, model: modelFor(family) } });
       console.log(`build ${world.id}: ${written.turns.length} turns (${written.turns.filter((t: { noised?: boolean }) => t.noised).length} noised), ${written.queries.length} questions, writer ${family}`);
@@ -94,6 +101,8 @@ const keptIds = new Set(dedupe(queryItems).map((q) => q.id));
 const removedDuplicates = queryItems.filter((q) => !keptIds.has(q.id)).map((q) => q.id);
 
 // Immutable versions: keep the previous build under versions/<id>/ before overwriting.
+// The owner's review tally carries over only to a rebuild with the very same version id.
+const oldManifest = readManifest(dir);
 const archivedVersion = archiveVersion(dir);
 const worldsText = records.map((r) => JSON.stringify(r)).join("\n") + (records.length ? "\n" : "");
 writeFileSync(worldsPath, worldsText);
@@ -152,6 +161,8 @@ const manifest = {
   purpose: "eval",
   // Per question family: queries generated (kept worlds plus dropped ones) vs kept after world drops and dedup; this build has no leakage removal.
   familyLoss: familyLoss(records, droppedWorlds, keptIds),
+  ...(regenWorlds.size ? { regenerated: Object.fromEntries(regenWorlds) } : {}),
+  ...carriedReview(oldManifest, versionId(split, worldsText)),
 };
 writeFileSync(join(dir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 console.log(`build ${split}: ${records.length} worlds, ${manifest.counts.queries} questions, ${dropped.length} dropped, leakage ${collisions ? `${collisions} collisions (${leakage.length} cross-split, ${heldOutLeakage.length} held-out text, ${heldOutNames.length} held-out names)` : "clean"}${stopped ? `; stopped by plan limit (${stopped})` : ""}`);

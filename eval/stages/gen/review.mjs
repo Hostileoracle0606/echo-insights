@@ -135,3 +135,41 @@ document.getElementById('dl').onclick = () => {
 </script>
 `;
 }
+
+/** A review or adjudication batch file: the items plus the manifest.version they were sampled from. */
+export function batchDoc(version, items, extra = {}) {
+  if (typeof version !== 'string' || !version) throw new Error('review: the manifest has no version; rebuild the split before sampling');
+  return { version, ...extra, items };
+}
+
+/** The items of a batch file, only when it was sampled from `version` (the split's current manifest.version). */
+export function batchItems(doc, version, what = 'batch') {
+  const from = Array.isArray(doc) ? null : doc?.version ?? null;
+  if (!from) throw new Error(`review: ${what} has no version stamp; regenerate it from the current split (review-cli page)`);
+  if (from !== version) throw new Error(`review: ${what} was sampled from ${from}, but this split is now ${version ?? 'unversioned'}; regenerate the batch`);
+  return doc.items;
+}
+
+/**
+ * Adds one recorded batch (or the single sample) to manifest.review. Refuses a batch sampled from
+ * another version, and a batch number already recorded. Returns { manifest, tally, sample }.
+ */
+export function applyReview(manifest, doc, verdicts, { batch, now = new Date().toISOString() } = {}) {
+  const sample = batchItems(doc, manifest.version, batch ? `batch ${batch}` : 'the review sample');
+  const tally = recordReview(sample, verdicts);
+  const prior = batch && manifest.review?.batches ? manifest.review : null;
+  if (prior && prior.version && prior.version !== manifest.version) throw new Error(`review: manifest.review belongs to ${prior.version}, not ${manifest.version}`);
+  if (prior?.batches.includes(Number(batch))) throw new Error(`review: batch ${batch} is already recorded`);
+  const out = { ...manifest };
+  if (prior) {
+    const perFamily = JSON.parse(JSON.stringify(prior.perFamily));
+    for (const [f, t] of Object.entries(tally.perFamily)) {
+      const p = (perFamily[f] ??= { ok: 0, wrong: 0, unreviewed: 0, of: 0 });
+      for (const k of Object.keys(t)) p[k] += t[k];
+    }
+    out.review = { ...prior, perFamily, version: manifest.version, reviewedAt: now, sampled: prior.sampled + sample.length, wrongIds: [...prior.wrongIds, ...tally.wrongIds], batches: [...prior.batches, Number(batch)] };
+  } else {
+    out.review = { reviewer: 'owner', version: manifest.version, reviewedAt: now, sampled: sample.length, ...tally, ...(batch ? { batches: [Number(batch)] } : {}) };
+  }
+  return { manifest: out, tally, sample };
+}

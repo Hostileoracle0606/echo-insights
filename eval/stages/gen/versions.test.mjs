@@ -57,3 +57,41 @@ test('archiveVersion versions an alias split by its cases.jsonl and keeps its QA
   assert.equal(id, versionId('val', '{"id":"a1"}\n'));
   for (const f of ['cases.jsonl', 'manifest.json', 'qa.jsonl', 'disagreements.json', 'writer-cache.json']) assert.ok(existsSync(join(dir, 'versions', id, f)), f);
 });
+
+import { carriedReview } from './versions.mjs';
+
+test('A2: a rebuild with the same version keeps manifest.review; a new version never inherits it', () => {
+  const review = { reviewer: 'owner', perFamily: { a: { ok: 50, wrong: 0, unreviewed: 0, of: 50 } }, wrongIds: [], batches: [1] };
+  const old = { version: 'test@aaaaaaaaaaaa', review };
+  assert.deepEqual(carriedReview(old, 'test@aaaaaaaaaaaa'), { review });
+  assert.deepEqual(carriedReview(old, 'test@bbbbbbbbbbbb'), {});
+  assert.deepEqual(carriedReview({ version: 'test@aaaaaaaaaaaa' }, 'test@aaaaaaaaaaaa'), {});
+  assert.deepEqual(carriedReview(null, 'test@aaaaaaaaaaaa'), {});
+  assert.deepEqual(carriedReview({ version: 'test@aaaaaaaaaaaa', review: { ...review, version: 'test@cccccccccccc' } }, 'test@aaaaaaaaaaaa'), {});
+});
+
+test('A2: both builds carry manifest.review through carriedReview with the new version id', () => {
+  for (const f of ['../../alias/build.ts', './build.ts']) {
+    const src = readFileSync(new URL(f, import.meta.url), 'utf8');
+    assert.match(src, /readManifest\(dir\)[\s\S]*archiveVersion\(dir/, `${f} reads the old manifest before archiving`);
+    assert.match(src, /\.\.\.carriedReview\(oldManifest, versionId\(split, /, `${f} spreads carriedReview into the manifest`);
+  }
+});
+
+import { loadRegenerate, regenerateWorlds } from './versions.mjs';
+
+test('A3: regenerate.json maps owner-marked ids to rounds and refuses bad rounds and unknown ids', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'regen-'));
+  assert.deepEqual(loadRegenerate(dir), {});
+  writeFileSync(join(dir, 'regenerate.json'), JSON.stringify({ 'test-20001-q2': 1, 'test-20002': 2 }));
+  const regen = loadRegenerate(dir);
+  const records = [
+    { world: { id: 'test-20001', queries: [{ id: 'test-20001-q1' }, { id: 'test-20001-q2' }] } },
+    { world: { id: 'test-20002', queries: [{ id: 'test-20002-q1' }] } },
+    { world: { id: 'test-20003', queries: [] } },
+  ];
+  assert.deepEqual([...regenerateWorlds(regen, records)], [['test-20001', 1], ['test-20002', 2]]);
+  assert.throws(() => regenerateWorlds({ 'test-29999-q1': 1 }, records), /not a world or query/);
+  writeFileSync(join(dir, 'regenerate.json'), JSON.stringify({ x: 0 }));
+  assert.throws(() => loadRegenerate(dir), /positive integer/);
+});

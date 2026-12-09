@@ -89,3 +89,20 @@ test('proportionalSample never samples removed queries and allocates on kept cou
   assert.equal(s.filter((x) => x.family === 'big').length, 8); // 10 of 60 kept: 8.3 of 50
   assert.equal(s.filter((x) => x.family === 'small').length, 42);
 });
+
+import { applyReview, batchDoc } from './review.mjs';
+
+test('A1: a batch file carries the version it was sampled from, and record refuses another version', () => {
+  const recs = sizedRecords({ big: 90, small: 10 });
+  const items = proportionalSample(recs, { batch: 50, seed: 1, index: 1 });
+  const doc = batchDoc('test@aaaaaaaaaaaa', items);
+  assert.equal(doc.version, 'test@aaaaaaaaaaaa');
+  const verdicts = Object.fromEntries(items.map((s) => [s.queryId, { verdict: 'ok' }]));
+  const ok = applyReview({ version: 'test@aaaaaaaaaaaa' }, doc, verdicts, { batch: '1' });
+  assert.equal(ok.manifest.review.version, 'test@aaaaaaaaaaaa');
+  assert.equal(ok.manifest.review.sampled, 50);
+  assert.throws(() => applyReview({ version: 'test@bbbbbbbbbbbb' }, doc, verdicts, { batch: '1' }), /sampled from test@aaaaaaaaaaaa, but this split is now test@bbbbbbbbbbbb/);
+  assert.throws(() => applyReview({ version: 'test@aaaaaaaaaaaa' }, items, verdicts, { batch: '1' }), /no version stamp/, 'a legacy unstamped array is refused');
+  assert.throws(() => applyReview(ok.manifest, doc, verdicts, { batch: '1' }), /already recorded/);
+  assert.throws(() => batchDoc(undefined, items), /no version/);
+});
