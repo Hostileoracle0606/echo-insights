@@ -126,7 +126,7 @@ test('leakage: a recorded collision fails; a held-out name collision found now f
   const f = fixture();
   const dir = join(f.split, '..');
   writeFileSync(join(dir, 'anchor.jsonl'), `${JSON.stringify({ id: 'a1', ask: 'who?', entities: [{ name: 'Nolan Everly' }], history: [] })}\n`);
-  const lines = runChecks({ splitDir: f.split, reference: f.split, runner: okRunner(split), calibration: CAL, env: {}, memoryScenariosDir: join(dir, 'none'), anchorPath: join(dir, 'anchor.jsonl') });
+  const lines = runChecks({ splitDir: f.split, reference: f.split, runner: okRunner(f.split), calibration: CAL, env: {}, memoryScenariosDir: join(dir, 'none'), anchorPath: join(dir, 'anchor.jsonl') });
   assert.equal(by(lines, 'leakage').status, 'fail');
   assert.match(by(lines, 'leakage').reason, /Nolan Everly/);
 });
