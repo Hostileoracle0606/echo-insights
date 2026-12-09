@@ -183,18 +183,31 @@
       }
     }
   },
-  "reviewQueue": {
-    "source": "disagreements.json",
-    "items": 306,
+  "labelReview": {
+    "source": "all kept cases, proportionalSample by kind",
+    "batchSize": 50,
     "batches": [
       "review-sample-batch1.json",
       "review-sample-batch2.json",
       "review-sample-batch3.json",
-      "review-sample-batch4.json",
-      "review-sample-batch5.json",
-      "review-sample-batch6.json",
-      "review-sample-batch7.json"
+      "review-sample-batch4.json"
     ],
-    "note": "disagreements are reviewed by the owner and regenerated, never edited"
+    "page": "review.html",
+    "record": "node eval/stages/gen/review-cli.mjs record --dir <this dir> --batch N --verdicts <file>"
+  },
+  "adjudicationQueue": {
+    "source": "disagreements.json",
+    "items": 306,
+    "batches": [
+      "adjudication-batch1.json",
+      "adjudication-batch2.json",
+      "adjudication-batch3.json",
+      "adjudication-batch4.json",
+      "adjudication-batch5.json",
+      "adjudication-batch6.json",
+      "adjudication-batch7.json"
+    ],
+    "page": "adjudication.html",
+    "note": "judge-vs-code-label disagreements; outcome never feeds the label-error estimate; wrong rows are regenerated, never edited"
   }
 }

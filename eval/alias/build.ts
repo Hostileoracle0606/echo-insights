@@ -8,8 +8,8 @@
  * writer-cache.json, so a rerun or a resume after a plan limit costs nothing for finished worlds.
  * Speech noise is applied after the checks pass (R26). Then the QA run (ml/dataqa qa_run: Data
  * Designer validator column + Qwen judge on Ollama) writes qa.jsonl and disagreements.json; the
- * disagreements become owner review batches (proportionalSample); card.json and diversity.json
- * follow. Output: eval/alias/data/<split>/, versioned with archiveVersion.
+ * owner gets two queues (R28, review.mjs): label-error batches over all cases and an adjudication
+ * queue of the disagreements; card.json and diversity.json follow. Output: eval/alias/data/<split>/, versioned with archiveVersion.
  * Exit: 0 built; 1 QA judge unavailable or leakage; 3 stopped by a plan limit (rerun to resume).
  */
 import { execFileSync, spawnSync } from "node:child_process";
@@ -23,10 +23,10 @@ import { createCodexRunner } from "../lib/codex-plan.mjs";
 import { checkRoles, judgeFor, loadCalibration } from "../lib/roles.mjs";
 import { heldOutItems, leakageReport, nameCollisions } from "../stages/gen/leakage.mjs";
 import { NOISE_RATE } from "../stages/gen/noise.mjs";
-import { proportionalSample, reviewPage } from "../stages/gen/review.mjs";
 import { archiveVersion, versionId } from "../stages/gen/versions.mjs";
 import { WRITER_MODELS, writerFor, writerShares } from "../stages/gen/write.mjs";
 import { ALIAS_KINDS, aliasCases, applyAliasNoise, writeAliasWorld } from "./cases.mjs";
+import { writeQueues } from "./review.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const args = process.argv.slice(2);
@@ -173,32 +173,15 @@ if (!skipQa) {
     process.exit(1);
   }
   const summary = lastJson(qa.stdout);
-  // Disagreements (judge 'disagree' or 'unclear') go to the owner's review queue in proportional batches.
-  const dis = JSON.parse(readFileSync(join(dir, "disagreements.json"), "utf8"));
-  const byId = new Map(rows.map((r) => [r.id, r]));
-  const labelText = (r: any) => (r.expect === "new" ? "a new person" : r.expect === "ambiguous" ? `can't tell which ${r.short}` : r.candidates.find((c: any) => c.id === r.expect)?.name ?? r.expect);
-  const records = dis.rows.map((d: any) => {
-    const r = byId.get(d.id);
-    return {
-      world: { id: r.worldId, finalGraph: { entities: [] }, queries: [{ id: r.id, family: r.kind, intent: `code label: ${r.kind} → ${labelText(r)} (judge said ${d.verdict}: ${d.reason})`, answer: labelText(r), answerable: true, gold: [] }] },
-      written: { turns: r.candidates.map((c: any) => ({ session: 0, text: `known person: ${c.name} (${c.profile})` })), queries: [{ id: r.id, text: r.text }] },
-    };
-  });
-  const batches: string[] = [];
-  const seen = new Set<string>();
-  for (let index = 1; seen.size < records.length && index <= records.length; index += 1) {
-    const sample = proportionalSample(records, { batch: 50, seed: 1, index }).filter((s) => !seen.has(s.queryId));
-    if (!sample.length) continue;
-    for (const s of sample) seen.add(s.queryId);
-    const file = `review-sample-batch${index}.json`;
-    writeFileSync(join(dir, file), `${JSON.stringify(sample, null, 2)}\n`);
-    if (index === 1) writeFileSync(join(dir, "review.html"), reviewPage(sample));
-    batches.push(file);
-  }
   manifest.qa = { status: "done", judge: { family: "alibaba", model: judgeModel }, ...summary };
-  manifest.reviewQueue = { source: "disagreements.json", items: records.length, batches, note: "disagreements are reviewed by the owner and regenerated, never edited" };
   writeManifest();
-  console.log(`alias ${split}: QA ${summary.passed}/${summary.rows} passed, ${summary.disagreements} disagreements (${summary.disagree} disagree, ${summary.unclear} unclear) in ${batches.length} review batches`);
+  console.log(`alias ${split}: QA ${summary.passed}/${summary.rows} passed, ${summary.disagreements} disagreements (${summary.disagree} disagree, ${summary.unclear} unclear)`);
+}
+{
+  // Two owner queues (R28): label-error review over all cases, and adjudication of the disagreements.
+  const q = writeQueues(dir);
+  Object.assign(manifest, JSON.parse(readFileSync(manifestPath, "utf8")));
+  console.log(`alias ${split}: label-error review batches ${q.label.join("+")}, adjudication ${q.adjudication} items`);
 }
 
 const card = uv(["dataqa.card", dir]);
