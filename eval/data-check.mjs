@@ -1,5 +1,5 @@
 // One gate over a synthetic split version:
-//   npm run data:check -- --split-dir <dir> --reference <version_dir> [--previous <version_dir>]
+//   npm run data:check -- --split-dir <dir> --reference <version_dir> [--previous <version_dir>] [--calibration <file>]
 // Runs every check built so far (card lineage/depth/label error/upstream, role separation,
 // held-out leakage, diversity skew and drift, fidelity) and prints one line per check:
 //   <check>: <ok|warn|fail|skipped|insufficient|exploratory> — <reason>
@@ -204,12 +204,12 @@ export function runChecks({
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { values } = parseArgs({ options: { 'split-dir': { type: 'string' }, reference: { type: 'string' }, previous: { type: 'string' } } });
+  const { values } = parseArgs({ options: { 'split-dir': { type: 'string' }, reference: { type: 'string' }, previous: { type: 'string' }, calibration: { type: 'string' } } });
   if (!values['split-dir'] || !values.reference) {
-    console.error('usage: npm run data:check -- --split-dir <dir> --reference <version_dir> [--previous <version_dir>]');
+    console.error('usage: npm run data:check -- --split-dir <dir> --reference <version_dir> [--previous <version_dir>] [--calibration <file>]');
     process.exit(2);
   }
-  const lines = runChecks({ splitDir: resolve(values['split-dir']), reference: resolve(values.reference), previous: values.previous && resolve(values.previous) });
+  const lines = runChecks({ splitDir: resolve(values['split-dir']), reference: resolve(values.reference), previous: values.previous && resolve(values.previous), ...(values.calibration ? { calibration: loadCalibration(resolve(values.calibration)) } : {}) });
   for (const l of lines) console.log(formatLine(l));
   const failed = lines.filter((l) => l.status === 'fail').map((l) => l.check);
   console.log(failed.length ? `data:check: FAIL (${failed.join(', ')})` : 'data:check: pass');

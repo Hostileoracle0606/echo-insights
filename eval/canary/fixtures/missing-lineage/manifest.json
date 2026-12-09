@@ -1,0 +1,104 @@
+{
+  "synthetic": true,
+  "split": "test",
+  "smoke": false,
+  "generatorCommit": "e574879",
+  "writer": "Claude (opus) via Claude Code headless on the owner's plan",
+  "seeds": {
+    "start": 20001,
+    "requested": 24
+  },
+  "counts": {
+    "worlds": 24,
+    "queries": 80,
+    "answerable": 80,
+    "byFamily": {
+      "distractor": 8,
+      "paraphrase": 16,
+      "multi_hop": 16,
+      "temporal_change": 32,
+      "contradiction": 8
+    }
+  },
+  "droppedWorlds": [],
+  "removedDuplicateQueries": [],
+  "leakage": "clean",
+  "stoppedByPlanLimit": null,
+  "version": "canary-1",
+  "judges": [
+    {
+      "role": "primary",
+      "writerFamily": "anthropic",
+      "kind": "stage",
+      "backend": "codex",
+      "model": "gpt-6-luna"
+    }
+  ],
+  "promptSha256": "c0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ff",
+  "labelDepth": 1,
+  "inputDepth": 1,
+  "inputFromProductionPipeline": false,
+  "labelSources": [
+    "model"
+  ],
+  "evaluatedOn": "model",
+  "purpose": "eval",
+  "upstream": [],
+  "familyLoss": {
+    "distractor": {
+      "generated": 8,
+      "kept": 8
+    },
+    "paraphrase": {
+      "generated": 16,
+      "kept": 16
+    },
+    "multi_hop": {
+      "generated": 16,
+      "kept": 16
+    },
+    "temporal_change": {
+      "generated": 32,
+      "kept": 32
+    },
+    "contradiction": {
+      "generated": 8,
+      "kept": 8
+    }
+  },
+  "review": {
+    "perFamily": {
+      "distractor": {
+        "ok": 10,
+        "wrong": 0,
+        "unreviewed": 0,
+        "of": 10
+      },
+      "paraphrase": {
+        "ok": 20,
+        "wrong": 0,
+        "unreviewed": 0,
+        "of": 20
+      },
+      "multi_hop": {
+        "ok": 20,
+        "wrong": 0,
+        "unreviewed": 0,
+        "of": 20
+      },
+      "temporal_change": {
+        "ok": 40,
+        "wrong": 0,
+        "unreviewed": 0,
+        "of": 40
+      },
+      "contradiction": {
+        "ok": 10,
+        "wrong": 0,
+        "unreviewed": 0,
+        "of": 10
+      }
+    },
+    "wrongIds": []
+  }
+}

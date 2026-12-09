@@ -29,3 +29,27 @@ Not installed or evaluated. By its description it targets curation and filtering
 `uv run python -m dataqa.fidelity <split_dir>` compares synthetic turns with the owner's consented dogfood transcripts at `~/.lumen/fidelity-reference` (override: `LUMEN_FIDELITY_REFERENCE`; needs a `CONSENT.md` there). It writes `<split_dir>/fidelity.json` with style aggregates only (turn length, filler, restart and punctuation rates, each with the reference's bootstrap interval, plus `gap`); no vocabulary or topic statistics, no reference text. Without the folder the result is `{"status": "skipped"}`, which the card reports as not a pass.
 
 Protection: `.claude/settings.json` denies `Read` and `Edit` on `~/.lumen/fidelity-reference/**` (Read rules also govern Grep and Glob). Bash cannot be path-scoped reliably, so an agent shell could still `cat` the folder; the deny rule does not close that. Run this command yourself, never from an agent session, and do not add allow rules for the folder.
+
+## First run (Task 12)
+
+`npm run data:check -- --split-dir <val> --reference <val>` on `feat/reranker`'s val split (extracted with `git archive feat/reranker eval/stages/data | tar -x -C <scratch>`; the split is its own reference because that version has no `familyLoss`, so no reference can pass the skew gate). Exit 1:
+
+```
+lineage: fail — unknown lineage: writers missing
+depth: ok — label depth ?, input depth ?
+upstream: ok — 0 upstream stage(s) with error rates
+label-error: fail — unreviewed: no labels reviewed yet
+roles: fail — writer family unknown: no record or manifest names a writer
+qa: skipped — no second-family QA recorded
+leakage: ok — clean against 73 held-out item(s)
+diversity-skew: fail — diversity child exited 1 without writing diversity.json
+diversity-drift: fail — diversity child exited 1 without writing diversity.json
+fidelity: skipped — fidelity.json not produced (style fidelity is optional)
+data:check: FAIL (lineage, label-error, roles, diversity-skew, diversity-drift)
+```
+
+As expected, the existing split fails on `unknown lineage` and `unreviewed` until rebuilt and reviewed. The diversity failures are the same cause: the old manifest has no `familyLoss`, so the reference is rejected (`reference must have skewOk: true`).
+
+## Canary splits
+
+`eval/canary/fixtures/<name>/` are built by `node eval/canary/build-canaries.mjs` from the smoke split (`clean` replicates its 3 worlds 8 times with seeded renames so the drift test has power; every other fixture is `clean` plus one corruption). `eval/canary/canary.test.mjs` (part of `npm run test:eval`) runs `data:check --calibration <fixture>/calibration.json` on each and asserts exit and reason. `duplicate-turns` only fails with a `--previous` whose report already flagged `matched:distinct2` (the gate fails drift only on a repeat flag); the test builds that previous version.

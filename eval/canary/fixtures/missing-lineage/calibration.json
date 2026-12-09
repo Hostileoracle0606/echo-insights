@@ -1,0 +1,9 @@
+[
+  {
+    "backend": "codex",
+    "kind": "stage",
+    "calibrated": true,
+    "at": "2026-12-01",
+    "note": "canary stub"
+  }
+]

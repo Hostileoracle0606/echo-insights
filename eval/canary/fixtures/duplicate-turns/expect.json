@@ -1,0 +1,7 @@
+{
+  "exit": 1,
+  "reason": "distinct2",
+  "previousFlagged": [
+    "matched:distinct2"
+  ]
+}
