@@ -13,12 +13,12 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { BudgetExhausted, ProviderAccountError, QuotaExhausted, createBudget, providerFetch } from "./budget.mjs";
-import { probeScenario, runBrief } from "./probe.mjs";
+import { SCOPES, probeScenario, runBrief } from "./probe.mjs";
 import { newestRunFile } from "./results.mjs";
 import { ExtractionFailed, PROVIDER_HOSTS, replayScenario } from "./replay";
 import { interleaveByCategory, loadScenarios } from "./scenario.mjs";
 import { scoreProbe, summarize } from "./score.mjs";
-import { snapshotDigest, takeSnapshot } from "./snapshot.mjs";
+import { snapshotDigest, takeUserSnapshot } from "./snapshot.mjs";
 import { assertPlanAuth, createPlanRunner } from "../lib/claude-plan.mjs";
 import {
   BRIEF_SCHEMA, JUDGE_MODEL, PROBE_SCHEMA, RUBRIC_VERSION, applyVerdict, ask, briefInput, cacheKey,
@@ -45,6 +45,15 @@ if (!["extract", "probe", "all", "judge"].includes(phase)) {
 // of stale facts, status, order and ambiguity. Runs on the owner's Claude plan
 // through Claude Code headless (eval/lib/claude-plan.mjs), never the API and
 // never Gemini; verdicts are cached by input hash.
+
+// MEMORY_SCOPE: which retrieve-memory path the probes measure. `user` (the
+// default) is the live recall tool's; `notebook` is the older single-graph
+// path, usable only on version-1 (one-notebook) graphs.
+const scope = env.MEMORY_SCOPE?.trim() || "user";
+if (!SCOPES.includes(scope)) {
+  console.error(`memory eval: MEMORY_SCOPE must be one of ${SCOPES.join(", ")}`);
+  process.exit(2);
+}
 
 const stack = localStack(env);
 if (!stack) {
@@ -126,7 +135,7 @@ async function extract() {
         scenario,
         env: { supabaseUrl: stack!.url, anonKey: stack!.anonKey, user, geminiKey },
         fetchImpl,
-        takeSnapshot: (notebookId) => takeSnapshot({ ...stack!.admin, userId: user.id, notebookId }),
+        takeSnapshot: () => takeUserSnapshot({ ...stack!.admin, userId: user.id }),
       }));
       leftovers.push(...leftover);
       const snapshot = result.snapshot as Parameters<typeof snapshotDigest>[0];
@@ -196,15 +205,17 @@ async function probe() {
       scenario,
       stack,
       embedSecret: env.EMBED_INTERNAL_SECRET,
+      scope,
       brief: (ctx: { user: { id: string; token: string }; notebookId: string }) => brief(scenario.id, saved.digest, ctx),
     });
     leftovers.push(...leftover);
-    sources[scenario.id] = { graph: rel(path), extractCommit: saved.meta.commit, actions: saved.meta.actions,
+    sources[scenario.id] = { graph: rel(path), extractCommit: saved.meta.commit,
+      layout: saved.snapshot.version === 2 ? "one notebook per session" : "all sessions in one notebook", actions: saved.meta.actions,
       lostTurns: saved.meta.lostTurns ?? [], brief: probeResults[0]?.briefOutcome ?? "not_run" };
     results.push(...probeResults);
     console.log(`probe ${scenario.id}: ${probeResults.length} probes, brief ${probeResults[0]?.briefOutcome}`);
   }
-  writeJson(join(runDir, "probes.json"), { commit: sha, k: 8, sources, results });
+  writeJson(join(runDir, "probes.json"), { commit: sha, k: 8, scope, sources, results });
   return { results, sources };
 }
 
@@ -300,6 +311,21 @@ async function judge({ results, sources }: { results: any[]; sources: Record<str
   };
 }
 
+// What the probes measured, read from the saved results (a judge pass may
+// rescore an older probes.json, written before scope was recorded).
+function retrievalMethod(results: Array<{ scope?: string }>) {
+  const used = [...new Set(results.map((r) => r.scope ?? "notebook"))];
+  const background = "the same 50 synthetic unrelated background entities (eval/memory/fixtures/background.json), so ranking is among distractors";
+  return used.map((s) => s === "user"
+    ? `retrieve-memory, scope user (the live recall tool: the user's merged memory across notebooks, select.ts), first 8 ids, local gte-small embeddings; ${background}, held in an earlier notebook of the user's own`
+    : `retrieve-memory, scope notebook (the older single-graph path), k=8, local gte-small embeddings; the probe notebook also holds ${background}`).join("; ");
+}
+
+function layoutMethod(sources: Record<string, any>) {
+  const layouts = [...new Set(Object.values(sources).map((v) => v?.layout).filter(Boolean))];
+  return layouts.length ? layouts.join("; ") : "unknown";
+}
+
 function score({ results, sources }: { results: unknown[]; sources: Record<string, any> }, judged?: Judged) {
   const byId = new Map(scenarios.map((s) => [s.id, s]));
   let ruleAgreement = { stale: [0, 0], status: [0, 0], order: [0, 0], ambiguity: [0, 0] };
@@ -339,7 +365,8 @@ function score({ results, sources }: { results: unknown[]; sources: Record<strin
     method: {
       extractionRunsPerScenario: 1,
       model: "gemini-2.5-flash (thinking off), extraction Lambda in-process",
-      retrieval: "retrieve-memory, scope notebook, k=8, local gte-small embeddings; every probe notebook also holds the same 50 synthetic unrelated background entities (eval/memory/fixtures/background.json), so ranking is among distractors",
+      retrieval: retrievalMethod(results as Array<{ scope?: string }>),
+      layout: layoutMethod(sources),
       insertions: "unrelated insertion = a retrieved background entity; other scenario entities are counted as sameStory; probe `related` names are left out of precision",
       staleNegation: "a stale term counts only where asserted: not after not/never/instead of/rather than/no longer, nor in a sentence saying misspoke/corrected/correction",
       pathAttribution: "combined: retrieve-memory returns one ranked list and does not say which path found an item",

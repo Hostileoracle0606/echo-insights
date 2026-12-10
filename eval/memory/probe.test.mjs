@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { briefText, embedNotebook, retrievedItems } from './probe.mjs';
+import { briefText, embedNotebook, retrieveRequest, retrievedItems, userState } from './probe.mjs';
 
 const state = {
   entities: {
@@ -80,4 +80,26 @@ test('retrieved background items are flagged as background', () => {
   const withBg = { ...state, entities: { ...state.entities, 'bg-jupiter': { id: 'bg-jupiter', name: 'Jupiter', description: 'Gas giant.' } } };
   const items = retrievedItems(withBg, ['bg-jupiter', 'northwind']);
   assert.deepEqual(items.map((i) => [i.name, i.background]), [['Jupiter', true], ['Northwind', false]]);
+});
+
+test('userState: the merged user graph is current memory; superseded relations come from the session notebooks', () => {
+  const graph = {
+    entities: [{ id: 'northwind', name: 'Northwind', description: 'Where the user works.' }, { id: 'priya', name: 'Priya', description: null }],
+    relations: [{ id: 'user__decided_to_stay_at__northwind', source: 'user', target: 'northwind', label: 'decided to stay at' }],
+  };
+  const merged = userState(graph, [state, { relations: {
+    'user__decided_to_stay_at__northwind': { ...state.relations['user__decided_to_stay_at__northwind'], supersededAt: '2026-11-17T00:00:00Z' },
+  } }]);
+  const [item] = retrievedItems(merged, ['northwind']);
+  assert.match(item.text, /decided to stay at/, 'active in the user graph stays current even if an older session superseded it');
+  assert.match(item.history, /might leave/);
+  assert.equal(merged.entities.priya.description, '');
+});
+
+test('retrieveRequest: user scope sends no graph (the server reads the user\'s own); notebook scope sends the state', () => {
+  assert.deepEqual(retrieveRequest({ scope: 'user', notebookId: 'nb', query: 'q', state }), { scope: 'user', notebookId: 'nb', query: 'q' });
+  const legacy = retrieveRequest({ scope: 'notebook', notebookId: 'nb', query: 'q', state });
+  assert.equal(legacy.scope, 'notebook');
+  assert.deepEqual(Object.keys(legacy.state), ['entities', 'relations', 'entries']);
+  assert.throws(() => retrieveRequest({ scope: 'all', notebookId: 'nb', query: 'q', state }), /scope/);
 });
