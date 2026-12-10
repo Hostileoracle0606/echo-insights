@@ -31,6 +31,13 @@ export const PHRASING_SETS = {
     'Ask with a hesitant restart, like "so, um, what about...".',
     'Ask formally and precisely, as if checking a record.',
   ],
+  // Anchor set only (eval/anchor).
+  anchor: [
+    'Ask the way you would mention it to a friend over coffee.',
+    'Ask after a short pause, as if it just came back to you.',
+    'Ask with a touch of humour.',
+    'Ask in a matter-of-fact way while walking somewhere.',
+  ],
 };
 
 export class WorldDropped extends Error {

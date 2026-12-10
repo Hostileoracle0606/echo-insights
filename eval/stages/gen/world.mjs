@@ -25,7 +25,7 @@ function rng(seed) {
   };
 }
 
-const SPLIT_SALT = { train: 0x1000, val: 0x2000, test: 0x3000 };
+const SPLIT_SALT = { train: 0x1000, val: 0x2000, test: 0x3000, anchor: 0x4000 };
 
 const an = (word) => (/^[aeiou]/i.test(word) ? `an ${word}` : `a ${word}`);
 const slug = (s) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');

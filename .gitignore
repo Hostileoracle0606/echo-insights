@@ -62,3 +62,6 @@ test-runs/
 
 # Consented fidelity reference (owner-only; never commit)
 fidelity-reference/
+
+# Anchor drafts: the planted-answer key stays private until batches are recorded
+eval/anchor/drafts/key.json

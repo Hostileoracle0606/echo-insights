@@ -91,6 +91,13 @@ export const SHAPES = {
     'say what you half-remember and let Lumen complete it',
     'use precise, record-like wording ("on file", "as recorded")',
   ],
+  // Anchor set only (eval/anchor).
+  anchor: [
+    'name the place or occasion first, then the question',
+    'start with "Hang on"',
+    'end with a short guess of your own',
+    'tuck the question into the middle of the sentence',
+  ],
 };
 
 const shapeFor = (split, id) => {

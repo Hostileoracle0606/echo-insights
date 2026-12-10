@@ -66,7 +66,15 @@ export function validateAnchor(rows, { now = Date.now() } = {}) {
     else seen.add(r.id);
     if (!CLASSES[r.kind]) errs.push(`${at}: kind must be memory or alias`);
     else if (!CLASSES[r.kind].includes(r.verdictClass)) errs.push(`${at}: verdictClass must be one of ${CLASSES[r.kind].join('|')} for ${r.kind}`);
-    if (r.author !== 'human') errs.push(`${at}: author must be 'human'`);
+    // 'human': written entirely by a person. 'owner-confirmed': answer decided in code, wording drafted by a
+    // non-judge model, confirmed by the owner (README; spec G1 as decided 2026-12-10).
+    if (r.author === 'owner-confirmed') {
+      if (!isObj(r.draft)) errs.push(`${at}: owner-confirmed row needs draft provenance { labels, text }`);
+      else {
+        if (r.draft.labels !== 'code') errs.push(`${at}: draft labels must be 'code'`);
+        if (!isStr(r.draft.text)) errs.push(`${at}: draft text must name the model that wrote the wording`);
+      }
+    } else if (r.author !== 'human') errs.push(`${at}: author must be 'human' or 'owner-confirmed'`);
     const when = writtenAtError(r.writtenAt, now);
     if (when) errs.push(`${at}: ${when}`);
     if (!Array.isArray(r.history) || r.history.length === 0 || !r.history.every((h) => isObj(h) && Number.isInteger(h.session) && Array.isArray(h.turns) && h.turns.length > 0 && h.turns.every(isStr))) errs.push(`${at}: history must be [{ session, turns: string[] }]`);

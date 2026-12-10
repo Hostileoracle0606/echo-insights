@@ -23,11 +23,17 @@ const BONDS = ['friend', 'sister', 'brother', 'cousin', 'neighbour', 'old classm
 // test lines repeated val lines word for word apart from the name, and the cross-split leakage check flagged them.
 // How a just-met person came into the user's life.
 export const NEW_CONTEXTS = {
+  anchor: ['someone from the allotment society', 'a new member of the book group', 'the new barista on the corner', 'someone you met volunteering', 'a friend of your cousin', 'the new person on the bus route'],
   val: ['a new neighbour', 'someone new at work', 'a new climbing partner', 'a new flatmate', 'someone from a new evening class', 'a friend of a friend'],
   test: ["someone at a friend's barbecue", 'a new teammate on the five-a-side team', 'the new tenant downstairs', 'a parent at the school gate', 'someone from the new book club', 'a new volunteer at the food bank'],
 };
 // Everyday moments that say nothing about who a person is (used for ambiguous cases, and as colour for the others).
 export const MOMENTS = {
+  anchor: [
+    'brought you a cutting from their garden', 'is moving desks next week', 'got caught in the rain on the way over', 'taught you a new card game',
+    'is hosting a board game evening', 'locked themselves out this morning', 'recommended a new bakery', 'is learning the ukulele',
+    'helped you carry a sofa', 'forgot their umbrella at yours', 'is redecorating the hallway', 'sent you a recipe for soup',
+  ],
   val: [
     'sent you a funny photo', 'is coming over for dinner on Friday', 'lent you an umbrella', 'called you last night',
     'recommended a podcast', 'was in a great mood today', 'borrowed your bike pump', 'asked you for a lift on Saturday',

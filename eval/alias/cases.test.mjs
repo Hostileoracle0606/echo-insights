@@ -156,9 +156,10 @@ test('applyAliasNoise keeps protected strings, marks noised rows and is seeded',
 
 test('everyday moments and new-person contexts are disjoint per split, so val and test lines never share wording', () => {
   for (const sets of [MOMENTS, NEW_CONTEXTS]) {
-    assert.deepEqual(Object.keys(sets).sort(), ['test', 'val']);
-    assert.ok(sets.val.length >= 6 && sets.test.length >= 6);
-    assert.deepEqual(sets.val.filter((m) => sets.test.includes(m)), []);
+    assert.deepEqual(Object.keys(sets).sort(), ['anchor', 'test', 'val']);
+    const keys = Object.keys(sets);
+    for (const k of keys) assert.ok(sets[k].length >= 6, k);
+    for (const a of keys) for (const b of keys) if (a < b) assert.deepEqual(sets[a].filter((m) => sets[b].includes(m)), [], `${a}/${b}`);
   }
   const intents = (split, seed) => aliasCases(makeWorld({ seed, split })).map((c) => c.intent).join('\n');
   const val = intents('val', 10001);

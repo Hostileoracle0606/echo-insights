@@ -37,6 +37,15 @@ test('accepts a balanced fixture', () => {
   assert.deepEqual(validateAnchor([...balancedMemory(60), ...balancedAlias(60)]), []);
 });
 
+test('owner-confirmed rows need their draft provenance', () => {
+  const ok = validateAnchor([memRow(1, 'correct', { author: 'owner-confirmed', draft: { labels: 'code', text: 'gemini-2.5-flash' } })]);
+  assert.deepEqual(ok.filter((e) => /author|draft/.test(e)), []);
+  const bare = validateAnchor([memRow(1, 'correct', { author: 'owner-confirmed' })]);
+  assert.ok(bare.some((e) => /draft/.test(e)));
+  const modelLabels = validateAnchor([memRow(1, 'correct', { author: 'owner-confirmed', draft: { labels: 'gemini', text: 'gemini-2.5-flash' } })]);
+  assert.ok(modelLabels.some((e) => /labels must be 'code'/.test(e)));
+});
+
 test('rejects a row without author human', () => {
   const errs = validateAnchor([memRow(1, 'correct', { author: 'model' })]);
   assert.ok(errs.some((e) => /author/.test(e)));

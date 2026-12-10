@@ -1,16 +1,22 @@
-# Human anchor set
+# Anchor set
 
-120 human-written cases that every judge is calibrated against (Task 6) and that the leakage checks protect (Task 7). `anchor.jsonl` ships empty on purpose: people write the cases.
+120 cases that every judge is calibrated against (Task 6) and that the leakage checks protect (Task 7).
 
-## Rules for writing
+## How rows get here (decided by the owner, 2026-12-10)
+
+1. **Drafted.** `node eval/anchor/confirm-cli.mjs draft` builds worlds from an anchor-only name pool. Code decides every answer; Gemini (`gemini-2.5-flash`, never a judge) writes the sentences. About 10% of the proposed answers are deliberately wrong (planted); which ones is kept in `drafts/key.json` (git-ignored, don't open it before recording).
+2. **Confirmed by the owner.** Open each `drafts/confirm-batchN.html`, answer yes (the proposed answer is right) or no, and download the verdicts.
+3. **Recorded.** `node eval/anchor/confirm-cli.mjs record --batch N --verdicts <file>` refuses the batch unless you rejected at least 90% of its planted answers. Confirmed rows (never planted ones, never ones you said no to) are appended with `author: "owner-confirmed"` and their `draft` provenance.
+
+## Rules
 
 - Invented names only. Never use a real person, company or private detail.
-- Never paste generated text (model output, synthetic worlds, generator prompts). Every history, ask and label is written by a human. Every row says `author: "human"`.
-- Agents must not write or label anchor content.
+- A freehand row, written entirely by a person, says `author: "human"`. Never paste model output into one.
+- Agents must not write freehand rows or confirm drafts on the owner's behalf.
 
 ## Row format (one JSON object per line)
 
-`{ id, kind, verdictClass, author: "human", writtenAt, history: [{ session, turns: string[] }], ask, labels: [{ by: "owner"|"second", verdictClass, value }], resolved: { verdictClass, value } }`
+`{ id, kind, verdictClass, author: "human"|"owner-confirmed", draft?: { labels: "code", text: "<model>" }, writtenAt, history: [{ session, turns: string[] }], ask, labels: [{ by: "owner"|"second", verdictClass, value }], resolved: { verdictClass, value } }`
 
 Each label asserts a verdict class. Agreement and kappa are computed on those classes (value-level agreement is reported separately). `resolved` is the final label Task 6 calibrates against: with no second label, or agreeing labels, it carries the owner's class; on disagreement it carries the class agreed in discussion.
 
