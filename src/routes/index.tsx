@@ -1,3 +1,4 @@
+import { withEarlierSessions } from "@/lib/cross-session-memory";
 import { createFileRoute } from "@tanstack/react-router";
 import { Fragment, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -496,6 +497,8 @@ function Index() {
   // replay after a conflict, one reused request id per turn — is decided by
   // src/lib/turn-state/reducer.ts and carried out by its pipeline.
   const lastMergeRef = useRef<{ entryId: string; tempFollowUpId?: string } | null>(null);
+  // LM-130: the user's memory from earlier sessions, loaded once per session for extraction context.
+  const earlierMemoryRef = useRef<Parameters<typeof withEarlierSessions>[1]>(null);
 
   const mergeForCommit = useCallback(
     (transcript: string, payload: ExtractGraphResult) => {
@@ -505,7 +508,8 @@ function Index() {
       // contradiction detection depends on it. The cast narrows the extractor's
       // open `type: string` to the app's EntityType union, as before.
       const graphOnly = { ...payload, followUp: undefined } as ExtractedPayload;
-      const merged = mergeExtraction(prev, transcript, graphOnly);
+      const { known } = withEarlierSessions(prev, earlierMemoryRef.current);
+      const merged = mergeExtraction(prev, transcript, graphOnly, { known });
       const next = merged.next;
       stateRef.current = next;
       setState(next);
@@ -543,6 +547,7 @@ function Index() {
         setState(next);
       },
       getAnsweringFollowUp: () => stateRef.current.followUps.find((followUp) => !followUp.answered),
+      getEarlierMemory: () => earlierMemoryRef.current,
       mergeForCommit,
       onCommitted: ({ entryId, tempFollowUpId, ids }) => {
         const realEntryId = ids.entryId;
@@ -859,6 +864,10 @@ function Index() {
         if (cancelled) return;
         notebookIdRef.current = notebook.id;
         resetMemoryIndex();
+        // LM-130: fail-open — without it extraction just sees this session, as before.
+        void supabase.rpc("get_user_graph", { p_limit: 2000 }).then(({ data }) => {
+          if (!cancelled && data) earlierMemoryRef.current = data as Parameters<typeof withEarlierSessions>[1];
+        });
         // One consistent read: the domain-shaped state plus the revision the
         // first commit this session must supply as expectedRevision. No more
         // refresh-time clearState -- the commit module is now the only thing

@@ -3,6 +3,9 @@
  * steps the web app takes (src/lib/turn-state/web-adapter.ts), against the
  * local stack, as a throwaway user:
  *
+ *   open a notebook per session, as the app does (one notebook per
+ *   conversation; lib/providers/journal_provider.dart adopts that notebook's
+ *   own snapshot, so extraction sees only the session it is in) →
  *   save the turn → reload the notebook snapshot → local lexical retrieval
  *   (retrieveMemory) → compileExtractionContext → the runtime request body →
  *   the extraction Lambda in-process (authorizer first, real Gemini) →
@@ -10,14 +13,16 @@
  *   commit_notebook.
  *
  * Between sessions, scripted user actions call the RPCs the app's memory
- * controls call. Every state read goes back to the database, so a new session
- * is a client rebuilt from stored state only.
+ * controls call, on the entity as the user's merged memory (get_user_graph)
+ * holds it. Every state read goes back to the database, so a new session is a
+ * client rebuilt from stored state only.
  */
 import { randomUUID } from "node:crypto";
 
 import { compileExtractionContext, DEFAULT_EXTRACTION_TOKEN_BUDGET } from "@/lib/extraction-context";
 import type { ClientContext } from "@/lib/extract-graph";
 import { retrieveMemory } from "@/lib/journal-memory";
+import { withEarlierSessions } from "@/lib/cross-session-memory";
 import { DEFAULT_EXTRACTION_MODE, mergeExtraction } from "@/lib/journal-store";
 import type { JournalState } from "@/lib/journal-types";
 
@@ -141,7 +146,8 @@ export async function replayScenario({
   scenario: Scenario;
   env: Env;
   fetchImpl: Fetch;
-  takeSnapshot: (notebookId: string) => Promise<unknown>;
+  /** The user's whole memory: every session's notebook (snapshot.mjs takeUserSnapshot). */
+  takeSnapshot: () => Promise<unknown>;
   now?: () => Date;
   /** Optional per-turn report for the stage tracks (eval/stages); unused by eval/memory. */
   onTurn?: (turn: TurnReport) => Promise<void> | void;
@@ -172,7 +178,7 @@ export async function replayScenario({
     if (!response.ok) throw new Error(`${path.split("?")[0]} → ${response.status} ${text.slice(0, 200)}`);
     return text ? JSON.parse(text) : null;
   }
-  const loadSnapshot = async (): Promise<{ revision: number; state: JournalState }> => {
+  const loadSnapshot = async (notebookId: string): Promise<{ revision: number; state: JournalState }> => {
     const snap = await rest("rpc/get_notebook_snapshot", { body: { p_notebook_id: notebookId } });
     const raw = snap.state ?? {};
     return {
@@ -187,11 +193,20 @@ export async function replayScenario({
     };
   };
 
-  const [notebook] = await rest("notebooks", {
-    prefer: "return=representation",
-    body: { user_id: env.user.id, title: `memory eval: ${scenario.id}`, started_at: now().toISOString() },
-  });
-  const notebookId: string = notebook.id;
+  const openNotebook = async (sessionNumber: number): Promise<string> => {
+    const [notebook] = await rest("notebooks", {
+      prefer: "return=representation",
+      body: { user_id: env.user.id, title: `memory eval: ${scenario.id} s${sessionNumber}`, started_at: now().toISOString() },
+    });
+    return notebook.id;
+  };
+  // The user's merged memory, as the memory controls act on it: the
+  // remove/forget/edit RPCs are user-wide (they lock every notebook).
+  const loadUserMemory = async (): Promise<Pick<JournalState, "entities">> => {
+    const graph = await rest("rpc/get_user_graph", { body: { p_types: null, p_limit: 2000 } });
+    return { entities: Object.fromEntries((graph?.entities ?? []).map((e: { id: string; name: string }) => [e.id, e])) } as Pick<JournalState, "entities">;
+  };
+  const notebookIds: string[] = [];
 
   const deps = {
     supabaseUrl: env.supabaseUrl,
@@ -208,6 +223,12 @@ export async function replayScenario({
   for (const [index, session] of scenario.sessions.entries()) {
     const sessionNumber = index + 1;
     const sessionTurns: Array<{ role: "user"; text: string }> = [];
+    const notebookId = await openNotebook(sessionNumber);
+    // LM-130, as the app does at session start: the user's memory from earlier sessions, read once.
+    // LUMEN_CROSS_SESSION=0 replays the old behaviour (this session only) for comparisons.
+    const earlier = process.env.LUMEN_CROSS_SESSION === "0" ? null
+      : await rest("rpc/get_user_graph", { body: { p_types: null, p_limit: 2000 } });
+    notebookIds.push(notebookId);
     for (const [t, text] of session.turns.entries()) {
       const turnId = `${scenario.id}-s${sessionNumber}-t${t + 1}`;
       // As lib/services/transcript_store.dart saves a turn: insert, ignore a
@@ -217,11 +238,12 @@ export async function replayScenario({
         body: { notebook_id: notebookId, turn_id: turnId, speaker: "user", text,
           spoken_at: now().toISOString(), input: "typed" },
       });
-      const { revision, state } = await loadSnapshot();
-      const retrieval = await retrieveMemory(state, text, notebookId);
+      const { revision, state } = await loadSnapshot(notebookId);
+      const { contextState, known } = withEarlierSessions(state, earlier);
+      const retrieval = await retrieveMemory(contextState, text, notebookId);
       const compiled = compileExtractionContext({
         transcript: text,
-        state,
+        state: contextState,
         retrieval,
         recentTurns: sessionTurns,
         budget: DEFAULT_EXTRACTION_TOKEN_BUDGET,
@@ -261,7 +283,7 @@ export async function replayScenario({
         continue;
       }
       // The web adapter drops the extractor's follow-up: Gemini Live owns dialogue.
-      const { change } = mergeExtraction(state, text, { ...parsed.patch, followUp: undefined });
+      const { change } = mergeExtraction(state, text, { ...parsed.patch, followUp: undefined }, { known });
       const commitStarted = Date.now();
       const outcome = await rest("rpc/commit_notebook", {
         body: { p_notebook_id: notebookId, p_expected_revision: revision, p_request_id: randomUUID(), p_change: change },
@@ -274,15 +296,14 @@ export async function replayScenario({
           undeclaredEndpoints: [...new Set(undeclared)], patch: parsed.patch });
       }
       if (onTurn) {
-        const after = outcome?.status === "committed" ? (await loadSnapshot()).state : state;
+        const after = outcome?.status === "committed" ? (await loadSnapshot(notebookId)).state : state;
         await onTurn({ turnId, session: sessionNumber, text, patch: parsed.patch, extractionStatus: 200,
           commit: { status: outcome?.status ?? "unknown", code: outcome?.code ?? null }, before: state, after,
           latencyMs: { extraction: extractionMs, commit: commitMs } });
       }
     }
     for (const action of (scenario.actions ?? []).filter((a) => a.after_session === sessionNumber)) {
-      const { state } = await loadSnapshot();
-      const target = resolveEntity(state, action.name);
+      const target = resolveEntity(await loadUserMemory() as JournalState, action.name);
       if (!target) {
         actions.push({ ...action, entityId: null, outcome: "not_extracted" });
         continue;
@@ -297,11 +318,11 @@ export async function replayScenario({
     }
   }
 
-  const snapshot = await takeSnapshot(notebookId);
+  const snapshot = await takeSnapshot();
   return {
     snapshot,
-    notebookId,
+    notebookIds,
     meta: { scenario: scenario.id, extractorVersion: EXTRACTOR_VERSION, mode: DEFAULT_EXTRACTION_MODE,
-      model: "gemini-2.5-flash", turns, providerCalls, actions, lostTurns, extractedAt: now().toISOString() },
+      model: "gemini-2.5-flash", layout: "one notebook per session", turns, providerCalls, actions, lostTurns, extractedAt: now().toISOString() },
   };
 }
