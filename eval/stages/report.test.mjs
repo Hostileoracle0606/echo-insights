@@ -38,3 +38,50 @@ test('the report never prints a metric without its interval and sample size', ()
   assert.match(md, /synthetic/i);
   assert.match(md, /Extraction.*50%/s, 'largest failing stage named with its share');
 });
+
+test('judged metrics say exploratory, and per-slice tables show each writer family with its judge', () => {
+  const summary = {
+    synthetic: true, split: 'test', smoke: false, commit: 'abc1234', worlds: 3, queries: 5,
+    metrics: { 'End to end · answer accuracy (all questions)': { value: 0.2, lo: 0, hi: 0.5, n: 5, histories: 3, judged: true } },
+    attribution: attributionShares(rows, { resamples: 200, seed: 1 }),
+    roles: { writers: ['anthropic', 'openai'], judges: ['codex', 'claude'], subjects: ['gemini-2.5-flash'], override: null, exploratory: true, leniency: { codex: 0.6 } },
+    slices: {
+      anthropic: { n: 4, correct: 0.25, judges: ['codex'], exploratory: true },
+      openai: { n: 1, correct: 1, judges: ['claude'], exploratory: true },
+    },
+  };
+  const md = renderReport(summary);
+  const line = md.split('\n').find((l) => l.includes('answer accuracy'));
+  assert.match(line, /exploratory/);
+  assert.match(md, /Per writer family/);
+  const row = md.split('\n').find((l) => l.startsWith('| anthropic'));
+  assert.match(row, /codex/);
+  assert.match(row, /exploratory/);
+  assert.match(md, /Leniency.*codex/s);
+});
+
+import { judgeKindOf, typedRelationName } from './report.mjs';
+
+test('B4: the typed relation metric names its real judges and has its own judge kind', () => {
+  const name = typedRelationName(['codex', 'claude']);
+  assert.doesNotMatch(name, /Claude-judged/);
+  assert.match(name, /judged by codex and claude/);
+  assert.equal(judgeKindOf(name), 'stage-relation');
+  assert.equal(judgeKindOf('End to end · answer accuracy (all questions)'), 'stage');
+});
+
+test('B4: each judged metric shows its own status; a calibrated answer judge never makes typed F1 calibrated', () => {
+  const summary = {
+    synthetic: true, split: 'test', smoke: false, commit: 'abc1234', worlds: 3, queries: 5,
+    metrics: {
+      'End to end · answer accuracy (all questions)': { value: 0.2, lo: 0, hi: 0.5, n: 5, histories: 3, judged: true, exploratory: false },
+      [typedRelationName(['codex'])]: { value: 0.7, lo: 0.5, hi: 0.9, n: 5, histories: 3, judged: true, exploratory: true },
+    },
+    attribution: attributionShares(rows, { resamples: 200, seed: 1 }),
+    roles: { writers: ['anthropic'], judges: ['codex'], subjects: ['gemini-2.5-flash'], override: null, exploratory: false, leniency: { 'codex (gpt-6-luna)': 0.6 }, leniencyKind: 'stage' },
+  };
+  const md = renderReport(summary);
+  assert.doesNotMatch(md.split('\n').find((l) => l.includes('answer accuracy')), /exploratory/);
+  assert.match(md.split('\n').find((l) => l.includes('relation F1 (typed')), /exploratory/);
+  assert.match(md, /Leniency on the shared stage anchor items/);
+});

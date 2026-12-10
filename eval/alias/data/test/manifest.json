@@ -1,0 +1,228 @@
+{
+  "synthetic": true,
+  "split": "test",
+  "smoke": false,
+  "purpose": "eval",
+  "generatorCommit": "1bbd012",
+  "source": {
+    "worlds": "test/worlds.jsonl",
+    "worldsSha256": "830962bcde4b9000c8471880cfc08422ea49afab9812cc29a6969ff403640475",
+    "worldCount": 100,
+    "note": "feat/reranker eval/stages/data (git archive)"
+  },
+  "writer": "Claude (opus) via Claude Code headless and Codex via codex exec, both on the owner's plans; one call per world",
+  "seeds": {
+    "perWorld": "world.seed",
+    "perKind": 2
+  },
+  "counts": {
+    "worlds": 100,
+    "cases": 800,
+    "byKind": {
+      "same": 200,
+      "ambiguous": 200,
+      "pick": 200,
+      "new": 200
+    },
+    "byVariant": {
+      "same:grew_up_in": 24,
+      "ambiguous:no-context": 200,
+      "pick:bond": 70,
+      "new:namesake": 100,
+      "pick:role": 86,
+      "new:stranger": 100,
+      "same:bond": 71,
+      "same:role": 73,
+      "pick:helps_with": 4,
+      "same:helps_with": 13,
+      "pick:grew_up_in": 13,
+      "same:lives_in": 8,
+      "same:works_at": 11,
+      "pick:works_at": 22,
+      "pick:lives_in": 5
+    }
+  },
+  "familyLoss": {
+    "same": {
+      "generated": 200,
+      "kept": 200
+    },
+    "pick": {
+      "generated": 200,
+      "kept": 200
+    },
+    "new": {
+      "generated": 200,
+      "kept": 200
+    },
+    "ambiguous": {
+      "generated": 200,
+      "kept": 200
+    }
+  },
+  "droppedCases": [],
+  "leakage": "clean",
+  "heldOutLeakage": "clean",
+  "heldOutNameCollisions": "clean",
+  "version": "test@ec34b8433f53",
+  "previousVersion": null,
+  "writers": [
+    {
+      "family": "anthropic",
+      "model": "opus",
+      "share": 0.81
+    },
+    {
+      "family": "openai",
+      "model": "gpt-6-luna",
+      "share": 0.19
+    }
+  ],
+  "writerCalls": 0,
+  "judges": [
+    {
+      "role": "qa",
+      "family": "alibaba",
+      "model": "qwen2.5:1.5b",
+      "via": "NeMo Data Designer 1.1.0 judge column on Ollama",
+      "exploratory": true
+    },
+    {
+      "role": "primary",
+      "writerFamily": "anthropic",
+      "kind": "alias",
+      "backend": "codex",
+      "model": "gpt-6-luna",
+      "exploratory": true
+    },
+    {
+      "role": "primary",
+      "writerFamily": "openai",
+      "kind": "alias",
+      "backend": "claude",
+      "model": "opus",
+      "exploratory": true
+    }
+  ],
+  "roleChecks": [
+    {
+      "writer": "anthropic",
+      "ok": true,
+      "violations": [],
+      "override": null
+    },
+    {
+      "writer": "openai",
+      "ok": true,
+      "violations": [],
+      "override": null
+    }
+  ],
+  "speechNoise": {
+    "rate": 0.3,
+    "noisedCases": 236
+  },
+  "promptSha256": "de2678ac8ead04757d5509e4e980a8f7e08a2d02ef53e25843360962ca1cb987",
+  "labelSources": [
+    "code"
+  ],
+  "labelDepth": 0,
+  "inputDepth": 1,
+  "inputFromProductionPipeline": false,
+  "upstream": [],
+  "qa": {
+    "status": "done",
+    "judge": {
+      "family": "alibaba",
+      "model": "qwen2.5:1.5b"
+    },
+    "rubricSha256": "2f1e98c5552cbbe7a10eaedc7738f37feb65f093d3fbd93c163006777a703fba",
+    "rows": 800,
+    "passed": 494,
+    "validatorFailed": 0,
+    "disagreements": 306,
+    "disagree": 182,
+    "unclear": 121,
+    "noVerdict": 3,
+    "byKind": {
+      "same": {
+        "rows": 200,
+        "passed": 182,
+        "agree": 182,
+        "disagree": 11,
+        "unclear": 6,
+        "no-verdict": 1,
+        "validatorFailed": 0
+      },
+      "ambiguous": {
+        "rows": 200,
+        "passed": 40,
+        "agree": 40,
+        "disagree": 65,
+        "unclear": 95,
+        "no-verdict": 0,
+        "validatorFailed": 0
+      },
+      "pick": {
+        "rows": 200,
+        "passed": 175,
+        "agree": 175,
+        "disagree": 20,
+        "unclear": 4,
+        "no-verdict": 1,
+        "validatorFailed": 0
+      },
+      "new": {
+        "rows": 200,
+        "passed": 97,
+        "agree": 97,
+        "disagree": 86,
+        "unclear": 16,
+        "no-verdict": 1,
+        "validatorFailed": 0
+      }
+    }
+  },
+  "labelReview": {
+    "source": "all kept cases, proportionalSample by kind",
+    "version": "test@ec34b8433f53",
+    "batchSize": 50,
+    "batches": [
+      "review-sample-batch1.json",
+      "review-sample-batch2.json",
+      "review-sample-batch3.json",
+      "review-sample-batch4.json"
+    ],
+    "pages": [
+      "review-batch1.html",
+      "review-batch2.html",
+      "review-batch3.html",
+      "review-batch4.html"
+    ],
+    "record": "node eval/stages/gen/review-cli.mjs record --dir <this dir> --batch N --verdicts <file>"
+  },
+  "adjudicationQueue": {
+    "source": "disagreements.json",
+    "version": "test@ec34b8433f53",
+    "items": 306,
+    "batches": [
+      "adjudication-batch1.json",
+      "adjudication-batch2.json",
+      "adjudication-batch3.json",
+      "adjudication-batch4.json",
+      "adjudication-batch5.json",
+      "adjudication-batch6.json",
+      "adjudication-batch7.json"
+    ],
+    "pages": [
+      "adjudication-batch1.html",
+      "adjudication-batch2.html",
+      "adjudication-batch3.html",
+      "adjudication-batch4.html",
+      "adjudication-batch5.html",
+      "adjudication-batch6.html",
+      "adjudication-batch7.html"
+    ],
+    "note": "judge-vs-code-label disagreements; outcome never feeds the label-error estimate; wrong rows are regenerated, never edited"
+  }
+}

@@ -1,0 +1,111 @@
+{
+  "synthetic": true,
+  "split": "test",
+  "smoke": false,
+  "generatorCommit": "e574879",
+  "writer": "Claude (opus) via Claude Code headless on the owner's plan",
+  "seeds": {
+    "start": 20001,
+    "requested": 3
+  },
+  "counts": {
+    "worlds": 3,
+    "queries": 10,
+    "answerable": 10,
+    "byFamily": {
+      "distractor": 1,
+      "paraphrase": 2,
+      "multi_hop": 2,
+      "temporal_change": 4,
+      "contradiction": 1
+    }
+  },
+  "droppedWorlds": [],
+  "removedDuplicateQueries": [],
+  "leakage": "clean",
+  "stoppedByPlanLimit": null,
+  "version": "canary-1",
+  "writers": [
+    {
+      "family": "anthropic",
+      "model": "opus",
+      "share": 1
+    }
+  ],
+  "judges": [
+    {
+      "role": "primary",
+      "writerFamily": "anthropic",
+      "kind": "stage",
+      "backend": "codex",
+      "model": "gpt-6-luna"
+    }
+  ],
+  "promptSha256": "c0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ff",
+  "labelDepth": 1,
+  "inputDepth": 1,
+  "inputFromProductionPipeline": false,
+  "labelSources": [
+    "model"
+  ],
+  "evaluatedOn": "model",
+  "purpose": "eval",
+  "upstream": [],
+  "familyLoss": {
+    "distractor": {
+      "generated": 3,
+      "kept": 1
+    },
+    "paraphrase": {
+      "generated": 2,
+      "kept": 2
+    },
+    "multi_hop": {
+      "generated": 2,
+      "kept": 2
+    },
+    "temporal_change": {
+      "generated": 4,
+      "kept": 4
+    },
+    "contradiction": {
+      "generated": 1,
+      "kept": 1
+    }
+  },
+  "review": {
+    "perFamily": {
+      "distractor": {
+        "ok": 10,
+        "wrong": 0,
+        "unreviewed": 0,
+        "of": 10
+      },
+      "paraphrase": {
+        "ok": 20,
+        "wrong": 0,
+        "unreviewed": 0,
+        "of": 20
+      },
+      "multi_hop": {
+        "ok": 20,
+        "wrong": 0,
+        "unreviewed": 0,
+        "of": 20
+      },
+      "temporal_change": {
+        "ok": 40,
+        "wrong": 0,
+        "unreviewed": 0,
+        "of": 40
+      },
+      "contradiction": {
+        "ok": 10,
+        "wrong": 0,
+        "unreviewed": 0,
+        "of": 10
+      }
+    },
+    "wrongIds": []
+  }
+}

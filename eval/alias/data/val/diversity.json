@@ -1,0 +1,69 @@
+{
+  "backend": "builtin",
+  "n": 312,
+  "familySkew": [
+    {
+      "family": "same",
+      "lossRate": 0.0,
+      "overall": 0.0,
+      "alarm": false
+    },
+    {
+      "family": "pick",
+      "lossRate": 0.0,
+      "overall": 0.0,
+      "alarm": false
+    },
+    {
+      "family": "new",
+      "lossRate": 0.0,
+      "overall": 0.0,
+      "alarm": false
+    },
+    {
+      "family": "ambiguous",
+      "lossRate": 0.0,
+      "overall": 0.0,
+      "alarm": false
+    }
+  ],
+  "siblingMix": {
+    "split": "test",
+    "p": 1.0,
+    "skipped": []
+  },
+  "skewOk": true,
+  "checks": [
+    {
+      "name": "matched:distinct2",
+      "p": 0.9332,
+      "flagged": false,
+      "failed": false
+    },
+    {
+      "name": "matched:meanLength",
+      "p": 0.95155,
+      "flagged": false,
+      "failed": false
+    },
+    {
+      "name": "matched:embeddingSpread",
+      "p": 0.93895,
+      "flagged": false,
+      "failed": false
+    },
+    {
+      "name": "mix:aliasKind",
+      "p": 1.0,
+      "flagged": false,
+      "failed": false
+    },
+    {
+      "name": "mix:family-vs-test",
+      "p": 1.0,
+      "flagged": false,
+      "failed": false
+    }
+  ],
+  "status": "ok"
+}

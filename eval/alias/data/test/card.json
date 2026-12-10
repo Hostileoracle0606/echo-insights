@@ -1,0 +1,177 @@
+{
+  "summary": {
+    "split": "test",
+    "smoke": false,
+    "synthetic": true,
+    "purpose": "eval",
+    "generatorCommit": "1bbd012"
+  },
+  "version": "test@ec34b8433f53",
+  "writers": [
+    {
+      "family": "anthropic",
+      "model": "opus",
+      "share": 0.81
+    },
+    {
+      "family": "openai",
+      "model": "gpt-6-luna",
+      "share": 0.19
+    }
+  ],
+  "judges": [
+    {
+      "role": "qa",
+      "family": "alibaba",
+      "model": "qwen2.5:1.5b",
+      "via": "NeMo Data Designer 1.1.0 judge column on Ollama",
+      "exploratory": true
+    },
+    {
+      "role": "primary",
+      "writerFamily": "anthropic",
+      "kind": "alias",
+      "backend": "codex",
+      "model": "gpt-6-luna",
+      "exploratory": true
+    },
+    {
+      "role": "primary",
+      "writerFamily": "openai",
+      "kind": "alias",
+      "backend": "claude",
+      "model": "opus",
+      "exploratory": true
+    }
+  ],
+  "lineage": {
+    "labelDepth": 0,
+    "inputDepth": 1,
+    "inputFromProductionPipeline": false,
+    "labelSources": [
+      "code"
+    ],
+    "evaluatedOn": null,
+    "promptSha256": "de2678ac8ead04757d5509e4e980a8f7e08a2d02ef53e25843360962ca1cb987"
+  },
+  "counts": {
+    "worlds": 100,
+    "cases": 800,
+    "byKind": {
+      "same": 200,
+      "ambiguous": 200,
+      "pick": 200,
+      "new": 200
+    },
+    "byVariant": {
+      "same:grew_up_in": 24,
+      "ambiguous:no-context": 200,
+      "pick:bond": 70,
+      "new:namesake": 100,
+      "pick:role": 86,
+      "new:stranger": 100,
+      "same:bond": 71,
+      "same:role": 73,
+      "pick:helps_with": 4,
+      "same:helps_with": 13,
+      "pick:grew_up_in": 13,
+      "same:lives_in": 8,
+      "same:works_at": 11,
+      "pick:works_at": 22,
+      "pick:lives_in": 5
+    }
+  },
+  "filters": {
+    "familyLoss": {
+      "same": {
+        "generated": 200,
+        "kept": 200
+      },
+      "pick": {
+        "generated": 200,
+        "kept": 200
+      },
+      "new": {
+        "generated": 200,
+        "kept": 200
+      },
+      "ambiguous": {
+        "generated": 200,
+        "kept": 200
+      }
+    },
+    "removedDuplicateQueries": 0,
+    "droppedWorlds": 0,
+    "leakage": "clean"
+  },
+  "labelError": {
+    "status": "unreviewed"
+  },
+  "upstream": [],
+  "uncertaintyFloor": 0,
+  "splitHashes": {
+    "cases.jsonl": "ec34b8433f53d6101c096c9ef1b9b4d923b6e36b1348ba5c40c0ca1c8f3adc6a"
+  },
+  "fidelity": null,
+  "anchor": {
+    "path": "eval/anchor/anchor.jsonl",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "rows": 0,
+    "byKind": {}
+  },
+  "calibration": null,
+  "qa": {
+    "status": "done",
+    "judge": {
+      "family": "alibaba",
+      "model": "qwen2.5:1.5b"
+    },
+    "rubricSha256": "2f1e98c5552cbbe7a10eaedc7738f37feb65f093d3fbd93c163006777a703fba",
+    "rows": 800,
+    "passed": 494,
+    "validatorFailed": 0,
+    "disagreements": 306,
+    "disagree": 182,
+    "unclear": 121,
+    "noVerdict": 3,
+    "byKind": {
+      "same": {
+        "rows": 200,
+        "passed": 182,
+        "agree": 182,
+        "disagree": 11,
+        "unclear": 6,
+        "no-verdict": 1,
+        "validatorFailed": 0
+      },
+      "ambiguous": {
+        "rows": 200,
+        "passed": 40,
+        "agree": 40,
+        "disagree": 65,
+        "unclear": 95,
+        "no-verdict": 0,
+        "validatorFailed": 0
+      },
+      "pick": {
+        "rows": 200,
+        "passed": 175,
+        "agree": 175,
+        "disagree": 20,
+        "unclear": 4,
+        "no-verdict": 1,
+        "validatorFailed": 0
+      },
+      "new": {
+        "rows": 200,
+        "passed": 97,
+        "agree": 97,
+        "disagree": 86,
+        "unclear": 16,
+        "no-verdict": 1,
+        "validatorFailed": 0
+      }
+    }
+  },
+  "warnings": []
+}

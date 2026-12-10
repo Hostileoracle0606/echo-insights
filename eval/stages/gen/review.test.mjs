@@ -49,3 +49,60 @@ test('the review page embeds the sample and is labelled synthetic', () => {
   assert.match(html, /<script>/);
   assert.ok(!html.includes('</script><script'), 'sample JSON cannot break out of its script tag');
 });
+
+import { proportionalSample } from './review.mjs';
+
+function sizedRecords(sizes) {
+  return Object.entries(sizes).map(([family, n], r) => ({
+    world: {
+      id: `w${r}`, finalGraph: { entities: [{ id: 'e', name: 'E' }] },
+      queries: Array.from({ length: n }, (_, i) => ({ id: `${family}-${i}`, family, intent: 'i', answer: 'a', answerable: true, gold: [{ entityId: 'e', relevance: 2 }] })),
+    },
+    written: { turns: [{ session: 1, text: 't' }], queries: Array.from({ length: n }, (_, i) => ({ id: `${family}-${i}`, text: 'q' })) },
+  }));
+}
+
+test('proportionalSample allocates a batch of 50 by kept counts, seeded, batches disjoint', () => {
+  const recs = sizedRecords({ big: 90, small: 10 });
+  const s = proportionalSample(recs, { batch: 50, seed: 7 });
+  const count = (sample, f) => sample.filter((x) => x.family === f).length;
+  assert.equal(s.length, 50);
+  assert.equal(count(s, 'big'), 45);
+  assert.equal(count(s, 'small'), 5);
+  assert.deepEqual(s, proportionalSample(recs, { batch: 50, seed: 7 }));
+  const s2 = proportionalSample(recs, { batch: 50, seed: 7, index: 2 });
+  const ids1 = new Set(s.map((x) => x.queryId));
+  assert.ok(s2.every((x) => !ids1.has(x.queryId)));
+});
+
+test('proportionalSample gives every family present at least one item', () => {
+  const s = proportionalSample(sizedRecords({ big: 1000, tiny: 2 }), { batch: 50, seed: 1 });
+  assert.ok(s.some((x) => x.family === 'tiny'));
+  assert.equal(s.length, 50);
+});
+
+test('proportionalSample never samples removed queries and allocates on kept counts', () => {
+  const recs = sizedRecords({ big: 50, small: 50 });
+  const exclude = Array.from({ length: 40 }, (_, i) => `big-${i}`);
+  const s = proportionalSample(recs, { batch: 50, seed: 3, exclude });
+  assert.ok(s.every((x) => !exclude.includes(x.queryId)));
+  assert.equal(s.filter((x) => x.family === 'big').length, 8); // 10 of 60 kept: 8.3 of 50
+  assert.equal(s.filter((x) => x.family === 'small').length, 42);
+});
+
+import { applyReview, batchDoc } from './review.mjs';
+
+test('A1: a batch file carries the version it was sampled from, and record refuses another version', () => {
+  const recs = sizedRecords({ big: 90, small: 10 });
+  const items = proportionalSample(recs, { batch: 50, seed: 1, index: 1 });
+  const doc = batchDoc('test@aaaaaaaaaaaa', items);
+  assert.equal(doc.version, 'test@aaaaaaaaaaaa');
+  const verdicts = Object.fromEntries(items.map((s) => [s.queryId, { verdict: 'ok' }]));
+  const ok = applyReview({ version: 'test@aaaaaaaaaaaa' }, doc, verdicts, { batch: '1' });
+  assert.equal(ok.manifest.review.version, 'test@aaaaaaaaaaaa');
+  assert.equal(ok.manifest.review.sampled, 50);
+  assert.throws(() => applyReview({ version: 'test@bbbbbbbbbbbb' }, doc, verdicts, { batch: '1' }), /sampled from test@aaaaaaaaaaaa, but this split is now test@bbbbbbbbbbbb/);
+  assert.throws(() => applyReview({ version: 'test@aaaaaaaaaaaa' }, items, verdicts, { batch: '1' }), /no version stamp/, 'a legacy unstamped array is refused');
+  assert.throws(() => applyReview(ok.manifest, doc, verdicts, { batch: '1' }), /already recorded/);
+  assert.throws(() => batchDoc(undefined, items), /no version/);
+});

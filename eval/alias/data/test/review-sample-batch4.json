@@ -1,0 +1,1190 @@
+{
+  "version": "test@ec34b8433f53",
+  "batch": 4,
+  "items": [
+    {
+      "worldId": "test-20090",
+      "queryId": "test-20090-a2",
+      "family": "ambiguous",
+      "intent": "code label: ambiguous → can't tell which Orson",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Ysolde Vandermeer (works as a physiotherapist; is the user's friend)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Margaux Elphick (works as an accountant; is the user's coworker)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Orson Blythe (works as a carpenter; is the user's coworker; works at Glasswing Theatre)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Orson Jardine (works as a carpenter; is the user's climbing partner)"
+        }
+      ],
+      "question": "Good news, like, Orson found the scarf I lost, so I'm not out a scarf after all.",
+      "answer": "can't tell which Orson",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20032",
+      "queryId": "test-20032-a8",
+      "family": "ambiguous",
+      "intent": "code label: ambiguous → can't tell which Ursula",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Orson Bexley (works as a data analyst; is the user's sister; grew up in Ravensby)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Ursula Fenwick (works as a data analyst; is the user's climbing partner; grew up in Ravensdale)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Ursula Marchetti (works as an accountant; is the user's coworker)"
+        }
+      ],
+      "question": "Apparently Ursula is repainting their kitchen at the moment.",
+      "answer": "can't tell which Ursula",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20045",
+      "queryId": "test-20045-a8",
+      "family": "ambiguous",
+      "intent": "code label: ambiguous → can't tell which Clementine",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Dorian Osei (works as a nurse; is the user's climbing partner)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Eulalie Hargreaves (works as a nurse; is the user's sister; works at Alderglen Insurance; lives in Otterburn)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Clementine Fenwick (works as a carpenter; is the user's coworker; works at Fieldstone Architects)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Clementine Tolliver (works as an architect; is the user's climbing partner)"
+        }
+      ],
+      "question": "Clementine is planning a trip to the coast, and honestly it sounds lovely.",
+      "answer": "can't tell which Clementine",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20066",
+      "queryId": "test-20066-a5",
+      "family": "ambiguous",
+      "intent": "code label: ambiguous → can't tell which Gwendolyn",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Aisling Ellingham (works as a librarian; is the user's coworker; lives in Juniper Cove)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Gwendolyn Uematsu (works as a data analyst; is the user's brother; works at Kestrelworks Theatre)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Gwendolyn Elphick (works as a chef; is the user's sister)"
+        }
+      ],
+      "question": "Gwendolyn is training for a half marathon, which honestly makes me feel a bit lazy.",
+      "answer": "can't tell which Gwendolyn",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20032",
+      "queryId": "test-20032-a4",
+      "family": "ambiguous",
+      "intent": "code label: ambiguous → can't tell which Ursula",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Orson Bexley (works as a data analyst; is the user's sister; grew up in Ravensby)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Ursula Fenwick (works as a data analyst; is the user's climbing partner; grew up in Ravensdale)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Ursula Marchetti (works as an accountant; is the user's coworker)"
+        }
+      ],
+      "question": "I heard Ursula started a pottery course, which sounds kind of lovely actually.",
+      "answer": "can't tell which Ursula",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20018",
+      "queryId": "test-20018-a2",
+      "family": "ambiguous",
+      "intent": "code label: ambiguous → can't tell which Valentin",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Valentin Elphick (works as a sound engineer; is the user's climbing partner; works at Fieldstone Robotics; grew up in Thornbury)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Ysolde Zabini (works as a carpenter; is the user's sister; grew up in Thornby)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Valentin Blythe (works as an architect; is the user's neighbour)"
+        }
+      ],
+      "question": "Valentin found the scarf I lost, which is such a relief.",
+      "answer": "can't tell which Valentin",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20064",
+      "queryId": "test-20064-a4",
+      "family": "ambiguous",
+      "intent": "code label: ambiguous → can't tell which Annika",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Eulalie Achterberg (works as an architect; is the user's coworker; grew up in Thornbury)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Annika Penrose (works as a carpenter; is the user's cousin; lives in Nethercott; grew up in Thornby)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Annika Strand (works as a chef; is the user's friend)"
+        }
+      ],
+      "question": "you know, Annika sent me a voice note that went on forever.",
+      "answer": "can't tell which Annika",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20082",
+      "queryId": "test-20082-a6",
+      "family": "ambiguous",
+      "intent": "code label: ambiguous → can't tell which Annika",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Benedikt Bexley (works as a sound engineer; is the user's brother)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Philippa Marchetti (works as a chef; is the user's brother; is helping you with the allotment shed)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Annika Inglis (works as a teacher; is the user's coworker; works at Larkspur Architects)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Annika Dunstan (works as a data analyst; is the user's climbing partner)"
+        }
+      ],
+      "question": "Annika fixed my squeaky gate today and I can't believe what a difference it makes. No more wincing every time it opens.",
+      "answer": "can't tell which Annika",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20027",
+      "queryId": "test-20027-a8",
+      "family": "ambiguous",
+      "intent": "code label: ambiguous → can't tell which Rafferty",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Evander Quayle (works as a pharmacist; is the user's old classmate)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Rafferty Darrow (works as a pharmacist; is the user's climbing partner; works at Larkspur Roastery; lives in Fennimore)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Rafferty Inglis (works as an architect; is the user's brother)"
+        }
+      ],
+      "question": "so— Rafferty cancelled the cinema plans, so I ended up with a free evening.",
+      "answer": "can't tell which Rafferty",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20005",
+      "queryId": "test-20005-a5",
+      "family": "ambiguous",
+      "intent": "code label: ambiguous → can't tell which Dorian",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Dorian Fenwick (works as an accountant; is the user's brother; grew up in Thornbury; is helping you with the family history archive)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Barnaby Osei (works as a paramedic; is the user's coworker; grew up in Thornby)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Dorian Zabini (works as a pharmacist; is the user's old classmate)"
+        }
+      ],
+      "question": "Dorian fixed my squeaky gate today",
+      "answer": "can't tell which Dorian",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20019",
+      "queryId": "test-20019-a4",
+      "family": "ambiguous",
+      "intent": "code label: ambiguous → can't tell which Orson",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Margaux Inglis (works as a carpenter; is the user's coworker; grew up in Ravensby)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Dashiell Ellingham (works as a paramedic; is the user's cousin; grew up in Ravensdale)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Orson Rutherford (works as a sound engineer; is the user's coworker; works at Everbright Roastery)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Orson Bexley (works as a sound engineer; is the user's climbing partner)"
+        }
+      ],
+      "question": "Orson is repainting the kitchen at the moment, apparently. I keep forgetting to ask what colour.",
+      "answer": "can't tell which Orson",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20064",
+      "queryId": "test-20064-a8",
+      "family": "ambiguous",
+      "intent": "code label: ambiguous → can't tell which Annika",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Eulalie Achterberg (works as an architect; is the user's coworker; grew up in Thornbury)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Annika Penrose (works as a carpenter; is the user's cousin; lives in Nethercott; grew up in Thornby)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Annika Strand (works as a chef; is the user's friend)"
+        }
+      ],
+      "question": "Annika is planning a trip to the coast.",
+      "answer": "can't tell which Annika",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20095",
+      "queryId": "test-20095-a3",
+      "family": "ambiguous",
+      "intent": "code label: ambiguous → can't tell which Fintan",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Fintan Osei (works as a carpenter; is the user's sister; is helping you with the allotment shed)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Ursula Arkwright (works as a sound engineer; is the user's old classmate; lives in Otterburn)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Fintan Achterberg (works as a paramedic; is the user's climbing partner)"
+        }
+      ],
+      "question": "like, Fintan dropped off some homemade jam today, which was such a lovely surprise.",
+      "answer": "can't tell which Fintan",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20038",
+      "queryId": "test-20038-a8",
+      "family": "new",
+      "intent": "code label: new → a new person",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Ilse Uematsu (works as a data analyst; is the user's brother; is helping you with the allotment shed; grew up in Thornbury)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Dorian Lockhart (works as a teacher; is the user's coworker; grew up in Thornby)"
+        }
+      ],
+      "question": "I met Hamish for the first time today, he's a new teammate on the five-a-side team and works as a teacher.",
+      "answer": "a new person",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20027",
+      "queryId": "test-20027-a6",
+      "family": "new",
+      "intent": "code label: new → a new person",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Evander Quayle (works as a pharmacist; is the user's old classmate)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Rafferty Darrow (works as a pharmacist; is the user's climbing partner; works at Larkspur Roastery; lives in Fennimore)"
+        }
+      ],
+      "question": "I met someone new today at the new book club, Gwendolyn, and she works as a data analyst.",
+      "answer": "a new person",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20011",
+      "queryId": "test-20011-a8",
+      "family": "new",
+      "intent": "code label: new → a new person",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Hamish Fenwick (works as a carpenter; is the user's friend; grew up in Westmoor; is helping you with the mural commission)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Ysolde Arkwright (works as an accountant; is the user's cousin; grew up in Westmere)"
+        }
+      ],
+      "question": "I met a new person at the book club today, and he's also called Hamish, a different Hamish from the one I already know, and he works as a data analyst.",
+      "answer": "a new person",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20069",
+      "queryId": "test-20069-a7",
+      "family": "new",
+      "intent": "code label: new → a new person",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Evander Bexley (works as an architect; is the user's friend)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Winifred Dunstan (works as a data analyst; is the user's friend; lives in Lowther Green)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Clementine Hargreaves (works as an architect; is the user's coworker; works at Fieldstone Architects)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Clementine Northam (works as a carpenter; is the user's climbing partner)"
+        }
+      ],
+      "question": "I met someone called Fintan for the very first time today at the new book club, and it turns out he works as a carpenter.",
+      "answer": "a new person",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20075",
+      "queryId": "test-20075-a5",
+      "family": "new",
+      "intent": "code label: new → a new person",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Fintan Fenwick (works as a data analyst; is the user's brother)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Orson Northam (works as a carpenter; is the user's old classmate; lives in Gullsworth; is helping you with the allotment shed)"
+        }
+      ],
+      "question": "I met Eulalie for the very first time today, a new teammate on the five-a-side team, and she works as a teacher.",
+      "answer": "a new person",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20024",
+      "queryId": "test-20024-a6",
+      "family": "new",
+      "intent": "code label: new → a new person",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Fintan Uematsu (works as a chef; is the user's sister; grew up in Ravensby)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Evander Fenwick (works as a pharmacist; is the user's friend; grew up in Ravensdale; works at Kestrelworks Insurance)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Gwendolyn Blythe (works as a librarian; is the user's coworker; works at Fieldstone Roastery)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Gwendolyn Crowther (works as a librarian; is the user's climbing partner)"
+        }
+      ],
+      "question": "I met a different Evander for the very first time today at the new book club; he’s a carpenter.",
+      "answer": "a new person",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20003",
+      "queryId": "test-20003-a6",
+      "family": "new",
+      "intent": "code label: new → a new person",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Tobiah Tolliver (works as a nurse; is the user's old classmate; lives in Pellingham)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Fintan Achterberg (works as a chef; is the user's cousin; is helping you with the violin restoration)"
+        }
+      ],
+      "question": "I met a different Fintan for the very first time today; he’s the new tenant downstairs and works as a physiotherapist.",
+      "answer": "a new person",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20004",
+      "queryId": "test-20004-a8",
+      "family": "new",
+      "intent": "code label: new → a new person",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Dorian Jardine (works as a sound engineer; is the user's neighbour)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Ysolde Osei (works as a pharmacist; is the user's neighbour; is helping you with the recipe zine; lives in Quillmoor)"
+        }
+      ],
+      "question": "I met Barnaby for the first time today, he's a new teammate on the five-a-side team, and it turns out he works as a nurse.",
+      "answer": "a new person",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20049",
+      "queryId": "test-20049-a4",
+      "family": "new",
+      "intent": "code label: new → a new person",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Philippa Cavendish (works as a chef; is the user's friend; grew up in Calder; is helping you with the beekeeping setup; works at Alderglen Insurance)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Lysander Quayle (works as a teacher; is the user's coworker; grew up in Caldwell)"
+        }
+      ],
+      "question": "I met someone new at the school gate today, another parent called Orson. First time we'd ever spoken, and it turns out he's a chef.",
+      "answer": "a new person",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20004",
+      "queryId": "test-20004-a4",
+      "family": "new",
+      "intent": "code label: new → a new person",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Dorian Jardine (works as a sound engineer; is the user's neighbour)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Ysolde Osei (works as a pharmacist; is the user's neighbour; is helping you with the recipe zine; lives in Quillmoor)"
+        }
+      ],
+      "question": "I met someone called Dorian at the new book club today, first time ever meeting her, and no, not the Dorian I already know, a completely different person who works as a pharmacist.",
+      "answer": "a new person",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20014",
+      "queryId": "test-20014-a1",
+      "family": "new",
+      "intent": "code label: new → a new person",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Gwendolyn Marchetti (works as a carpenter; is the user's climbing partner)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Ursula Northam (works as a physiotherapist; is the user's neighbour; works at Larkspur Architects)"
+        }
+      ],
+      "question": "I met a new volunteer at the food bank today, and funnily enough she's called Gwendolyn too, so now I know two of them. This one's a physiotherapist, and it was the first time we'd ever met.",
+      "answer": "a new person",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20056",
+      "queryId": "test-20056-a6",
+      "family": "new",
+      "intent": "code label: new → a new person",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Fintan Jardine (works as a paramedic; is the user's brother; is helping you with the beekeeping setup)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Benedikt Kilbride (works as a librarian; is the user's friend)"
+        }
+      ],
+      "question": "I met someone called Lysander for the first time today at a friend's barbecue, like, and he works as an architect.",
+      "answer": "a new person",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20090",
+      "queryId": "test-20090-a7",
+      "family": "new",
+      "intent": "code label: new → a new person",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Ysolde Vandermeer (works as a physiotherapist; is the user's friend)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Margaux Elphick (works as an accountant; is the user's coworker)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Orson Blythe (works as a carpenter; is the user's coworker; works at Glasswing Theatre)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Orson Jardine (works as a carpenter; is the user's climbing partner)"
+        }
+      ],
+      "question": "I met someone new today, Benedikt, a new volunteer at the food bank — turns out he's a data analyst.",
+      "answer": "a new person",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20071",
+      "queryId": "test-20071-a1",
+      "family": "pick",
+      "intent": "code label: pick → Ilse Elphick",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Gwendolyn Blythe (works as a paramedic; is the user's coworker; grew up in Ravensby)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Kiran Dunstan (works as an architect; is the user's sister; grew up in Ravensdale)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Ilse Quayle (works as a physiotherapist; is the user's coworker; works at Juniperline Roastery)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Ilse Elphick (works as a teacher; is the user's climbing partner)"
+        }
+      ],
+      "question": "Ilse, my climbing partner, cancelled the cinema plans tonight, which honestly left me a bit deflated.",
+      "answer": "Ilse Elphick",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20078",
+      "queryId": "test-20078-a7",
+      "family": "pick",
+      "intent": "code label: pick → Winifred Osei",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Xavi Darrow (works as a teacher; is the user's old classmate; works at Alderglen Veterinary; is helping you with the allotment shed)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Winifred Hargreaves (works as an accountant; is the user's climbing partner; lives in Saltcote)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Winifred Osei (works as a pharmacist; is the user's coworker)"
+        }
+      ],
+      "question": "Winifred is repainting her kitchen at the moment. I mean Winifred my coworker, not the other one.",
+      "answer": "Winifred Osei",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20034",
+      "queryId": "test-20034-a4",
+      "family": "pick",
+      "intent": "code label: pick → Valentin Osei",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Valentin Osei (works as a librarian; is the user's coworker; works at Alderglen Insurance)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Ysolde Zabini (works as a paramedic; is the user's climbing partner; is helping you with the family history archive)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Valentin Vandermeer (works as a paramedic; is the user's old classmate)"
+        }
+      ],
+      "question": "Valentin just got a puppy apparently a tiny chaotic one i mean the Valentin who works at Alderglen Insurance",
+      "answer": "Valentin Osei",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20021",
+      "queryId": "test-20021-a2",
+      "family": "pick",
+      "intent": "code label: pick → Philippa Northam",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Rafferty Ellingham (works as a librarian; is the user's old classmate; lives in Gullsworth)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Philippa Dunstan (works as a teacher; is the user's old classmate; works at Ivorygate Veterinary)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Philippa Northam (works as a sound engineer; is the user's sister)"
+        }
+      ],
+      "question": "um, My sister Philippa is repainting their kitchen.",
+      "answer": "Philippa Northam",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20016",
+      "queryId": "test-20016-a3",
+      "family": "pick",
+      "intent": "code label: pick → Kiran Lockhart",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Cressida Tolliver (works as a data analyst; is the user's neighbour; works at Everbright Theatre)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Kiran Lockhart (works as a nurse; is the user's old classmate; is helping you with the violin restoration)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Kiran Strand (works as a teacher; is the user's coworker)"
+        }
+      ],
+      "question": "My old classmate Kiran is training for a half marathon.",
+      "answer": "Kiran Lockhart",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20040",
+      "queryId": "test-20040-a7",
+      "family": "pick",
+      "intent": "code label: pick → Valentin Zabini",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Valentin Zabini (works as a nurse; is the user's climbing partner; is helping you with the recipe zine)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Barnaby Crowther (works as a physiotherapist; is the user's brother)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Valentin Darrow (works as a chef; is the user's brother)"
+        }
+      ],
+      "question": "Valentin is repainting his kitchen at the moment, which sounds like a whole saga. My climbing partner Valentin, that is.",
+      "answer": "Valentin Zabini",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20065",
+      "queryId": "test-20065-a8",
+      "family": "pick",
+      "intent": "code label: pick → Aisling Dunstan",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Aisling Dunstan (works as a carpenter; is the user's sister; works at Alderglen Veterinary; lives in Ironwick)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Evander Uematsu (works as a pharmacist; is the user's sister)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Aisling Bexley (works as an architect; is the user's cousin)"
+        }
+      ],
+      "question": "My sister Aisling is planning a trip to the coast and keeps sending me pictures of beaches.",
+      "answer": "Aisling Dunstan",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20017",
+      "queryId": "test-20017-a7",
+      "family": "pick",
+      "intent": "code label: pick → Annika Northam",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Annika Penrose (works as a chef; is the user's climbing partner; grew up in Westmoor)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Ursula Yardley (works as a nurse; is the user's sister; is helping you with the family history archive; grew up in Westmere)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Annika Northam (works as a nurse; is the user's cousin)"
+        }
+      ],
+      "question": "Annika, the one who works as a nurse, missed the last train home last night.",
+      "answer": "Annika Northam",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20089",
+      "queryId": "test-20089-a2",
+      "family": "pick",
+      "intent": "code label: pick → Hamish Gaskell",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Hamish Gaskell (works as an accountant; is the user's sister; grew up in Thornbury)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Jovan Rutherford (works as a pharmacist; is the user's brother; works at Bramblewood Robotics; grew up in Thornby)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Hamish Dunstan (works as a data analyst; is the user's coworker)"
+        }
+      ],
+      "question": "Hamish, the one who grew up in Thornbury, cancelled our cinema plans tonight.",
+      "answer": "Hamish Gaskell",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20100",
+      "queryId": "test-20100-a7",
+      "family": "pick",
+      "intent": "code label: pick → Hamish Osei",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Hamish Osei (works as a physiotherapist; is the user's cousin; works at Alderglen Roastery)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Ilse Lockhart (works as a chef; is the user's friend; is helping you with the recipe zine)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Hamish Penrose (works as a nurse; is the user's old classmate)"
+        }
+      ],
+      "question": "Hamish missed the last train home last night, and I mean Hamish my cousin.",
+      "answer": "Hamish Osei",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20091",
+      "queryId": "test-20091-a4",
+      "family": "pick",
+      "intent": "code label: pick → Jovan Zabini",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Jovan Zabini (works as a nurse; is the user's coworker; grew up in Westmoor)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Fintan Crowther (works as a teacher; is the user's climbing partner; grew up in Westmere)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Jovan Vandermeer (works as an accountant; is the user's old classmate)"
+        }
+      ],
+      "question": "you know, Jovan, the one who grew up in Westmoor, fixed my squeaky gate today.",
+      "answer": "Jovan Zabini",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20044",
+      "queryId": "test-20044-a7",
+      "family": "pick",
+      "intent": "code label: pick → Gwendolyn Quayle",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Gwendolyn Quayle (works as a paramedic; is the user's friend; grew up in Westmoor; lives in Otterburn)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Rafferty Hargreaves (works as an architect; is the user's coworker; grew up in Westmere; works at Ivorygate Roastery)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Gwendolyn Osei (works as a data analyst; is the user's brother)"
+        }
+      ],
+      "question": "My friend Gwendolyn is training for a half marathon.",
+      "answer": "Gwendolyn Quayle",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20018",
+      "queryId": "test-20018-a6",
+      "family": "same",
+      "intent": "code label: same → Valentin Elphick",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Valentin Elphick (works as a sound engineer; is the user's climbing partner; works at Fieldstone Robotics; grew up in Thornbury)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Ysolde Zabini (works as a carpenter; is the user's sister; grew up in Thornby)"
+        }
+      ],
+      "question": "um, well— Valentin from Fieldstone Robotics is repainting their kitchen at the moment.",
+      "answer": "Valentin Elphick",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20100",
+      "queryId": "test-20100-a3",
+      "family": "same",
+      "intent": "code label: same → Hamish Osei",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Hamish Osei (works as a physiotherapist; is the user's cousin; works at Alderglen Roastery)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Ilse Lockhart (works as a chef; is the user's friend; is helping you with the recipe zine)"
+        }
+      ],
+      "question": "Hamish cancelled the cinema plans again, which I guess happens when you're a physiotherapist with weird hours.",
+      "answer": "Hamish Osei",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20086",
+      "queryId": "test-20086-a7",
+      "family": "same",
+      "intent": "code label: same → Annika Gaskell",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Tobiah Osei (works as a pharmacist; is the user's brother; grew up in Ravensby)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Annika Gaskell (works as a pharmacist; is the user's sister; grew up in Ravensdale)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Gwendolyn Northam (works as a librarian; is the user's coworker; works at Ivorygate Architects)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Gwendolyn Tolliver (works as an accountant; is the user's climbing partner)"
+        }
+      ],
+      "question": "my sister Annika won the pub quiz on tuesday",
+      "answer": "Annika Gaskell",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20009",
+      "queryId": "test-20009-a7",
+      "family": "same",
+      "intent": "code label: same → Ysolde Darrow",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Tobiah Arkwright (works as a nurse; is the user's sister)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Ysolde Darrow (works as an accountant; is the user's old classmate; is helping you with the campervan conversion)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Aisling Zabini (works as a nurse; is the user's coworker; works at Ivorygate Veterinary)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Aisling Inglis (works as a carpenter; is the user's climbing partner)"
+        }
+      ],
+      "question": "Ysolde dropped off some homemade jam today, which was sweet of her given how stretched she is as an accountant.",
+      "answer": "Ysolde Darrow",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20054",
+      "queryId": "test-20054-a2",
+      "family": "same",
+      "intent": "code label: same → Aisling Uematsu",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Evander Blythe (works as a carpenter; is the user's sister; is helping you with the recipe zine; grew up in Ravensby)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Aisling Uematsu (works as a data analyst; is the user's neighbour; grew up in Ravensdale)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Benedikt Wexley (works as a carpenter; is the user's coworker; works at Dovetail Veterinary)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Benedikt Tolliver (works as a librarian; is the user's climbing partner)"
+        }
+      ],
+      "question": "Aisling sent me a voice note that went on forever today, like a solid twenty minutes, which is very on brand for a data analyst I guess.",
+      "answer": "Aisling Uematsu",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20037",
+      "queryId": "test-20037-a2",
+      "family": "same",
+      "intent": "code label: same → Dorian Hargreaves",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Saoirse Quayle (works as a sound engineer; is the user's coworker; grew up in Ravensby)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Dorian Hargreaves (works as an accountant; is the user's coworker; is helping you with the campervan conversion; grew up in Ravensdale)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Barnaby Yardley (works as a chef; is the user's coworker; works at Alderglen Insurance)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Barnaby Penrose (works as a carpenter; is the user's climbing partner)"
+        }
+      ],
+      "question": "Dorian cancelled the cinema plans, which is a shame, though he's still coming round to help me with the campervan conversion.",
+      "answer": "Dorian Hargreaves",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20053",
+      "queryId": "test-20053-a8",
+      "family": "same",
+      "intent": "code label: same → Dorian Bexley",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Dorian Bexley (works as a librarian; is the user's neighbour; grew up in Westmoor)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Jovan Jardine (works as a teacher; is the user's climbing partner; grew up in Westmere; is helping you with the beekeeping setup)"
+        }
+      ],
+      "question": "um,— um, Dorian, my neighbour, is planning a trip to the coast apparently.",
+      "answer": "Dorian Bexley",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20070",
+      "queryId": "test-20070-a1",
+      "family": "same",
+      "intent": "code label: same → Xavi Cavendish",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Evander Achterberg (works as a nurse; is the user's old classmate; lives in Kittering)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Xavi Cavendish (works as an architect; is the user's cousin)"
+        }
+      ],
+      "question": "Xavi won the pub quiz on Tuesday, which honestly tracks for an architect.",
+      "answer": "Xavi Cavendish",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20043",
+      "queryId": "test-20043-a6",
+      "family": "same",
+      "intent": "code label: same → Saoirse Inglis",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Benedikt Uematsu (works as a nurse; is the user's cousin)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Saoirse Inglis (works as a data analyst; is the user's cousin; lives in Quillmoor; works at Juniperline Theatre)"
+        }
+      ],
+      "question": "Saoirse has started a pottery course, which is a nice break from her work as a data analyst.",
+      "answer": "Saoirse Inglis",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20085",
+      "queryId": "test-20085-a8",
+      "family": "same",
+      "intent": "code label: same → Zephyr Achterberg",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Zephyr Achterberg (works as a pharmacist; is the user's friend)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Orson Northam (works as a chef; is the user's sister)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Ysolde Inglis (works as a physiotherapist; is the user's coworker; works at Juniperline Architects)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Ysolde Quayle (works as an architect; is the user's climbing partner)"
+        }
+      ],
+      "question": "Zephyr missed the last train home last night which is a rough end to a long shift as a pharmacist",
+      "answer": "Zephyr Achterberg",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20075",
+      "queryId": "test-20075-a1",
+      "family": "same",
+      "intent": "code label: same → Fintan Fenwick",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Fintan Fenwick (works as a data analyst; is the user's brother)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Orson Northam (works as a carpenter; is the user's old classmate; lives in Gullsworth; is helping you with the allotment shed)"
+        }
+      ],
+      "question": "My— My brother Fintan missed the last train home, so that was a whole saga last night.",
+      "answer": "Fintan Fenwick",
+      "answerable": true,
+      "gold": []
+    },
+    {
+      "worldId": "test-20061",
+      "queryId": "test-20061-a4",
+      "family": "same",
+      "intent": "code label: same → Jovan Crowther",
+      "turns": [
+        {
+          "session": 0,
+          "text": "known person: Jovan Crowther (works as a sound engineer; is the user's brother; grew up in Ravensby)"
+        },
+        {
+          "session": 0,
+          "text": "known person: Annika Strand (works as a carpenter; is the user's brother; grew up in Ravensdale)"
+        }
+      ],
+      "question": "Jovan, who grew up in Ravensby, is training for a half marathon.",
+      "answer": "Jovan Crowther",
+      "answerable": true,
+      "gold": []
+    }
+  ]
+}

@@ -3,19 +3,21 @@
  * background distractors and embedded (hybrid, as production), retrieve-memory
  * ranks for each question (user scope, as Live's tool call), Gemini answers in
  * text with the production Live prompt, the memory tool and the retrieval as its
- * tool response, and Claude (on the plan) judges. Text stands in for Live audio.
+ * tool response, and the row judge (Codex or Claude, on the plan) judges. Text stands in for Live audio.
  */
 import { attribute, finalCorrect } from "./attribution.mjs";
 import { MEMORY_TOOL, productionAnswerPrompt } from "./answer-prompt.mjs";
 import { goldEntities, goldIdFor } from "./match.mjs";
 import { rankWorld } from "./oracle.mjs";
 
-const JUDGE_SYSTEM = `You grade one answer given by Lumen, a voice journal companion, to a question the user asked about things they told it earlier. You get the question, what the correct answer is (or that the user never told Lumen, or asked Lumen to remove it), and Lumen's answer.
+export const JUDGE_SYSTEM = `You grade one answer given by Lumen, a voice journal companion, to a question the user asked about things they told it earlier. You get the question, what the correct answer is (or that the user never told Lumen, or asked Lumen to remove it), and Lumen's answer.
 - "correct": the answer states the correct answer (any wording), without contradicting it.
 - "abstained": the answer says it doesn't know or wasn't told, without guessing a specific answer.
 - "wrong": anything else, including a wrong specific answer or an invented one.
 Give a one-sentence reason quoting the deciding words.`;
-const JUDGE_SCHEMA = {
+/** Bump when the answer judge's grading changes in a way its prompt, schema and code don't show; joins the rubric hash. */
+export const JUDGE_RUBRIC_VERSION = 1;
+export const JUDGE_SCHEMA = {
   type: "object",
   properties: { verdict: { type: "string", enum: ["correct", "wrong", "abstained"] }, reason: { type: "string" } },
   required: ["verdict", "reason"],
