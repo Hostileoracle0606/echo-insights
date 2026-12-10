@@ -1,3 +1,4 @@
+import { withEarlierSessions } from "../cross-session-memory";
 /**
  * Web adapter: binds the platform-free turn machine to this app's concrete
  * dependencies — the Gemini extractor, the Supabase Notebook Commit module,
@@ -95,6 +96,8 @@ export interface WebTurnAdapterDeps {
   replaceState: (state: JournalState) => void;
   /** The open follow-up this turn answers, if any. */
   getAnsweringFollowUp?: () => FollowUp | undefined;
+  /** LM-130: the user's memory from earlier sessions (get_user_graph), read-only, for extraction context. */
+  getEarlierMemory?: () => Parameters<typeof withEarlierSessions>[1];
   /**
    * Merges an extraction into local state and returns the change to commit.
    * Called once per commit attempt. Unknown-outcome retries reuse its durable
@@ -127,7 +130,9 @@ export function createWebTurnPorts(deps: WebTurnAdapterDeps): TurnPorts {
 
   return {
     async extract(transcript, key, signal) {
-      const state = deps.getState();
+      // LM-130: the extractor sees this session plus the user's earlier sessions, so a person or thing
+      // named again is reused instead of duplicated.
+      const { contextState: state } = withEarlierSessions(deps.getState(), deps.getEarlierMemory?.());
       // The finalized transcript is the retrieval query: what the user just
       // said decides which older facts are worth paying prompt tokens for.
       const retrieval = await retrieveMemory(state, transcript, key.notebookId);
