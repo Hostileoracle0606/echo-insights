@@ -145,10 +145,14 @@ select is(
 select is(
   (select array_agg(a.attname::text order by a.attname::text) from pg_attribute a
     where a.attrelid = 'public.notebooks'::regclass and a.attnum > 0 and not a.attisdropped),
+  -- LM-92: enc_v, key_id and payload hold a ciphertext notebook's title and
+  -- summary. The server cannot tell a renamed ciphertext notebook from an
+  -- untouched one, so the device must call delete_empty_notebook only for a
+  -- notebook it knows it never wrote to.
   array[
-    'archived_at', 'conversation_mode', 'created_at', 'duration_seconds', 'ended_at',
-    'entity_count', 'id', 'mode_context', 'revision', 'started_at', 'summary', 'title',
-    'title_source', 'transcript_forgotten_at', 'updated_at', 'user_id'
+    'archived_at', 'conversation_mode', 'created_at', 'duration_seconds', 'enc_v', 'ended_at',
+    'entity_count', 'id', 'key_id', 'mode_context', 'payload', 'revision', 'started_at',
+    'summary', 'title', 'title_source', 'transcript_forgotten_at', 'updated_at', 'user_id'
   ],
   'every notebooks column has been considered by delete_empty_notebook');
 
