@@ -99,7 +99,7 @@ Safety: the probe uses the throw-away account id `lumen-probe` and its own Secur
 3. Immediately press the side button to lock the phone. Leave it locked for about 45 seconds. (The native probe holds a `beginBackgroundTask`, so iOS gives it roughly 30 seconds of background time; the probe fires at 20 seconds, while the phone is locked.)
 4. Unlock the phone, return to the app, tap button 6 (Read probe results).
 5. Expect one line like `2026-... unwrapped app=background`. That means a locked-phone background execution unwrapped the Secure Enclave blob.
-6. Record the exact line. Repeat 3 times, and once with the phone locked for a few minutes before the timer is armed to fire (raise `delaySeconds` in `lib/../tool/key_vault_probe_app.dart` if needed: it is the `20.0` in button 5).
+6. Record the exact line. Repeat 3 times, and once with the phone locked for a few minutes before the timer is armed to fire (raise `delaySeconds` in `tool/key_vault_probe_app.dart` if needed: it is the `20.0` in button 5).
    - `locked(-25308)`: the unwrap failed while locked. Then per the ticket: text jobs wait until the next unlock and no copy promises background completion.
    - `expired-before-run`: iOS ended the background time first; shorten the delay and repeat.
    - `status(-xxxx)`: record the number.

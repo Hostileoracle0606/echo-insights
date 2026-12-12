@@ -10,6 +10,7 @@
 // cryptography_flutter swaps in CryptoKit, so the notebook numbers here are
 // an upper bound for that path, not a measurement of it. Prints counts,
 // times and sizes only.
+// ignore_for_file: avoid_print
 import 'dart:io';
 import 'dart:typed_data';
 
