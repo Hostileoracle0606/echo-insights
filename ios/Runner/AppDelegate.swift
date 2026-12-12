@@ -25,6 +25,9 @@ import UIKit
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "InstallState") {
       InstallState.register(messenger: registrar.messenger())
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "KeyVault") {
+      KeyVaultChannel.register(messenger: registrar.messenger())
+    }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "NameRecognizer") {
       NameRecognizer.register(messenger: registrar.messenger())
     }
