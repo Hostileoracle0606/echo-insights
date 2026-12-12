@@ -27,7 +27,11 @@ insert into public.entities (id, user_id, notebook_id, name, type, first_seen, l
   ('e1', '22222222-2222-2222-2222-222222222222', 'b2222222-0000-0000-0000-000000000003', 'Maya', 'person', now(), now());
 
 create function public._t_env(p_key uuid, p_n int) returns bytea language sql immutable as $$
-  select '\x01'::bytea || decode(replace(p_key::text, '-', ''), 'hex') || decode(repeat('ab', p_n - 17), 'hex');
+  select substring(('\x01'::bytea || decode(replace(p_key::text, '-', ''), 'hex')
+         || decode(repeat('cd', 12), 'hex')            -- nonce, bytes 17-28
+         || decode(repeat('ab', greatest(p_n - 45, 0)), 'hex')      -- ciphertext (any length)
+         || decode(repeat('ef', 16), 'hex')           -- GCM tag, last 16 bytes
+         ) from 1 for p_n)
 $$;
 create function public._t_b64(p_key uuid, p_n int) returns text language sql immutable as $$
   select translate(encode(public._t_env(p_key, p_n), 'base64'), E'\n', '');
@@ -369,8 +373,8 @@ set local request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
 -- ── 5. the ciphertext card ─────────────────────────────────────────────────
 select is(public._t_rev('a1111111-0000-0000-0000-000000000002'), 1::bigint, 'N2 is at revision 1 (one ciphertext commit)');
 select throws_ok($$ select public.save_session_card_enc('a1111111-0000-0000-0000-000000000002', 1,
-    'c1111111-0000-0000-0000-000000000002', public._t_env('c1111111-0000-0000-0000-000000000002', 60), false) $$,
-  '22023', null, 'an envelope under 61 bytes is refused');
+    'c1111111-0000-0000-0000-000000000002', public._t_env('c1111111-0000-0000-0000-000000000002', 44), false) $$,
+  '22023', null, 'an envelope under 45 bytes is refused');
 select throws_ok(format($$ select public.save_session_card_enc('a1111111-0000-0000-0000-000000000002', 1,
     'c1111111-0000-0000-0000-000000000002', %L, false) $$, public._t_env('c1111111-0000-0000-0000-000000000002', public._enc_cap('card') + 1)),
   '22023', null, 'a card one byte over its cap is refused');
