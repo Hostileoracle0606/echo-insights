@@ -1,0 +1,22 @@
+{
+  "label": "TEST ONLY, not a real key. Never use this key for real data.",
+  "layout": "version(1)=0x01 | key_id(16) | nonce(12) | ciphertext(len(plaintext)) | gcm_tag(16); AES-256-GCM, key used directly, no padding, no subkey",
+  "key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "nonce_hex": "a0a1a2a3a4a5a6a7a8a9aaab",
+  "aad_inputs": {
+    "user_id": "00000000-0000-4000-8000-0000000000a1",
+    "notebook_id": "00000000-0000-4000-8000-0000000000b1",
+    "table": "entries",
+    "row_id": "00000000-0000-4000-8000-0000000000c1",
+    "field_set": "entry",
+    "key_id": "11111111-1111-4111-8111-111111111111",
+    "envelope_version": 1
+  },
+  "aad_encoding": "concat of 4-byte-big-endian-length-prefixed fields in order: \"lumen/v1\", user_id, notebook_id (all-zero uuid text 00000000-0000-0000-0000-000000000000 if null), table, row_id, field_set, key_id (16 raw bytes); then one raw byte: envelope_version. Strings are UTF-8.",
+  "aad_hex": "000000086c756d656e2f76310000002430303030303030302d303030302d343030302d383030302d3030303030303030303061310000002430303030303030302d303030302d343030302d383030302d30303030303030303030623100000007656e74726965730000002430303030303030302d303030302d343030302d383030302d30303030303030303030633100000005656e747279000000101111111111114111811111111111111101",
+  "plaintext_utf8": "TEST ONLY plaintext: dinner with Maya.",
+  "plaintext_hex": "54455354204f4e4c5920706c61696e746578743a2064696e6e65722077697468204d6179612e",
+  "envelope_length": 83,
+  "envelope_hex": "0111111111111141118111111111111111a0a1a2a3a4a5a6a7a8a9aaabb25d2f7965844cf33b45f7bf6613aeaa15d42d2ab2d32b02f26b54a608c20169f23b2686ce0ccdd3573602dd022339f28d9bd1aa4b53",
+  "envelope_base64": "AREREREREUERgRERERERERGgoaKjpKWmp6ipqquyXS95ZYRM8ztF979mE66qFdQtKrLTKwLya1SmCMIBafI7JobODM3TVzYC3QIjOfKNm9GqS1M="
+}

@@ -29,14 +29,16 @@ Machine: Apple M4, macOS 26.4, Dart 3.11.5. Command: `dart run tool/crypto_bench
 
 The 245 MiB starting figure is the `dart run` process itself, so only the difference means anything.
 
-**Record encryption, an assumed notebook shape.** I did not read any real data, so the shape is counts I chose, bounded by the schema's size caps (spec section 6): 300 turns of 300 bytes, 60 entries of 1,200 bytes, 200 entities of 400 bytes, 300 relations of 150 bytes, one card of 24 KiB. That is 861 rows, 304 KiB of plaintext, 476 KiB sealed.
+**Record encryption, an assumed notebook shape.** I did not read any real data, so the shape is counts I chose, bounded by the schema's size caps (spec section 6): 300 turns of 300 bytes, 60 entries of 1,200 bytes, 200 entities of 400 bytes, 300 relations of 150 bytes, one card of 24 KiB. That is 861 rows, 304 KiB of plaintext, 342 KiB sealed (45 bytes of overhead per row, no padding).
 
 | Operation | Whole notebook | Per row |
 |---|---|---|
-| Encrypt (HKDF record key plus AES-256-GCM, padding to 256 bytes) | 209 to 210 ms | 0.24 ms |
-| Decrypt | 86 to 89 ms | 0.10 ms |
+| Encrypt (AES-256-GCM directly under the key, random nonce) | 234 ms (one run, 2026-12-12, after the revision) | 0.27 ms |
+| Decrypt | 77 ms (one run) | 0.09 ms |
 
-Peak memory for this run was within the noise of the process baseline (it is dominated by the 861 held ciphertexts, about half a MiB).
+The encrypt and decrypt rows were re-run once after the layout change (single run, so noisy; the earlier per-record-HKDF numbers were 209 to 210 ms and 86 to 89 ms). The Argon2id rows above are unaffected.
+
+Peak memory for this run was within the noise of the process baseline (it is dominated by the 861 held ciphertexts, about a third of a MiB).
 
 **Caveats, plainly.**
 - AES-GCM on the host is the pure-Dart implementation. On an iPhone `cryptography_flutter` runs it in CryptoKit, which is faster, so the AES part here is an upper bound, not a measure of the shipped path. HKDF is pure Dart on both.
@@ -45,6 +47,29 @@ Peak memory for this run was within the noise of the process baseline (it is dom
 - A peak of about 100 MiB for Argon2id at 64 MiB is two to three times the nominal memory cost, because the pure-Dart code holds the block array as Dart objects. Whether the oldest iPhone's memory limit tolerates that is unknown (spec 2.6 already lists the jetsam limit as unverified).
 
 **Decision rule (spec 2.6, unchanged).** `DefaultKeyManager` defaults to 64 MiB, t=3, p=1. Switch to 19 MiB / t=2 only if the oldest-phone run of probe button 9 (below) misses about 1.5 seconds or the app is killed. The switch is two constructor arguments (`newAccountKdfMemoryKiB`, `newAccountKdfIterations`); old bundles keep working because the parameters are stored with the bundle, and `KdfPolicy.production` accepts anything from 19 MiB to 256 MiB.
+
+## Revision 2026-12-12: no padding, no per-record subkeys
+
+Two user decisions (decisions log rows 1 and 6) changed the module:
+
+1. **No padding.** The server may see the exact size of every record. The 256-byte padding and the 4-byte length frame are removed; the plaintext is sealed as-is.
+2. **No per-record subkeys.** Each record is sealed directly under its notebook, suppression or user-data key with AES-256-GCM and a fresh random 96-bit nonce. The per-record HKDF and the 16-byte `record_salt` are removed. HKDF is still used for deriving the purpose keys (wrap, check, user-data) and the recovery wrap key from the Argon2id output.
+
+**Envelope layout (version stays 1; nothing has shipped):**
+
+| Bytes | Field |
+|---|---|
+| 0 | format version = 1 |
+| 1 to 16 | key_id (uuid bytes) |
+| 17 to 28 | nonce (12 random bytes) |
+| 29 to n-17 | ciphertext (exactly the plaintext length) |
+| last 16 | GCM tag |
+
+Header 29 bytes, minimum envelope 45 bytes (empty plaintext allowed), overhead 45 bytes for every record. The associated data is unchanged (user_id, notebook_id, table, row_id, field_set, key_id, envelope version; length-prefixed; all-zero key id for the master-key wrap and check ciphertext). A test-only vector is in `test/crypto/fixtures/envelope_vector.json`.
+
+### Nonce limit
+
+AES-GCM with random 96-bit nonces under one key should not exceed 2^32 encryptions per key (NIST SP 800-38D; from memory, unverified). A journal will not realistically reach that, and key rotation (LM-107) starts a new key and resets the count. The design should state this limit, and a notebook key that is never rotated is the one to watch.
 
 ## What was built
 
@@ -57,7 +82,7 @@ All of `lib/crypto/` carries a licence-header comment ("to be chosen when this f
 | `src/default_key_manager.dart` | The real logic over a `DeviceKeyVault`. |
 | `src/fake_key_manager.dart` | `FakeKeyManager`: the real logic over an in-memory vault with a tiny KDF. For tests only. |
 | `src/device_key_vault.dart` | `DeviceKeyVault` interface, `SecureEnclaveDeviceKeyVault` (method channel) and `InMemoryDeviceKeyVault` (fake that can simulate before-first-unlock and a lost wrapping key). |
-| `src/record_cipher.dart` | Envelope (spec 2.3), associated data (2.4), padding (2.5), per-record HKDF subkeys (2.2), AES-GCM key wrapping. |
+| `src/record_cipher.dart` | Envelope (spec 2.3, revised below), associated data (2.4), AES-GCM key wrapping. No padding and no per-record subkeys (see the next section). |
 | `src/recovery_phrase.dart`, `src/bip39_wordlist.dart` | 12-word phrase over the BIP-39 English list (checksum only, no BIP-39 seed). |
 | `src/recovery_kdf.dart` | Argon2id plus HKDF (`lumen/v1/recovery-wrap`), run in an isolate; `KdfPolicy` bounds on stored parameters. |
 | `src/errors.dart`, `src/bytes.dart`, `src/types.dart` | Fixed-text errors; byte helpers; value types. |

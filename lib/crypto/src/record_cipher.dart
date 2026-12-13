@@ -16,21 +16,20 @@ import 'types.dart';
 /// The envelope format version (spec 2.3). Byte 0 of every record ciphertext.
 const int kEnvelopeVersion = 1;
 
-const int _saltLen = 16;
 const int _nonceLen = 12;
 const int _tagLen = 16;
 const int _keyLen = 32;
 
-/// version(1) + key_id(16) + record_salt(16) + nonce(12).
-const int kEnvelopeHeaderLen = 1 + 16 + _saltLen + _nonceLen;
+/// version(1) + key_id(16) + nonce(12) = 29 bytes.
+const int kEnvelopeHeaderLen = 1 + 16 + _nonceLen;
 
-/// Smallest possible record: header, the 4-byte length frame padded to 256
-/// bytes, and the tag.
-const int kMinEnvelopeLen = kEnvelopeHeaderLen + kPadBlock + _tagLen;
+/// Bytes added to every record: header plus tag (45). There is no padding and
+/// no length frame, so the server sees each record's exact size (decision 1,
+/// 2026-12-12).
+const int kEnvelopeOverhead = kEnvelopeHeaderLen + _tagLen;
 
-/// Plaintexts are padded to a multiple of this many bytes (spec 2.5; an
-/// approval item, so it is one constant).
-const int kPadBlock = 256;
+/// Smallest possible envelope: an empty plaintext (45 bytes).
+const int kMinEnvelopeLen = kEnvelopeOverhead;
 
 /// Largest plaintext one record may hold.
 const int kMaxPlaintextLen = 16 * 1024 * 1024;
@@ -85,35 +84,19 @@ Uint8List wrapAad({
   ]);
 }
 
-/// Length frame plus zero padding to a multiple of [kPadBlock].
-Uint8List padPlaintext(List<int> plaintext) {
-  if (plaintext.length > kMaxPlaintextLen) {
-    throw KeyManagementException(KeyFailure.invalidInput);
-  }
-  final framed = 4 + plaintext.length;
-  final total = ((framed + kPadBlock - 1) ~/ kPadBlock) * kPadBlock;
-  final out = Uint8List(total);
-  ByteData.view(out.buffer).setUint32(0, plaintext.length);
-  out.setRange(4, 4 + plaintext.length, plaintext);
-  return out;
-}
-
-Uint8List unpadPlaintext(List<int> padded) {
-  if (padded.length < 4 || padded.length % kPadBlock != 0) {
-    throw KeyManagementException(KeyFailure.decryptionFailed);
-  }
-  final view = ByteData.sublistView(Uint8List.fromList(padded));
-  final n = view.getUint32(0);
-  if (n > padded.length - 4) {
-    throw KeyManagementException(KeyFailure.decryptionFailed);
-  }
-  return Uint8List.fromList(padded.sublist(4, 4 + n));
-}
-
-/// Seals one record under a notebook, suppression or user-data key.
+/// Seals one record directly under a notebook, suppression or user-data key
+/// (no per-record subkey; decision 2, 2026-12-12) with AES-256-GCM and a fresh
+/// random 96-bit nonce.
 ///
-/// A fresh record salt gives a fresh record key (spec 2.2), so each key
-/// encrypts once. A random nonce is used as well.
+/// Layout: version(1) | key_id(16) | nonce(12) | ciphertext | tag(16). The
+/// ciphertext is exactly as long as [plaintext].
+///
+/// [random] is a test seam only (a fixed nonce for the known-answer vector).
+/// Production code passes null, which means the operating system's CSPRNG.
+///
+/// Nonce limit: with random 96-bit nonces, NIST SP 800-38D says to stay under
+/// 2^32 encryptions per key. A journal will not reach that; key rotation
+/// (LM-107) starts a new key and resets the count.
 Future<Uint8List> sealRecord({
   required List<int> key,
   required KeyId keyId,
@@ -121,34 +104,23 @@ Future<Uint8List> sealRecord({
   required RecordContext context,
   Random? random,
 }) async {
-  final salt = secureRandomBytes(_saltLen, random);
-  final nonce = secureRandomBytes(_nonceLen, random);
-  final recordKey = await hkdf32(
-    ikm: key,
-    salt: salt,
-    info: 'lumen/v1/record',
-    infoSuffix: keyId.bytes,
-  );
-  final padded = padPlaintext(plaintext);
-  try {
-    final box = await AesGcm.with256bits().encrypt(
-      padded,
-      secretKey: SecretKey(recordKey),
-      nonce: nonce,
-      aad: recordAad(context, keyId),
-    );
-    return concatBytes([
-      [kEnvelopeVersion],
-      keyId.bytes,
-      salt,
-      nonce,
-      box.cipherText,
-      box.mac.bytes,
-    ]);
-  } finally {
-    wipe(recordKey);
-    wipe(padded);
+  if (plaintext.length > kMaxPlaintextLen) {
+    throw KeyManagementException(KeyFailure.invalidInput);
   }
+  final nonce = secureRandomBytes(_nonceLen, random);
+  final box = await AesGcm.with256bits().encrypt(
+    plaintext,
+    secretKey: SecretKey(key),
+    nonce: nonce,
+    aad: recordAad(context, keyId),
+  );
+  return concatBytes([
+    [kEnvelopeVersion],
+    keyId.bytes,
+    nonce,
+    box.cipherText,
+    box.mac.bytes,
+  ]);
 }
 
 /// The key id named in an envelope, or null if it is not a well-formed one.
@@ -168,30 +140,19 @@ Future<Uint8List> openRecord({
 }) async {
   final keyId = envelopeKeyId(envelope);
   if (keyId == null) throw KeyManagementException(KeyFailure.decryptionFailed);
-  final salt = envelope.sublist(17, 17 + _saltLen);
-  final nonce = envelope.sublist(17 + _saltLen, kEnvelopeHeaderLen);
+  final nonce = envelope.sublist(17, kEnvelopeHeaderLen);
   final body = envelope.sublist(kEnvelopeHeaderLen, envelope.length - _tagLen);
   final tag = envelope.sublist(envelope.length - _tagLen);
-  final recordKey = await hkdf32(
-    ikm: key,
-    salt: salt,
-    info: 'lumen/v1/record',
-    infoSuffix: keyId.bytes,
-  );
   try {
     final clear = await AesGcm.with256bits().decrypt(
       SecretBox(body, nonce: nonce, mac: Mac(tag)),
-      secretKey: SecretKey(recordKey),
+      secretKey: SecretKey(key),
       aad: recordAad(context, keyId),
     );
-    return unpadPlaintext(clear);
-  } on KeyManagementException {
-    rethrow;
+    return Uint8List.fromList(clear);
   } catch (_) {
     // Never forward the library's error: keep one fixed message.
     throw KeyManagementException(KeyFailure.decryptionFailed);
-  } finally {
-    wipe(recordKey);
   }
 }
 

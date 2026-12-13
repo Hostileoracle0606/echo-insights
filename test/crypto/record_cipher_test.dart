@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
@@ -69,26 +71,28 @@ void main() {
       expect(clear, text);
     });
 
-    test('empty and block-edge plaintexts round trip; sizes are padded',
+    test('ciphertext length is plaintext length plus 45, for any size',
         () async {
-      for (final n in [0, 1, 251, 252, 253, 255, 256, 1000]) {
+      expect(kEnvelopeHeaderLen, 29);
+      expect(kEnvelopeOverhead, 45);
+      expect(kMinEnvelopeLen, 45);
+      for (final n in [0, 1, 15, 16, 17, 251, 252, 255, 256, 257, 1000]) {
         final data = List<int>.generate(n, (i) => i % 251);
         final sealed = await sealRecord(
             key: key, keyId: keyId, plaintext: data, context: _ctx);
-        expect((sealed.length - kEnvelopeHeaderLen - 16) % kPadBlock, 0,
-            reason: 'n=$n');
+        expect(sealed.length, n + 45, reason: 'n=$n');
         expect(
             await openRecord(key: key, envelope: sealed, context: _ctx), data);
       }
     });
 
-    test('encrypting twice gives different bytes (fresh salt and nonce)',
-        () async {
+    test('two seals of the same plaintext differ (random nonce)', () async {
       final a = await sealRecord(
           key: key, keyId: keyId, plaintext: text, context: _ctx);
       final b = await sealRecord(
           key: key, keyId: keyId, plaintext: text, context: _ctx);
       expect(a, isNot(b));
+      expect(a.sublist(17, 29), isNot(b.sublist(17, 29)));
     });
 
     Future<void> expectFails(Future<Object?> f) => expectLater(
@@ -103,20 +107,26 @@ void main() {
           key: secureRandomBytes(32), envelope: sealed, context: _ctx));
     });
 
-    test('a flipped bit anywhere fails', () async {
+    test('a flipped bit in every region fails', () async {
       final sealed = await sealRecord(
           key: key, keyId: keyId, plaintext: text, context: _ctx);
-      // version byte, key id, salt, nonce, body, tag
-      for (final i in [
-        0,
-        5,
-        20,
-        35,
-        kEnvelopeHeaderLen + 3,
-        sealed.length - 1
-      ]) {
-        final bad = Uint8List.fromList(sealed)..[i] ^= 0x01;
-        await expectFails(openRecord(key: key, envelope: bad, context: _ctx));
+      final regions = <String, List<int>>{
+        'version': [0],
+        'key_id': [1, 8, 16],
+        'nonce': [17, 23, 28],
+        'body': [29, 29 + text.length ~/ 2, sealed.length - 17],
+        'tag': [sealed.length - 16, sealed.length - 1],
+      };
+      regions.forEach((name, positions) {
+        for (final i in positions) {
+          expect(i, inInclusiveRange(0, sealed.length - 1));
+        }
+      });
+      for (final e in regions.entries) {
+        for (final i in e.value) {
+          final bad = Uint8List.fromList(sealed)..[i] ^= 0x01;
+          await expectFails(openRecord(key: key, envelope: bad, context: _ctx));
+        }
       }
     });
 
@@ -131,6 +141,11 @@ void main() {
           openRecord(key: key, envelope: [...sealed, 0], context: _ctx));
       await expectFails(
           openRecord(key: key, envelope: [1, 2, 3], context: _ctx));
+      // Shorter than the 45-byte minimum, even with a valid version byte.
+      await expectFails(
+          openRecord(key: key, envelope: sealed.sublist(0, 44), context: _ctx));
+      await expectFails(
+          openRecord(key: key, envelope: const <int>[], context: _ctx));
     });
 
     test('changed associated data fails, for every bound field', () async {
@@ -251,4 +266,50 @@ void main() {
       }
     });
   });
+
+  group('envelope test vector', () {
+    final file = File('test/crypto/fixtures/envelope_vector.json');
+
+    test('the fixture decrypts and re-seals byte for byte', () async {
+      final v = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+      expect(v['label'], contains('TEST ONLY'));
+      final aad = v['aad_inputs'] as Map<String, dynamic>;
+      final ctx = RecordContext(
+        userId: aad['user_id'] as String,
+        notebookId: aad['notebook_id'] as String?,
+        table: aad['table'] as String,
+        rowId: aad['row_id'] as String,
+        fieldSet: aad['field_set'] as String,
+      );
+      final key = hex(v['key_hex'] as String);
+      final keyId = KeyId.parse(aad['key_id'] as String);
+      final plain = hex(v['plaintext_hex'] as String);
+      final envelope = hex(v['envelope_hex'] as String);
+      expect(base64Decode(v['envelope_base64'] as String), envelope);
+      expect(envelope.length, plain.length + 45);
+      expect(
+          await openRecord(key: key, envelope: envelope, context: ctx), plain);
+      expect(recordAad(ctx, keyId), hex(v['aad_hex'] as String));
+      final again = await sealRecord(
+          key: key,
+          keyId: keyId,
+          plaintext: plain,
+          context: ctx,
+          random: _FixedBytes(hex(v['nonce_hex'] as String)));
+      expect(again, envelope);
+    });
+  });
+}
+
+/// Test-only [Random] that hands out fixed bytes, so a nonce is repeatable.
+class _FixedBytes implements Random {
+  _FixedBytes(this._bytes);
+  final List<int> _bytes;
+  var _i = 0;
+  @override
+  int nextInt(int max) => _bytes[_i++ % _bytes.length];
+  @override
+  bool nextBool() => false;
+  @override
+  double nextDouble() => 0;
 }
