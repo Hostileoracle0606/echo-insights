@@ -1,10 +1,12 @@
 # Zero-access journal (Phase 3): design
 
-**Status:** proposed, awaiting user approval · **Date:** 2026-11-16 · **Ticket:** LM-84 in `docs/phase3-device-keys-tickets.md` · **Replaces:** LM-59 to LM-62
+**Status:** proposed; revised 2026-12-13 to match the user's decisions of 2026-12-12 (`docs/superpowers/plans/2026-12-phase3-decisions-log.md`) · **Date:** 2026-11-16 · **Ticket:** LM-84 in `docs/phase3-device-keys-tickets.md` · **Replaces:** LM-59 to LM-62
 
 Phase 3 puts each user's journal key only on that user's own iPhones, each wrapped by that phone's Secure Enclave, plus the user's recovery phrase. There is no iCloud Keychain sync and no escrow. The database then holds ciphertext, and the server cannot read a journal. This document is the one design the build tickets LM-90 to LM-107 follow.
 
-Nothing here is built, deployed or pushed. Anything marked *(unverified)* has not been checked against the code, a vendor's documentation or a device.
+**Revision 2026-12-13.** The envelope has no padding and no per-record salt, the phrase-only recovery is joined by phone-to-phone key transfer, and the decisions of 2026-12-12 are folded in. Sections 2.2 to 2.5, 3, 4.1, 4.2a, 4.5, 15 and 16 changed; the table at the end of section 1 lists every change. Phase 3 key management (LM-90) and the ciphertext schema (LM-92) are built on the branch `phase3/base`, not deployed or pushed. Everything else here is not built.
+
+Nothing here is deployed or pushed. Anything marked *(unverified)* has not been checked against the code, a vendor's documentation or a device.
 
 **Where the facts come from.** Four read-only research passes on 2026-11-16 (`main` at `8817bed`, 36 migrations): the final schema, the final SQL functions, every text-reading job and local file, and the crypto libraries plus Apple's documentation. Code references are `file:line`. Some line numbers inside very large function bodies are approximate.
 
@@ -19,7 +21,7 @@ Already decided by the user (2026-11-16, recorded in the tickets):
 | LM-85 | Forget blocks a name forever. The device checks the block on every turn. |
 | LM-86 | Forget always erases the name from the user's saved transcripts. (Open points: section 12.) |
 | LM-88 | The key is readable after first unlock: `afterFirstUnlock`. |
-| LM-89 (**revised 2026-11-16**) | **No iCloud Keychain sync.** Each iPhone's Secure Enclave wraps that phone's copy of the master key. A new phone gets the key only by typing the recovery phrase (option B). Phone-to-phone transfer (option C) is a later follow-up. The earlier answer, iCloud Keychain sync with the phrase as fallback, is withdrawn. |
+| LM-89 (**revised 2026-11-16, again 2026-12-12**) | **No iCloud Keychain sync.** Each iPhone's Secure Enclave wraps that phone's copy of the master key. A new phone gets the key by typing the recovery phrase (option B) **or** by phone-to-phone transfer from a phone that already has it (option C, pulled into release 1 on 2026-12-12; approval with Face ID on the trusted phone plus a matching short code on both screens; needs its own security review, section 4.5). The earlier answer, iCloud Keychain sync with the phrase as fallback, is withdrawn. |
 | LM-88 + LM-89 | So the Keychain class is `afterFirstUnlockThisDeviceOnly`, never synchronizable. The Secure Enclave key's access control allows use after first unlock with no Face ID (4.3). |
 | D1, D2 | No web reading in Phase 3. No key escrow. |
 | LM-87 | Open, and not needed here: no name parser in Phase 3. |
@@ -29,6 +31,28 @@ Already decided by the user (2026-11-16, recorded in the tickets):
 1. The Secure Enclave wraps each phone's copy of the master key, with no Face ID per use, and a new phone needs the recovery phrase (sections 4.1 to 4.3). **Decided by the user, 2026-11-16** (item 1 of section 16).
 2. The crypto library is `cryptography` + `cryptography_flutter`. Its AES-GCM runs in Apple's CryptoKit. Its HKDF and Argon2id are pure Dart and have no independent audit (section 2).
 3. Entity and relation ids become random. Today they are slugs of the name, so an "ids only" column still spells the name (section 6).
+
+**Decisions since 2026-12-12** (the user's own answers; the log has the full wording and effects):
+
+| Decision | Effect on this design |
+|---|---|
+| No padding | Section 2.5: record sizes are exact. The server sees each record's size. |
+| One key with random nonces, no per-record subkeys | Sections 2.2, 2.3, 3: no `record_salt`; the envelope overhead is 45 bytes. |
+| Phone-to-phone key transfer in release 1 | Section 4.5. Needs a ticket and its own security review. |
+| Optional iCloud backup of the phrase; a user-chosen passphrase | Decide later. Not in release 1. |
+| Ids and relation endpoints hidden inside the ciphertext | Section 6, unchanged from the proposal. |
+| Turn journal sealed and kept out of backups; "Show my recovery phrase" later; reinstall keeps the key | Unchanged from the proposal (items 7, 8 and 15 of section 16). |
+| `profiles.display_name` and `notebooks.conversation_mode` stay readable | Unchanged (item 12). |
+| The server keeps its forget-list hash key | **Reverses the proposal in section 12.** The server can still test guessed names against old forgotten-name hashes. |
+| Spoken opening line keeps the real name, and the privacy text says so | Section 14. |
+| No real users yet; the old unlocked way is switched off when Phase 3 ships | Sections 5 and 6: no per-account coexistence is built. The migration (LM-106) only converts or recreates the user's own test accounts. |
+| Web app: nothing for now | Section 15. No "locked" notice is built. Revisit before any real user can reach the web app. |
+| No wait for old plaintext backups before the "we can't read it" claim | Section 14. The gate is migration complete and the audit closed. Holds only while no real user data enters the database. |
+| Encrypt the four fact tables, after the main Phase 3 work | LM-129. Until then copy stays narrow. |
+| Account-wide starting summary for a new notebook | New ticket. More of the journal reaches Google at the start of every conversation. |
+| Stay on the paid Gemini plan and say it plainly | Section 14: "Google may keep it for a limited period." |
+| Keep the fixed name list; no on-device parser | LM-87 closed for Phase 3. Forget must never depend on a parser. |
+| Apache-2.0 licence; the encryption code in its own public repository | LM-108. |
 
 ---
 
@@ -51,13 +75,12 @@ Already decided by the user (2026-11-16, recorded in the tickets):
 - **Alternative, not recommended now:** `sodium` (libsodium over FFI; XChaCha20-Poly1305 and native Argon2id). libsodium's C library has a 2017 audit (Matthew Green for Private Internet Access, v1.0.12 and v1.0.13; results published August 2017). It needs Dart `^3.13`; `sodium_libs` 4.0.1 needs Flutter 3.44 or later. This repo's toolchain is Flutter 3.41.7. So libsodium means a Flutter upgrade first. The 2017 audit covers the C library at those versions, not the Dart bindings. If strict "audited primitives only" is required for Argon2id, this is the only route. It is a user decision (section 16).
 - **Rejected:** `pointycastle` (pure Dart, not timing-hardened, last release 2025-02-19), and custom code.
 
-### 2.2 Cipher, nonces and per-record keys
+### 2.2 Cipher and nonces
 
 - **AEAD:** AES-256-GCM, 128-bit tag.
-- **Why not one key and random nonces:** NIST SP 800-38D limits random 96-bit nonces to 2^32 invocations under one key *(from memory; I could not read the PDF body, so unverified in this session)*. A notebook is edited and re-saved many times, so the limit is distant but not impossible. We avoid reasoning about it.
-- **Per-record subkey:** every encryption makes a fresh 16-byte random `record_salt` and derives
-  `record_key = HKDF-SHA256(ikm = notebook_key, salt = record_salt, info = "lumen/v1/record" || key_id)`.
-  Each `record_key` encrypts exactly once, so the nonce limit cannot apply. A random 12-byte nonce is still used as well.
+- **One key, random nonces (decided 2026-12-12).** Each record is sealed directly under its notebook key, the suppression key or the user-data key, with a fresh random 96-bit nonce. There is no per-record subkey and no `record_salt`. (The first draft derived a subkey per record; the user chose the simpler design.)
+- **The nonce limit, stated plainly.** NIST SP 800-38D says to stay under 2^32 encryptions per key when nonces are random 96-bit values *(from memory; I could not read the PDF body, so unverified in this session)*. A journal will not realistically reach 4 billion saves under one key. Key rotation (LM-107, section 4.5) gives a new key and so resets the count, and the design relies on rotation, not on any counter. Wraps (MK, notebook keys) are rare and use their own random nonce.
+- **HKDF still derives purpose keys.** The wrap key, the check key, the user-data key and its key id come from HKDF-SHA256 over MK with a fixed `info` string, and the recovery wrap key comes from the Argon2id output (2.6).
 - **Retries replay bytes, they do not re-encrypt.** The server's idempotency ledger compares a hash of the payload (`notebook_commit_requests.request_hash`, today an unkeyed md5 over the whole plaintext change, `20260821000000_notebook_commit_module.sql:112`). Encryption is not deterministic, so a retry that re-encrypts would look like a changed payload and be refused. The device therefore encrypts once, stores the ciphertext in its turn journal, and resends identical bytes. The ledger hashes the ciphertext.
 - Re-sending identical ciphertext is safe: it is the same message, not a reused nonce under different plaintext.
 
@@ -66,28 +89,27 @@ Already decided by the user (2026-11-16, recorded in the tickets):
 ```
 byte 0        format version (1)
 bytes 1-16    key_id (uuid of the notebook key, the suppression key or the user-data key version)
-bytes 17-32   record_salt (random)
-bytes 33-44   nonce (random, 96-bit)
-bytes 45-n    ciphertext
+bytes 17-28   nonce (random, 96-bit)
+bytes 29-n    ciphertext (exactly as long as the plaintext)
 last 16 bytes GCM tag
 ```
 
-The server checks only: version byte known, length within the cap, `key_id` is one of the caller's keys. It never decrypts.
+The header is 29 bytes, the smallest valid envelope is 45 bytes (empty plaintext), and the overhead is 45 bytes per record. The server checks only: version byte known, length at least 45 and within the cap, `key_id` is one of the caller's keys. It never decrypts. Size caps are the old character caps times 4 (UTF-8) plus 45; byte caps add 45. Example: an entry cap is (8000 + 100 x 64) x 4 + 45 = 57,645 bytes. A test vector built from the Dart module passes the server's shape check (`supabase/tests/envelope_probe.sql`).
 
 ### 2.4 Associated data (what each ciphertext is bound to)
 
-`AAD = "lumen/v1" || user_id || notebook_id || table || row_id || field_set || key_id || envelope_version`
+`AAD = "lumen/v1", user_id, notebook_id, table, row_id, field_set, key_id, envelope_version`, **each field length-prefixed** (a 4-byte length, then the bytes) before joining, so no two different field lists produce the same bytes. (The first draft joined the fields with a bare `||`; the module length-prefixes them.)
 
-- `notebook_id` is the all-zero uuid for user-scoped rows (the brief, the forget list).
+- `notebook_id` is the all-zero uuid for user-scoped rows (the brief, the forget list). The key id in the AAD is the all-zero id for the master-key wrap and the check ciphertext, which belong to no notebook, suppression or user-data key.
 - `field_set` names which payload it is (`"turn"`, `"entry"`, `"entity"`, …), so a card can't be passed off as a turn.
 - Effect: a malicious or buggy server cannot move a row to another user, another notebook, another row, or another column kind. The tag check fails.
-- **Key wrapping** uses `AAD = "lumen/v1/wrap" || user_id || key_id || purpose || wrapping_key_version`.
+- **Key wrapping** uses `AAD = "lumen/v1/wrap", user_id, key_id, purpose, wrapping_key_version`, each length-prefixed.
 - **Not bound:** a row's revision. So the server can still serve an *older valid version of the same row*, or withhold rows. Detection (section 9): the device remembers the highest notebook revision it has seen and warns if the server reports a lower one. Full rollback of a notebook together with its revision number is not detectable by this design. State it in the threat model.
 - AES-GCM is not key-committing. That matters when a decryptor tries many keys; we try exactly one key per record (named by `key_id`), so it does not apply.
 
-### 2.5 Padding
+### 2.5 No padding (decided 2026-12-12)
 
-Ciphertext length equals plaintext length plus 61 bytes, so the server learns each entry's size. Recommendation: pad each plaintext to the next multiple of 256 bytes before sealing (a length prefix inside the plaintext records the true length). Cost is a few hundred bytes per row. It hides small length differences, not the order of magnitude. Approval item (section 16).
+Ciphertext length equals plaintext length plus 45 bytes, so the server learns each record's exact size. The first draft proposed padding each plaintext to the next multiple of 256 bytes; the user rejected it. Padding hid only small differences, not the order of magnitude, and the copy must not suggest sizes are hidden. Section 10 states what the server can see.
 
 ### 2.6 Recovery key derivation
 
@@ -122,7 +144,7 @@ recovery phrase (12 words, 128 bits) ──Argon2id+HKDF──▶ wrap_key
        one per notebook,            forget list (LM-105)          session brief, turn journal, anything user-scoped
        versioned
                           │
-                          ▼ per record: HKDF(NK, record_salt) ──▶ record_key ──AES-256-GCM──▶ ciphertext
+                          ▼ per record: random 96-bit nonce ──AES-256-GCM under NK (or SK, UK)──▶ ciphertext
 ```
 
 - **MK** is random, never derived from the phrase. It can therefore be rotated independently of the phrase, although after a device revocation the phrase is changed too (section 4.5).
@@ -135,7 +157,7 @@ recovery phrase (12 words, 128 bits) ──Argon2id+HKDF──▶ wrap_key
   - Both are owner-select by RLS and written only by RPCs that check shape and size.
 - **What a database leak gives an attacker here:** `wrapped_master` plus the KDF parameters. To use it they must guess a 128-bit phrase through Argon2id. They get nothing from `wrapped_keys` without MK.
 - **Creation:** at first launch after the feature is on for the account, the device generates MK and the phrase, shows the phrase (LM-91), creates this phone's Secure Enclave key, stores MK and the phrase entropy as the wrapped blob (4.1), uploads the bundle, and creates `SK`. Each `NK_n` is created when its notebook is created (or at migration, LM-106).
-- **Showing the phrase later (LM-91):** the device keeps the phrase's 16 bytes of entropy inside the same Secure-Enclave-wrapped blob as MK. Whoever can unwrap MK can unwrap it, so this adds no new exposure on that phone. A lost phone does hold the old phrase, which is why a revocation changes the phrase (4.5). Approval item.
+- **Showing the phrase later (LM-91):** the device keeps the phrase's 16 bytes of entropy inside the same Secure-Enclave-wrapped blob as MK. Whoever can unwrap MK can unwrap it, so this adds no new exposure on that phone. A lost phone does hold the old phrase, which is why a revocation changes the phrase (4.5). **Decided 2026-12-12: show it again behind Face ID.**
 
 ---
 
@@ -143,7 +165,7 @@ recovery phrase (12 words, 128 bits) ──Argon2id+HKDF──▶ wrap_key
 
 ### 4.1 Per-device protection: the Secure Enclave key and the Keychain item
 
-**Decided (user, 2026-11-16, reversing the earlier iCloud-sync choice; reason in section 16, item 1):** no iCloud Keychain sync. Each iPhone holds its own copy of the master key, wrapped by a key in that phone's Secure Enclave. A new iPhone gets the key only by the recovery phrase (LM-89 option B). Phone-to-phone transfer (option C) is a possible later follow-up, not part of this release.
+**Decided (user, 2026-11-16, reversing the earlier iCloud-sync choice; reason in section 16, item 1):** no iCloud Keychain sync. Each iPhone holds its own copy of the master key, wrapped by a key in that phone's Secure Enclave. A new iPhone gets the key by the recovery phrase (LM-89 option B) or by phone-to-phone transfer from a phone that already has it (option C, added to release 1 on 2026-12-12, section 4.5).
 
 **Two items per phone:**
 
@@ -155,10 +177,10 @@ recovery phrase (12 words, 128 bits) ──Argon2id+HKDF──▶ wrap_key
 - **How MK is wrapped:** ECIES with the device key: encrypt with the public key (`SecKeyCreateEncryptedData`), decrypt inside the Secure Enclave (`SecKeyCreateDecryptedData`). The algorithm is Apple's cofactor ECDH, X9.63 KDF with SHA-256, AES-GCM (`eciesEncryptionCofactorVariableIVX963SHA256AESGCM`). *(Algorithm constant and ECIES use with Secure Enclave keys not confirmed on a fetched Apple page: unverified.)*
 - **New native code.** `flutter_secure_storage` can't create Secure Enclave keys. A small Swift method channel in `ios/Runner` does it (the repo already uses this pattern: `lumen/file_protection`, `lumen/name_recognizer`, `lumen/privacy`, `lumen/install`; `ios/Runner/AppDelegate.swift:58-97`). It uses only Apple's APIs, so the cryptography is not ours, but the bridge is our code. It goes in the open-sourced folder (LM-108) and the audit scope (LM-109).
 - **When the app starts:** one ECIES decrypt gets MK, which stays in memory for the life of the process. Nothing writes MK or the phrase entropy to disk in the clear.
-- **Never synchronizable:** neither item can sync. Apple's keychain page says `ThisDeviceOnly` items are bound to the device UID and do not migrate (and, for `WhenPasscodeSetThisDeviceOnly`, do not sync). So **the key does not travel in an iCloud or iTunes backup, and a restore onto a new phone has no key**: the user types the phrase there.
+- **Never synchronizable:** neither item can sync. Apple's keychain page says `ThisDeviceOnly` items are bound to the device UID and do not migrate (and, for `WhenPasscodeSetThisDeviceOnly`, do not sync). So **the key does not travel in an iCloud or iTunes backup, and a restore onto a new phone has no key**: the user types the phrase there or approves a transfer from another phone.
 - **The Simulator has no Secure Enclave** *(well known; verify)*. Tests use a fake key store behind the module interface (LM-90 already requires a fake). The Secure Enclave path is device-tested, and LM-107's two-device test needs two real phones or a software fallback that is clearly labelled as such.
 - **Existing items stay as they are.** The name map, forgotten-name hashes and forget marker stay `first_unlock_this_device`; app lock stays `unlocked_this_device` (`lib/services/pseudonym_store.dart:17-23`, `lib/security/app_lock.dart:77-98`).
-- **Reinstalling the app on the same phone.** Keychain items normally survive app deletion. `wipeKeychainOnFreshInstall` (`lib/security/fresh_install.dart:44-74`) deletes a fixed list of keys (`lumenKeychainKeys`). Rule: the wrapped blob and the device key are **not** added to that list, so a reinstall does not force the phrase. The account is part of the item (account = user id), and `check_ct` (section 3) proves a blob matches the signed-in account, so a different account on the same phone can't use another account's blob. Add a test that sign-out and fresh-install leave both items, and that a blob for another user id is ignored. *(Whether to wipe on reinstall instead, for a phone that is sold, is a small approval item: section 16.)*
+- **Reinstalling the app on the same phone.** Keychain items normally survive app deletion. `wipeKeychainOnFreshInstall` (`lib/security/fresh_install.dart:44-74`) deletes a fixed list of keys (`lumenKeychainKeys`). Rule: the wrapped blob and the device key are **not** added to that list, so a reinstall does not force the phrase. The account is part of the item (account = user id), and `check_ct` (section 3) proves a blob matches the signed-in account, so a different account on the same phone can't use another account's blob. Add a test that sign-out and fresh-install leave both items, and that a blob for another user id is ignored. **Decided 2026-12-12: keep the key on reinstall.**
 
 ### 4.2 No iCloud Keychain sync: what the claim now depends on
 
@@ -167,18 +189,18 @@ The key is not placed in iCloud Keychain. Apple's iCloud is therefore **not** pa
 What it depends on instead:
 
 - **The phone and its passcode.** The key is held in that phone's Secure Enclave and Keychain (see 4.3 and 4.4 for what that does and does not stop).
-- **The recovery phrase**, which is the only way to add or replace a phone. Anyone who has the phrase and can sign in to the account can recover the key. We say so plainly, and the phrase is never in a backup, the clipboard or a screenshot (LM-91).
+- **The recovery phrase**, and, from a phone that already has the key, a transfer. Anyone who has the phrase and can sign in to the account can recover the key. We say so plainly, and the phrase is never in a backup, the clipboard or a screenshot (LM-91).
 - **Device backups.** `ThisDeviceOnly` items are not carried in iCloud or iTunes backups (Apple's Keychain data protection page: https://support.apple.com/guide/security/keychain-data-protection-secb0694df1a/web). So an Apple backup of the phone does not contain the key. (It can contain the turn journal's *ciphertext*, and the other local files in 4.6.)
 
 **What this costs the user, plainly.** With iCloud sync, a second iPhone "just worked", and Apple's recovery could rescue a user who lost their only phone. Without it:
 
-- Every new or replacement iPhone needs the **12-word recovery phrase**, including after an upgrade or a restore from backup.
-- If the user loses **all** their iPhones and has not kept the phrase, the journal is gone for good. With one phone, that is one lost phone and no phrase.
+- Every new or replacement iPhone needs the **12-word recovery phrase**, or an approval on another phone that already has the key (4.5), including after an upgrade or a restore from backup.
+- If the user loses **all** their iPhones and has not kept the phrase, the journal is gone for good. With one phone, that is one lost phone and no phrase. An optional iCloud backup of the phrase and a user-chosen passphrase were considered and are **decided later**, not in release 1.
 - The setup flow, the "add a phone" screen and the security page say this in plain words (section 14, LM-91).
 
 ### 4.2a Rejected: iCloud Keychain sync (history)
 
-The first 2026-11-16 answer to LM-89 was option A: a synchronizable Keychain item (`afterFirstUnlock`, `kSecAttrSynchronizable`), with the phrase as fallback. It would have made a second iPhone seamless, and it rested on Apple's end-to-end encrypted iCloud Keychain, the user's Apple Account with two-factor, device passcodes and Apple's escrow recovery (SMS plus security code, 10 attempts). It could not use the Secure Enclave, whose keys are device-bound. It was withdrawn for option B. Option C (phone-to-phone transfer) remains a possible later follow-up.
+The first 2026-11-16 answer to LM-89 was option A: a synchronizable Keychain item (`afterFirstUnlock`, `kSecAttrSynchronizable`), with the phrase as fallback. It would have made a second iPhone seamless, and it rested on Apple's end-to-end encrypted iCloud Keychain, the user's Apple Account with two-factor, device passcodes and Apple's escrow recovery (SMS plus security code, 10 attempts). It could not use the Secure Enclave, whose keys are device-bound. It was withdrawn for option B. Option C (phone-to-phone transfer) was added to release 1 on 2026-12-12.
 
 ### 4.3 The Secure Enclave
 
@@ -215,7 +237,9 @@ LM-84's scope said "Secure Enclave wrapping of the master key". With sync droppe
 
 ### 4.5 Adding a device, rotation and revocation
 
-**Adding or replacing a phone.** Sign in, then type the recovery phrase. The app downloads the account's `key_bundles` row, derives `wrap_key` from the phrase (section 2.6), unwraps MK, verifies it against `check_ct`, creates this phone's Secure Enclave key, wraps MK for it and stores the blob. Nothing else is needed from any other phone. (Phone-to-phone transfer, LM-89 option C, may follow later.)
+**Adding or replacing a phone.** Sign in, then type the recovery phrase. The app downloads the account's `key_bundles` row, derives `wrap_key` from the phrase (section 2.6), unwraps MK, verifies it against `check_ct`, creates this phone's Secure Enclave key, wraps MK for it and stores the blob. Nothing else is needed from any other phone.
+
+**Adding a phone by transfer (option C, release 1; own ticket and security review still to be written).** The new phone, signed in, asks to join. The server relays only ciphertext between the two phones and cannot read or forge it. The user approves on a phone that already holds the key, with Face ID, after checking that the same short code shows on both screens (this ties the approval to the right new phone). The trusted phone seals the keys to a one-time key from the new phone; the new phone then creates its own Secure Enclave key and wraps MK as in the phrase path. Open points the review must settle: how the one-time key exchange is bound to the code, expiry and attempt limits, what the server can do to cause a wrong approval, and whether remaining phones can receive a new phrase this way after a revocation (until it is settled, assume they retype it).
 
 | Event | What happens |
 |---|---|
@@ -225,7 +249,7 @@ LM-84's scope said "Secure Enclave wrapping of the master key". With sync droppe
 | **Revoking a device** (LM-107) | 1. Sign out its Supabase session (the device list, LM-58) so it can no longer fetch ciphertext. 2. Rotate MK and every notebook key, **and change the phrase**. Each phone also holds the phrase entropy (section 3), so a lost phone holds the old phrase. 3. Every remaining phone asks for the new phrase once. 4. Re-seal the keys; old rows re-seal lazily. |
 | **Account deletion** | Delete the rows (already done by deletion). Keys vanish with the key tables. The phone's device key and blob are deleted too. |
 
-**Why rotation can't be handed to the other phones silently.** If the new key were sealed under the old key and left on the server for other phones to pick up, the revoked phone (which still holds the old key) could pick it up too. That is why a revocation also needs a new phrase typed on each remaining phone, until phone-to-phone transfer exists.
+**Why rotation can't be handed to the other phones silently.** If the new key were sealed under the old key and left on the server for other phones to pick up, the revoked phone (which still holds the old key) could pick it up too. That is why a revocation also needs a new phrase on each remaining phone. Whether the transfer path can carry that phrase safely is for the transfer ticket's security review; until then each remaining phone retypes it.
 
 **What a revoked phone can still read, plainly:** anything it already downloaded and has the keys for. Rotation protects *new* data only. With iCloud Keychain out of the picture, there is no second route by which the revoked phone could receive the new key: the earlier "iCloud catch" no longer applies.
 
@@ -253,7 +277,7 @@ Current state (research of `lib/` and `ios/Runner`) and what Phase 3 does:
 - Every key is random per user. No key, salt or derived value is shared between users, and no server secret takes part in any key.
 - `user_id` is in every ciphertext's associated data. A row copied under another user fails the tag check.
 - The database therefore holds, per user, ciphertext that only that user's MK can open. A backup (Supabase's or a manual one) holds the same thing.
-- **A backup taken before a user migrates holds plaintext for that user** (LM-105 part 1, LM-106). "We can't read it" is false for an account until its migration is complete and the plaintext is deleted. Old platform backups age out under the platform's retention *(unverified: Supabase's retention on this plan)*.
+- **A backup taken before a user migrates holds plaintext for that user** (LM-105 part 1, LM-106). "We can't read it" is false for an account until its migration is complete and the plaintext is deleted. Old platform backups age out under the platform's retention *(unverified: Supabase's retention on this plan)*. **Decided 2026-12-12: no wait for backups to expire**, because the database holds only mock data. That holds only while no real user data enters the database before Phase 3 ships.
 
 ---
 
@@ -299,12 +323,12 @@ The research read all 36 migrations. Only two columns have a database CHECK leng
 | `session_cards.card` | card JSON | CT | 65,536-byte cap (`…0700_reconcile_rpc_caps.sql:42,61`) becomes a ciphertext-size cap. |
 | `session_cards.source_revision`, `conversation_mode` | | KEEP | The stale check needs them. |
 | `session_briefs.brief` | `{focus, openingThread, openingLine}` | CT | |
-| `session_briefs.audio` | PCM of the opening line | CT | Speech of the line; sealed under UK. Length leaks the line's length (padding helps). |
+| `session_briefs.audio` | PCM of the opening line | CT | Speech of the line; sealed under UK. The exact length leaks the line's length (no padding, 2.5). |
 | `session_briefs.sample_rate`, `source_revision`, `source_notebook_id`, `created_at`, `played_at` | | KEEP | |
 | `profiles.display_name` | the user's name | KEEP (open) | Account metadata, also in `auth.users.raw_user_meta_data` (`…initial_auth_and_vault.sql:29`). The server sees it today and still will. Option: stop collecting it. Approval item. |
 | `profiles.transcript_retention_days`, `…offered_at`, `privacy_screen_seen_at` | settings, timestamps | KEEP | Auto-forget needs the retention number. |
 | `entity_suppressions` (`entity_hash`, `kind`, `match_inside`, `name_words`) | HMAC of the slug under a **server-held** per-user key (`…forget_person.sql:59-66`) | **replaced** by `forget_entries` | One row per forgotten name: random id, `created_at` (KEEP), `payload` (CT: the normalized slug, the variants, `kind`, `match_inside`, `name_words`) under SK. The `forgotten_marker` RPC counts rows and reads the newest `created_at`, as today. |
-| `suppression_keys.key` | the server's HMAC key | DROP | After migration (section 12). |
+| `suppression_keys.key` | the server's HMAC key | **KEEP** | Decided 2026-12-12: the server keeps it (section 12). Was DROP in the first draft. |
 | `forget_erase_jobs` | `entity_hash`, `hashes[]`, cursor columns (`last_turn`, `last_entry_id`), counts | CT job record | `payload` holds hashes and cursor; the server keeps id, owner, `created_at`, a count. The unique `(user_id, entity_hash)` goes. |
 | `notebook_commit_requests.request_hash` | md5 of the whole plaintext change | KEEP, **re-defined** | SHA-256 over the ciphertext bytes (section 2.2). |
 | `notebook_commit_requests.result` | status, revision, ids | KEEP | Contains ids only (`suppressedIds` already stripped). |
@@ -481,7 +505,7 @@ With keys only on the phone, the server cannot finish text work while the phone 
 
 - **That you have an account**, your sign-in identity, and, unless we decide otherwise, the display name you gave (`profiles.display_name`).
 - **When you use the app:** the time of every turn (`spoken_at`, `created_at`), when a session started, and when it was last updated. Which days you write, and roughly when in the day.
-- **How much:** the number of notebooks, the number of entries and turns in each, the number of entities and relations (one row each), and the size of each row. With the padding in section 2.5, sizes are rounded to 256-byte steps; without it, sizes are exact.
+- **How much:** the number of notebooks, the number of entries and turns in each, the number of entities and relations (one row each), and the size of each row. There is no padding (section 2.5), so sizes are exact.
 - **How often you change things:** each notebook's revision counter goes up with every commit and edit, so the server sees how many edits a notebook has had and in what order.
 - **Who spoke:** whether a turn was the user or the assistant, and whether it was typed or spoken.
 - **The kind of session:** one of five conversation modes (until that moves into the ciphertext).
@@ -497,7 +521,7 @@ With keys only on the phone, the server cannot finish text work while the phone 
 - **During a handover request** (card, brief, extraction): our Lambda and Google's Gemini see the text with names swapped for stand-ins, for the length of that request. Google may keep it for a limited, unpublished period.
 - **The spoken brief opener:** the Lambda and Google's text-to-speech see the opening line with the **real name** (decision LM-56). It is the one request that carries a real name.
 - **Live voice:** Google receives your live audio and the system instruction, and the memory the app fetches during the talk, **with real names**. Phase 3 encrypts what is *stored*; it does not change this.
-- **While a plaintext backup exists:** the pre-deploy backup (LM-105 part 1) and Supabase's own backups hold every un-migrated user's journal in plaintext until they age out.
+- **While a plaintext backup exists:** the pre-deploy backup (LM-105 part 1) and Supabase's own backups hold every un-migrated user's journal in plaintext until they age out. (Decided 2026-12-12: not waited for, as the data is mock; see the decisions log.)
 
 ---
 
@@ -508,7 +532,7 @@ With keys only on the phone, the server cannot finish text work while the phone 
 - **The block list:** one encrypted forget entry per person, under SK (section 6). On unlock the device decrypts the list into memory and keeps a set of normalized slugs. Every turn is checked on the device before it is stored, before it is swapped and sent to any model, and before a card or brief is shown. LM-96 step 2 measures this check for the largest realistic list; for realistic list sizes the lookup is a set membership test.
 - **A new person with the same name** (a new colleague called Maya Chen) can never be remembered without an "unforget". That is the decided cost. An "unforget" control may come later.
 - **Cross-device:** a second phone learns of a forget by the `forgotten_marker` (count and newest date, plaintext) changing, then downloads and decrypts the list. Same as today's marker, now backed by `forget_entries`.
-- **Migration from the Phase 2 hashes (open point for LM-105).** Existing entries are keyed hashes under a *server-held* per-user key (`suppression_keys`, `…forget_person.sql:35,59-66`). The device can't turn a hash back into a name. To match hashes against names it already knows, it needs that key. Proposal: a one-time, authenticated fetch of the user's own hash key into the device during migration; the device matches its entity names and transcript names, writes encrypted entries for those, keeps unmatched hashes as exact-slug checks, and the server **deletes the key afterwards**. After that, the server cannot test any name. *(Unverified that LM-105's wording intends this; confirm with the user.)* Until then, the server keeps the key and can test a name against the hashes. Say so.
+- **Migration from the Phase 2 hashes (open point for LM-105).** Existing entries are keyed hashes under a *server-held* per-user key (`suppression_keys`, `…forget_person.sql:35,59-66`). The device can't turn a hash back into a name. To match hashes against names it already knows, it needs that key. Proposal (**not taken**): a one-time fetch of the user's own hash key into the device, then the server deletes the key. **Decided 2026-12-12: the server keeps its hash key and the old hashes.** The server can therefore still test guessed names against old forgotten-name hashes. New forgets are stored encrypted (LM-92 `forget_entries`). Copy must not claim "we can't read it" without disclosing this, or this decision must be revisited before the claim ships.
 
 ### 12.1 Open points from LM-86
 
@@ -555,29 +579,29 @@ Copy follows shipping (LM-110).
 
 ## 15. Out of scope
 
-- **The web app** (`src/`, TanStack Start). Encrypted journals can't be read in a browser. See LM-112: the web app makes no claim about encrypted storage, and shows "This journal is locked to your iPhone." for a migrated account. This is the one web change Phase 3 implies; it is not ticketed for build. The web app also calls `commit_notebook` and `get_notebook_snapshot` (`src/lib/notebook-commit.ts:87,103`), so it keeps working only for accounts that have not migrated.
-- Confidential inference (option D in the privacy design); replacing Gemini Live; the name parser (LM-87); an "unforget" control; a persistent decrypted cache; Android or web devices; remote wipe; phone-to-phone key transfer (LM-89 option C).
+- **The web app** (`src/`, TanStack Start). Encrypted journals can't be read in a browser. See LM-112: the web app makes no claim about encrypted storage, and shows "This journal is locked to your iPhone." for a migrated account. This is the one web change Phase 3 implies; it is not ticketed for build. **Decided 2026-12-12: nothing for now.** A locked account may show errors or blank pages in the web app; revisit before any real user can reach it. The web app also calls `commit_notebook` and `get_notebook_snapshot` (`src/lib/notebook-commit.ts:87,103`), so it keeps working only for accounts that have not migrated.
+- Confidential inference (option D in the privacy design); replacing Gemini Live; the name parser (LM-87); an "unforget" control; a persistent decrypted cache; Android or web devices; remote wipe. (Phone-to-phone key transfer, LM-89 option C, is now in release 1: section 4.5.)
 
 ---
 
 ## 16. For the user to approve
 
 1. **DECIDED: option B.** The Secure Enclave wraps each phone's copy of the master key (a P-256 Enclave key wraps the AES master key by ECIES, since the Enclave can't hold an AES key); Keychain items are `ThisDeviceOnly` (`afterFirstUnlockThisDeviceOnly`); there is no iCloud Keychain sync; a second or replacement iPhone gets access only by typing the recovery phrase (4.1 to 4.3, LM-89 option B). **Decided by the user, typed directly, 2026-11-16**, reason: "our target audience is entrepreneurs and professionals who value their privacy and a phrase would be minimal effort". This reverses the earlier iCloud-sync answer (an earlier relayed approval of the sync version, commit `6f088cd`, is superseded). Cost, stated plainly: no Face ID per use, so code running as Lumen on an unlocked-once phone can use the key; every new phone needs the phrase. Whether the Secure Enclave key can be used while the phone is locked after first unlock is *(unverified: test on a real phone in LM-90 and LM-104)*.
-2. **Library:** `cryptography` 2.9.0 + `cryptography_flutter` 2.3.4 (AES-256-GCM in CryptoKit; HKDF and Argon2id pure Dart and unaudited), versus a Flutter upgrade to use libsodium (2017-audited C library, XChaCha20-Poly1305, native Argon2id).
-3. **12-word phrase, Argon2id 64 MiB / t=3 / p=1**, falling back to 19 MiB / t=2 if LM-90's benchmark says so. The BIP-39 word list is used, the BIP-39 seed is not.
-4. **Per-record subkeys** (HKDF per record) instead of random nonces under one key.
-5. **Opaque ids and relation endpoints inside the ciphertext.** Existing rows are re-keyed during migration.
-6. **Padding** to 256-byte steps (recommended), or exact sizes.
-7. **Turn journal:** sealed under UK, class `completeUntilFirstUserAuthentication`, excluded from backup.
-8. **Phrase entropy kept inside the Secure-Enclave-wrapped blob** so "Show my recovery phrase" works. A lost phone then holds the old phrase, so a revocation also changes the phrase.
+2. **Library (accepted, relayed from another session, 2026-12-13; not typed in this session):** `cryptography` 2.9.0 + `cryptography_flutter` 2.3.4 (AES-256-GCM in CryptoKit; HKDF and Argon2id pure Dart and unaudited), versus a Flutter upgrade to use libsodium (2017-audited C library, XChaCha20-Poly1305, native Argon2id).
+3. **12-word phrase (accepted, relayed); Argon2id 64 MiB / t=3 / p=1**, falling back to 19 MiB / t=2 if LM-90's benchmark says so. The BIP-39 word list is used, the BIP-39 seed is not. The memory setting waits on the oldest-iPhone benchmark.
+4. **DECIDED 2026-12-12: one key with random nonces**, no per-record subkeys (against the recommendation). See 2.2.
+5. **DECIDED 2026-12-12: yes, hide ids and relation endpoints inside the ciphertext.** Existing rows are re-keyed during migration.
+6. **DECIDED 2026-12-12: no padding**; exact sizes (against the recommendation).
+7. **DECIDED 2026-12-12: yes.** Turn journal sealed under UK, class `completeUntilFirstUserAuthentication`, excluded from backup.
+8. **DECIDED 2026-12-12: yes.** Phrase entropy kept inside the Secure-Enclave-wrapped blob so "Show my recovery phrase" works behind Face ID. A lost phone then holds the old phrase, so a revocation also changes the phrase.
 9. **Encrypted vectors on the server** (recommended) versus local-only; waits on LM-95's measurements.
 10. **DECIDED (user, typed in a fork of the parent session, 2026-11-16: "keep the extraction cache until phase 3 is in place"):** keep the 7-day DynamoDB extraction cache as it is until Phase 3 ships, and name it in copy (as the delete dialog already does). Remove it as part of the Phase 3 rollout (LM-111), when extraction idempotency moves to the device (LM-102). *(Recorded from a message relayed by another Claude session.)*
 11. **Forget placeholder:** keep "someone" (recommended) versus removing sentences; and the Forget-screen wording that admits "no trace" is only the name (12.1).
-12. **`profiles.display_name` and `notebooks.conversation_mode` stay plaintext** in the first release.
-13. **Forget-list migration:** the one-time handover of the user's own hash key to the device, then deleting it (12). Until then the server can test names against the old hashes.
-14. **Spoken brief still carries a real name** to the TTS request (LM-56), with the verification redesign in section 7.
-15. **Reinstall keeps the key** (the wrapped blob and device key survive an app reinstall on the same phone, and are matched to the account), rather than wiping it. Wiping would force the phrase after every reinstall.
-16. **Revocation needs a new phrase typed on each remaining phone** until phone-to-phone transfer exists (4.5).
+12. **DECIDED 2026-12-12: yes.** `profiles.display_name` and `notebooks.conversation_mode` stay plaintext in the first release.
+13. **DECIDED 2026-12-12: no handover.** The server keeps its hash key and the old hashes (12), against the recommendation. The server can test guessed names against old hashes; copy must say so or the decision must be revisited before the claim ships.
+14. **DECIDED 2026-12-12: keep, and state it in the privacy text.** The spoken brief still carries a real name to the TTS request (LM-56), with the verification redesign in section 7.
+15. **DECIDED 2026-12-12: yes, keep the key.** The wrapped blob and device key survive an app reinstall on the same phone and are matched to the account. Wiping would force the phrase after every reinstall.
+16. **Revocation needs a new phrase on each remaining phone.** Phone-to-phone transfer now exists in release 1 (4.5); whether it can carry the new phrase is for its security review. Until then, retype.
 
 ---
 
@@ -618,7 +642,7 @@ Copy follows shipping (LM-110).
 | 11, 13, 14 | LM-101, LM-110 |
 | 12 | LM-96, LM-99, LM-105 |
 | Proof | LM-108, LM-109 |
-| Rollout | LM-111 (flag per account; schema additive first) |
+| Rollout | LM-111 (schema additive first; no real users yet, so the old unlocked way is switched off when Phase 3 ships rather than kept per account) |
 
 ## Sources
 

@@ -1,12 +1,12 @@
 # Phase 3: keys only your devices hold (tickets)
 
-**Status:** proposed · **Date:** 2026-11-15 · **Numbering:** LM-84 to LM-112
+**Status:** proposed; revised 2026-12-13 to match the user's decisions of 2026-12-12 (`docs/superpowers/plans/2026-12-phase3-decisions-log.md`) · **Date:** 2026-11-15 · **Numbering:** LM-84 to LM-112, LM-129 to LM-131
 
 Privacy Phases 1 and 2 and the opt-in transcript erase (PRs #30 to #32) are merged to `main` and **not deployed**. This document turns the Phase 3 plan into scoped tickets. It follows the format of `docs/privacy-security-tickets.md` and `docs/privacy-follow-up-tickets.md` and continues their numbering at LM-84.
 
 **Relation to LM-59 to LM-62.** Those four tickets were written before decisions D1 and D2. D1 is now settled as "no web reading in Phase 3" (the web app is out of scope, see LM-112) and D2 as "no escrow". The tickets below replace LM-59 to LM-62; LM-84 marks them superseded.
 
-Nothing in this document is built, deployed or pushed.
+**Build state (2026-12-13).** LM-90 (key management) and LM-92 (ciphertext schema) are built on the local branch `phase3/base` and tested there, with no padding and no per-record subkeys (decisions log rows 1 and 6). Nothing is deployed or pushed, and nothing has been run on a real iPhone. Everything else here is not built.
 
 **Owners.** "Claude" means an agent builds it, in a branch, with review. "User" means only the account owner can do it: a decision, a console step, a device check, a contract.
 
@@ -93,9 +93,9 @@ Nothing in this document is built, deployed or pushed.
 | LM-84 | Phase 3 design spec | Claude | Blocks all Phase 3 build tickets | 3–5 days |
 | LM-85 | Decision: Forget rule, time-scoped or blocked forever | User | Blocks LM-96 | under 1 day |
 | LM-86 | Decision: make the transcript erase the default | User | Blocks LM-96, LM-99 | under 1 day |
-| LM-87 | Decision: on-device name parser | User | Blocks nothing in Phase 3 | under 1 day |
+| LM-87 | Decision: on-device name parser (**decided: keep the fixed list**) | User | Blocks nothing in Phase 3 | under 1 day |
 | LM-88 | Decision: Keychain accessibility class for the key | User | Blocks LM-90, LM-104 | under 1 day |
-| LM-89 | Decision: how a second iPhone gets the key | User | Blocks LM-90, LM-107 | under 1 day |
+| LM-89 | Decision: how a second iPhone gets the key (**decided: phrase, plus phone-to-phone transfer**) | User | Blocks LM-90, LM-107 | under 1 day |
 | LM-90 | Key management module | Claude | Blocks LM-91 to LM-107 | 1–2 weeks |
 | LM-91 | Recovery phrase: flow and copy | Claude, User (copy sign-off) | Blocks LM-106 | 1 week |
 | LM-92 | Encrypted columns and ciphertext-only writes | Claude | Blocks LM-93 to LM-100 | 1–2 weeks |
@@ -119,6 +119,9 @@ Nothing in this document is built, deployed or pushed.
 | LM-110 | iOS copy and claims, gated per feature | Claude, User (sign-off) | Phase 3 blocker | 3–5 days |
 | LM-111 | Rollout plan that does not block the current deploy | Claude | Not a blocker | 1–2 days |
 | LM-112 | Web app: note ticket (no build) | User | Blocks any web work | under 1 day |
+| LM-129 | Encrypt the four fact tables | Claude | Blocks the "we can't read it" claim | 1–2 weeks |
+| LM-130 | Phone-to-phone key transfer | Claude, User (security review) | Phase 3 blocker (release 1) | 2–3 weeks |
+| LM-131 | Account-wide starting summary for a new notebook | Claude | Not a blocker | 1–2 weeks |
 
 The efforts are estimates for planning, not measurements. Tickets that need a measurement make it their first step.
 
@@ -229,6 +232,8 @@ Recall and Forget both depend on spotting names. Today that is a deterministic l
 
 **Recommendation:** **A for Phase 3. Revisit B after Phase 3 ships**, with a measurement first (model size, latency per turn, recall on synthetic transcripts). Forget must never depend on it.
 
+**Decided (user, 2026-12-12): A, keep the fixed list** (recommended). No parser in Phase 3. Revisit after Phase 3 ships, with a measurement first. Forget must never depend on a parser.
+
 **Acceptance criteria:** the decision is recorded. If B is chosen, a separate ticket is written, with measurement as step 1.
 
 **Dependencies:** none. **Out of scope:** building a parser.
@@ -273,6 +278,8 @@ Someone with two iPhones (or a replacement phone) needs the key on both. The two
 
 **Decided (user, 2026-11-16, revised the same day): B, recovery phrase only. No iCloud Keychain sync.** Each iPhone's Secure Enclave wraps that phone's copy of the master key (LM-84 sections 4.1 to 4.3). A new or replacement iPhone gets the key only by the user typing the recovery phrase (LM-91). Phone-to-phone transfer (option C) stays a possible later follow-up, not part of this release. The permanent-loss copy is stronger as a result: every new phone needs the phrase, and losing all iPhones without it loses the journal. Reason (user, typed directly): "our target audience is entrepreneurs and professionals who value their privacy and a phrase would be minimal effort". **Superseded answer:** the first answer earlier on 2026-11-16 was A, iCloud Keychain sync, with the phrase as fallback. It was withdrawn, so the Apple Platform Security check that answer required is no longer needed for the claim (LM-84 section 4.2 records what the claim now depends on). Original recommendation, for the record: B for the first release, with C as a follow-up. It keeps the claim simple ("only your devices and your phrase"). It avoids the Keychain-class conflict with LM-88. It also keeps Apple's sync out of the trust story. Revisit A if friction shows up in testing.
 
+**Revised (user, 2026-12-12): option C is pulled into release 1.** A new phone gets the key by the recovery phrase **or** by phone-to-phone transfer from a phone that already has it. The approval is Face ID on the trusted phone plus a short code that must match on both screens; the server only relays ciphertext and cannot fake the approval. This needs its own ticket and security review (LM-130). Also decided: an optional iCloud backup of the phrase and a user-chosen passphrase are **decided later**, not in release 1. Losing every phone without the phrase still loses the journal.
+
 **Acceptance criteria:** the decision is recorded; LM-84 and LM-107 use it.
 
 **Dependencies:** LM-88 (the classes interact). **Out of scope:** web or Android devices.
@@ -310,6 +317,8 @@ Everything else needs keys that are created, stored, wrapped and unwrapped corre
 
 **Out of scope:** recovery UX (LM-91), devices (LM-107).
 
+**Status 2026-12-13: built on `phase3/base`; host-tested, not device-tested.** Results and the real-iPhone checklist are in `docs/superpowers/plans/2026-12-lm-90-results.md`. Envelope: version(1) | key_id(16) | nonce(12) | ciphertext | tag(16), 45 bytes of overhead, no padding, no per-record subkey, no `record_salt` (decisions log rows 1 and 6). 46 crypto tests pass, including a fixed test vector. Still open: the step-1 benchmark and the three Secure Enclave checks on a real iPhone, and the independent audit of the pure-Dart Argon2id and HKDF (LM-109).
+
 ### LM-91: Recovery phrase: flow and copy
 **Owner:** Claude (build), User (copy sign-off) · **Effort (estimate):** 1 week
 
@@ -336,9 +345,11 @@ With no escrow, the phrase is the only way back after losing every device. Peopl
 - The loss warning appears before the phrase is shown and again at confirmation.
 - The user has signed off on the copy.
 
+**Decided (user, 2026-12-12):** "Show my recovery phrase" later is in, behind Face ID. The phrase stays inside the Secure-Enclave-wrapped blob, so removing a lost phone also changes the phrase. No iCloud backup of the phrase and no passphrase in release 1. Reinstalling on the same phone keeps the key; a different phone needs the phrase or a transfer (LM-130). The copy must also say the phrase is not needed to approve a transfer, once LM-130 settles that.
+
 **Dependencies:** LM-90.
 
-**Out of scope:** escrow (decided against); a paper backup service.
+**Out of scope:** escrow (decided against); a paper backup service; phone-to-phone transfer (LM-130).
 
 ### LM-92: Encrypted columns and ciphertext-only writes
 **Owner:** Claude · **Effort (estimate):** 1–2 weeks
@@ -357,7 +368,7 @@ The schema must store ciphertext for every text column. The RPCs must accept and
   - the suppression list (LM-105).
 - Keep ids, timestamps and revisions in plaintext. LM-84 lists what that reveals.
 - RPCs that write text (`commit_notebook`, the save functions) take ciphertext plus a key id, and check sizes only. LM-46's caps apply to ciphertext length.
-- Plaintext and ciphertext coexist during migration (LM-106). Each row has a flag recording which one it holds.
+- Plaintext and ciphertext coexist during migration (LM-106). Each row has a flag recording which one it holds. *(2026-12-12: with no real users yet, the flag is only needed for the user's own test accounts. Nothing needs to support unlocked accounts over the long term.)*
 
 **Steps**
 1. Forward migrations only, staging first.
@@ -371,6 +382,8 @@ The schema must store ciphertext for every text column. The RPCs must accept and
 **Dependencies:** LM-84, LM-90.
 
 **Out of scope:** moving the logic that reads text (LM-93 to LM-99).
+
+**Status 2026-12-13: built on `phase3/base`; database tests passed in the agent's local run (1,694 tests), not re-run after the merge.** The server checks the envelope's shape, minimum length (45 bytes) and key id, and never decrypts. Caps are the old character caps times 4, plus 45 (byte caps plus 45); an entry cap is 57,645. A record made by the Dart module passes the server's check (`supabase/tests/envelope_probe.sql`). Known gaps, not yet ticketed except where noted: `get_notebook_snapshot`, `export_my_data` and `get_session_brief` still read plaintext; the embed trigger and `embed-reconcile` would try to embed blank ciphertext entities; the purge trigger does not fire for `forget_entries`; `mark_account_migrated` checks only 10 tables; the four fact tables are plaintext (LM-129); the `forget_erase_jobs` text in spec 6.1 and 8.4 contradicts itself.
 
 ---
 
@@ -593,15 +606,83 @@ Live voice sends real audio and real names to Google. Phase 3 encrypts storage; 
 
 **Acceptance criteria:** the copy test (`test/privacy_copy_test.dart`) asserts that the Live line is present wherever storage encryption is claimed.
 
-**Dependencies:** LM-110.
+**Dependencies:** none. (It used to depend on LM-110, which depends on it. LM-101 writes the paragraph and the test; LM-110 wires the test into the claim gates.) The spoken opening line carries the real name to the voice service; **decided 2026-12-12: keep it, and say so in the privacy text.** Written up in `docs/security/gemini-live-path.md`.
 
 **Out of scope:** replacing Gemini Live (later work: on-device or open voice).
+
+### LM-129: Encrypt the four fact tables
+**Owner:** Claude · **Effort (estimate):** 1–2 weeks · **Added:** 2026-12-12 · **Status:** proposed; sequenced after LM-93 to LM-99 (user decision, 2026-12-12)
+
+**Why**
+The fact layer (EC-02 to EC-08, merged and already in production) added four tables that hold text taken from the journal: `memory_facts` (`value_text`), `memory_fact_corrections`, `conversation_state` (`state`, `read_back`) and `memory_backfill_progress`. They were created after the LM-84 survey of 36 migrations, so the spec and LM-92 do not cover them. LM-92's agent confirmed they stay plaintext, and that their plaintext RPCs still work for an encrypted account. A condensed fact such as "Priya is my sister" can reveal more than the transcript it came from. While any of these tables is readable, "we can't read your journal" is false.
+
+**Scope**
+- First step: list every text-bearing column in the four tables, and every SQL function, edge function and Lambda that reads or writes them (including EC-03 fact extraction, EC-05 context materialiser, EC-06 fact tools, EC-07 corrections, EC-09 backfill and `retrieve-memory`). Write the list into this ticket.
+- Add ciphertext columns and the `enc_v` flag, using the LM-92 envelope, `_enc_guard` trigger and size caps. Keep ids, timestamps and revisions plaintext.
+- Move the code that reads fact text onto the device, as LM-95 does for memory search: the phone fetches ciphertext, decrypts it and ranks it. The server holds no key and answers no text query on these tables.
+- Decide, and record here, what the server may still do with fact rows (for example expiry by date) and what it can no longer do (match a name, rank by text).
+- Encrypt the forget and correction paths on the device, following LM-96. Forgotten names must still be blocked in new facts.
+- Extend `mark_account_migrated` and the LM-48 deletion guard so they cover these tables.
+- Migrate existing facts on the device as part of LM-106.
+
+**Acceptance criteria**
+- pgTAP: a plaintext write to an encrypted account is refused on all four tables; caps hold on ciphertext; RLS is unchanged; the deletion guard covers them.
+- `mark_account_migrated` refuses while any plaintext row remains in these tables.
+- A Dart test shows recall of a fact, a correction and a forgotten name working on an encrypted account.
+- No server function reads text from these tables for an encrypted account.
+
+**Dependencies:** LM-90, LM-92, LM-95, LM-96, LM-106. Sequenced after LM-93 to LM-99.
+
+**Gate:** until this ships and every account has migrated, privacy copy must not claim "we can't read it". It stays narrow (conversations and cards). This is a hard prerequisite of the second row of the LM-110 claim table.
+
+**Out of scope:** web app reading; changing what facts are extracted.
 
 ---
 
 ## Resilience: design for delay, not loss
 
 With keys only on the device, the server can't finish text work while the phone is away. Every step must be safe to repeat, and the phone must pick up whatever is unfinished.
+
+### LM-130: Phone-to-phone key transfer
+**Owner:** Claude (design, build), User (security review sign-off) · **Effort (estimate):** 2–3 weeks
+
+**Why**
+LM-89 first chose the recovery phrase as the only way onto a new phone. On 2026-12-12 the user brought phone-to-phone transfer (option C) into release 1, so a user who still has a phone does not have to find the phrase.
+
+**Decided (user, 2026-12-12):** the user approves on a phone that already has the key, with Face ID, and checks that a short code matches on both screens. The server only relays ciphertext and can't fake the approval.
+
+**Scope**
+- A design document first, with a security review before any build: how the new phone proves it is the user's phone, how the one-time key exchange is tied to the matching code, expiry and attempt limits, replay, what a hostile server or a stolen session can do (including tricking the user into approving the wrong phone), and logging with no key bytes.
+- Build: the request from the new phone, the relay (ciphertext only, owner-checked, short-lived rows), the approval screen, and the new phone's own Secure Enclave wrap (as in spec 4.5).
+- Decide whether the transfer can carry a **new phrase** to the remaining phones after a revocation (LM-107). Until the review says yes, assume they retype it.
+- Copy for the approval screen, signed off by the user.
+
+**Acceptance criteria**
+- A second phone gets access to the same journal with no phrase, only the approval and the code.
+- A wrong code, an expired request or a missing Face ID approval gives no key.
+- A server that swaps or replays messages gets no key and no silent approval (tests with a hostile relay).
+- The security review is written down and the user has read it.
+
+**Dependencies:** LM-90, LM-91, LM-92. **Blocks:** LM-107 (adding a device).
+
+**Out of scope:** iCloud backup of the phrase and a user-chosen passphrase (decided later); Android or web devices.
+
+### LM-131: Account-wide starting summary for a new notebook
+**Owner:** Claude · **Effort (estimate):** 1–2 weeks
+
+**Why**
+**Decided (user, 2026-12-12), against the recommendation:** a new notebook starts with a short summary of earlier sessions across the account. The skipped test in `test/memory_recall_scenarios_test.dart` is the acceptance check.
+
+**Cost, stated plainly:** more of the journal reaches Google at the start of every conversation, and under Phase 3 the phone must build the summary from decrypted data. It interacts with LM-69, LM-72, LM-76 and the "Who hears you" copy (`googleDetail`).
+
+**Scope**
+- Design what the summary holds and how long it is, with names swapped as for the other handover calls.
+- Build it on the device from decrypted data; no server-side reading.
+- Update the "Who hears you" copy for the larger amount sent.
+
+**Acceptance criteria:** the skipped scenario test passes; the swap is applied; the privacy copy matches; the user signs off the copy.
+
+**Dependencies:** LM-93, LM-94, LM-110.
 
 ### LM-102: Idempotency keys for every text step
 **Owner:** Claude · **Effort (estimate):** 1 week
@@ -735,6 +816,8 @@ Existing accounts hold plaintext on the server. "We can't read it" is false for 
 
 **Out of scope:** migrating data out of old platform backups, which age out under part 1's deadline and the platform's retention.
 
+**Scope change (user, 2026-12-12):** there are no real users yet and the data in the database is mock. **The old unlocked way is switched off when Phase 3 ships.** This ticket shrinks to converting or recreating the user's own test accounts; no per-account rollout, no long-term support for unlocked accounts, and no waiting for old plaintext backups to expire before the "we can't read it" wording. The claim gate is migration complete and the audit closed. All of this holds only if no real user data enters the database before Phase 3 ships; if that changes, this ticket returns to its full scope. Existing rows are also re-keyed to random ids and the relation endpoints move inside the ciphertext (decision 2026-12-12).
+
 ### LM-107: Devices, revocation and key rotation
 **Owner:** Claude · **Effort (estimate):** 1–2 weeks
 
@@ -742,14 +825,15 @@ Existing accounts hold plaintext on the server. "We can't read it" is false for 
 A lost or sold phone must not keep reading new entries.
 
 **Scope**
-- **Adding a device:** follows LM-89.
-- **Revoking a device:** it ties into the device list (LM-58) for sign-out. Rotate the keys for new data, and re-wrap the per-notebook keys.
+- **Adding a device:** follows LM-89: the phrase, or a transfer from a phone that has the key (LM-130).
+- **Revoking a device:** it ties into the device list (LM-58) for sign-out. Rotate the keys for new data, re-wrap the per-notebook keys, **and change the recovery phrase**, because the lost phone holds the old one (decided 2026-12-12). Remaining phones get the new phrase by retyping it, unless LM-130's security review allows carrying it by transfer.
+- **Nonce count:** rotation also resets the AES-GCM random-nonce count under a key (2^32 limit, spec 2.2).
 - **Key rotation**, as LM-84 specifies.
 - **What a revoked device can still read:** anything it already downloaded. State this plainly.
 
 **Acceptance criteria:** after revocation and rotation, a simulator acting as the revoked device can't decrypt entries written afterwards; the remaining device can read everything.
 
-**Dependencies:** LM-89, LM-90, LM-92.
+**Dependencies:** LM-89, LM-90, LM-92, LM-130.
 
 **Out of scope:** remote wipe of a lost device's local files (iOS's job).
 
@@ -765,7 +849,7 @@ A lost or sold phone must not keep reading new entries.
 
 **Scope**
 - The LM-90 module, the recovery phrase derivation and the file-protection code.
-- Pick a licence (the user's decision), and publish a separate repository or a public folder (the user's decision).
+- **Decided (user, 2026-12-12): Apache-2.0, in a separate public repository.** The licence header goes on `lib/crypto/`. Only the encryption code goes there, with its own tests, and the app pins it by version. The user creates and publishes the repository; the agent prepares the contents.
 - A README stating the threat model and what the code does not protect (the voice path, metadata).
 
 **Acceptance criteria:** the code builds from the public source, its tests pass there, and the app uses exactly that code (pinned by version or commit).
@@ -811,6 +895,9 @@ Copy follows shipping. Each Phase 3 claim must appear only once it is true for t
   | "Your journal is locked with a key only your devices hold" | The account's migration (LM-106) is complete |
   | "We can't read your journal" | Above, **and** the audit (LM-109) is closed |
   | Recovery phrase loss warning | Always, from setup (LM-91) |
+  | Spoken opening line carries the real name to the voice service | Always; the privacy screen says so (decided 2026-12-12) |
+  | Old forgotten-name hashes remain testable by the server | Disclosed next to any "we can't read it" claim, or the decision (decisions log row 11) is revisited first |
+  | Google may keep it for a limited period | Always (decided 2026-12-12: stay on the paid plan and say it plainly) |
 
 - **Lines that stay as they are:**
   - The Gemini Live line, which states real names and audio (LM-101).
@@ -823,7 +910,7 @@ Copy follows shipping. Each Phase 3 claim must appear only once it is true for t
 - The copy test covers each gate.
 - The user signs off on the wording.
 
-**Dependencies:** LM-91, LM-101, LM-106, LM-109.
+**Dependencies:** LM-91, LM-101, LM-106, LM-109, LM-129.
 
 **Out of scope:** the web `/security` page (LM-112).
 
@@ -841,7 +928,7 @@ Phases 1 and 2 are merged and waiting to deploy. Phase 3 must not hold them up, 
   4. the web app.
   
   LM-105 part 1, the backup with a deadline, is added before step 1.
-- **Phase 3 ships behind a per-account flag,** in this order:
+- **Phase 3 ships behind a per-account flag,** in this order. *(2026-12-12: with no real users yet, the old unlocked way is switched off when Phase 3 ships, so steps 4 to 6 become one step for the user's own test accounts. Keep the order below only if a real user signs up first.)*
   1. schema (LM-92, additive, so plaintext keeps working);
   2. handover Lambdas that accept both modes;
   3. the iOS build with keys, the phrase and on-device jobs, off by default;
@@ -865,7 +952,7 @@ Phase 3 keys live only on iOS devices, so encrypted journals can't be read in a 
 **What must be true before any web work**
 - A separate design for browser access exists and is approved. Options include a passkey with WebAuthn PRF, a device-to-browser handoff, or read-only access. It would revisit D1.
 - Until then, the web app, `/security` included, makes no claim about encrypted storage. It keeps today's wording and its existing rule of going live only after the matching iOS build ships.
-- For an account that has migrated (LM-106), the web app shows a plain notice instead of journal content: "This journal is locked to your iPhone." It does not show ciphertext or error states. *This notice is the one web change Phase 3 implies. It is listed here so it isn't forgotten, and it is not ticketed for build.*
+- For an account that has migrated (LM-106), the web app shows a plain notice instead of journal content: "This journal is locked to your iPhone." It does not show ciphertext or error states. *This notice is the one web change Phase 3 implies. It is listed here so it isn't forgotten, and it is not ticketed for build.* **Decided 2026-12-12: nothing for now.** A locked account may show errors or blank pages in the web app. Revisit before any real user can reach the web app.
 
 **Acceptance criteria:** this note is linked from LM-84's spec and from `docs/privacy-follow-up-tickets.md` LM-74 (web parity).
 
