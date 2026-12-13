@@ -8,7 +8,7 @@
 create extension if not exists pgtap;
 
 begin;
-select plan(88);
+select plan(89);
 
 -- ── fixtures ───────────────────────────────────────────────────────────────
 insert into auth.users (id) values
@@ -33,9 +33,14 @@ insert into public.wrapped_keys (key_id, user_id, purpose, notebook_id, wrapped,
   ('c1111111-0000-0000-0000-0000000000a4', '11111111-1111-1111-1111-111111111111', 'user_data', null, '\x00', null),
   ('c2222222-0000-0000-0000-000000000001', '22222222-2222-2222-2222-222222222222', 'notebook', 'b2222222-0000-0000-0000-000000000003', '\x00', null);
 
--- An envelope of n bytes naming a key: version 1, key id, filler.
+-- An envelope of n bytes (n >= 45) naming a key: version 1, key id, 12-byte
+-- nonce, n - 45 bytes of ciphertext, 16-byte tag (n < 45 truncates, to test a short one).
 create function public._t_env(p_key uuid, p_n int) returns bytea language sql immutable as $$
-  select '\x01'::bytea || decode(replace(p_key::text, '-', ''), 'hex') || decode(repeat('ab', p_n - 17), 'hex');
+  select substring(('\x01'::bytea || decode(replace(p_key::text, '-', ''), 'hex')
+         || decode(repeat('cd', 12), 'hex')            -- nonce, bytes 17-28
+         || decode(repeat('ab', greatest(p_n - 45, 0)), 'hex')      -- ciphertext (any length)
+         || decode(repeat('ef', 16), 'hex')           -- GCM tag, last 16 bytes
+         ) from 1 for p_n)
 $$;
 
 -- Run one statement; the SQLSTATE if it fails, else 'ok'.
@@ -195,8 +200,12 @@ select is(public._t_try($$ insert into public.journal_entries (user_id, notebook
   '23514', 'an unknown enc_v is refused');
 select is(public._t_try($$ insert into public.journal_entries (user_id, notebook_id, text, created_at, enc_v, key_id, payload)
     values ('11111111-1111-1111-1111-111111111111', 'a1111111-0000-0000-0000-000000000001', '', now(), 1,
-            'c1111111-0000-0000-0000-000000000001', public._t_env('c1111111-0000-0000-0000-000000000001', 60)) $$),
-  '23514', 'an envelope shorter than 61 bytes is refused');
+            'c1111111-0000-0000-0000-000000000001', public._t_env('c1111111-0000-0000-0000-000000000001', 44)) $$),
+  '23514', 'an envelope shorter than 45 bytes is refused');
+select is(public._t_try($$ insert into public.journal_entries (user_id, notebook_id, text, created_at, enc_v, key_id, payload)
+    values ('11111111-1111-1111-1111-111111111111', 'a1111111-0000-0000-0000-000000000001', '', now(), 1,
+            'c1111111-0000-0000-0000-000000000001', public._t_env('c1111111-0000-0000-0000-000000000001', 45)) $$),
+  'ok', 'a 45-byte envelope (empty plaintext) is accepted');
 select is(public._t_try($$ insert into public.journal_entries (user_id, notebook_id, text, created_at, enc_v, key_id, payload)
     values ('11111111-1111-1111-1111-111111111111', 'a1111111-0000-0000-0000-000000000001', '', now(), 1,
             'c1111111-0000-0000-0000-000000000001',
@@ -234,9 +243,9 @@ select is(public._t_try($$ insert into public.forget_entries (user_id, key_id, p
   '23514', 'a notebook key does not open a forget entry');
 
 -- ── 4. size caps on ciphertext: at the cap passes, one byte over fails ─────
--- cap = old cap in characters * 4 + 61, plus 320 for padding (see _enc_cap)
-select is(public._enc_cap('turn'), 20000 * 4 + 381, 'the turn cap is the old 20,000 characters, as ciphertext bytes');
-select is(public._enc_cap('card'), 65536 + 381, 'the card cap is the old 65,536 bytes plus the envelope');
+-- cap = old cap in characters * 4 + 45 (the envelope overhead; see _enc_cap)
+select is(public._enc_cap('turn'), 20000 * 4 + 45, 'the turn cap is the old 20,000 characters, as ciphertext bytes');
+select is(public._enc_cap('card'), 65536 + 45, 'the card cap is the old 65,536 bytes plus the envelope');
 
 select is(public._t_try(public._t_ct_sql('turn', public._enc_cap('turn'))), 'ok', 'a turn at its cap is accepted');
 select is(public._t_try(public._t_ct_sql('turn', public._enc_cap('turn') + 1)), '23514', 'a turn one byte over its cap is refused');

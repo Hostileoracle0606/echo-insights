@@ -13,9 +13,13 @@
 -- plaintext and behaves exactly as before.
 
 -- ── envelope helpers ───────────────────────────────────────────────────────
--- Envelope (spec 2.3): byte 0 version (1), bytes 1-16 key_id, 17-32 record
--- salt, 33-44 nonce, then ciphertext, then a 16-byte GCM tag. The smallest
--- possible envelope (empty plaintext) is 1 + 16 + 16 + 12 + 16 = 61 bytes.
+-- Envelope: byte 0 version (1), bytes 1-16 key_id, bytes 17-28 nonce (12
+-- random bytes), then the ciphertext (exactly the plaintext length), then a
+-- 16-byte GCM tag. Records are sealed directly under their notebook /
+-- suppression / user-data key: there is no per-record subkey and no padding,
+-- so the server sees exact record sizes. The header is 29 bytes and every
+-- record carries 45 bytes of overhead; the smallest possible envelope (empty
+-- plaintext) is 1 + 16 + 12 + 16 = 45 bytes.
 
 create or replace function public._enc_envelope_ok(p_env bytea, p_cap int)
 returns boolean
@@ -25,7 +29,7 @@ parallel safe
 set search_path = pg_catalog, pg_temp
 as $$
   select p_env is not null
-     and octet_length(p_env) between 61 and p_cap
+     and octet_length(p_env) between 45 and p_cap
      and get_byte(p_env, 0) = 1;
 $$;
 
@@ -44,11 +48,9 @@ as $$
 $$;
 
 -- Size caps on ciphertext (LM-46's caps, carried over). The spec's rule is
--- cap_bytes = old_cap_in_characters * 4 + 61 (UTF-8 worst case plus the
--- envelope). This adds 320 bytes for the 256-byte padding step and the
--- plaintext's length prefix (spec 2.5), so a maximum-size field still fits
--- after padding: cap = chars * 4 + 381. Kinds whose old cap was already in
--- bytes (a card, audio, a vector) use bytes + 381.
+-- cap_bytes = old_cap_in_characters * 4 + 45 (UTF-8 worst case plus the
+-- 45-byte envelope overhead; no padding). Kinds whose old cap was already in
+-- bytes (a card, audio, a vector) use bytes + 45.
 --   turn           20,000 chars  (the old conversation_turns CHECK)
 --   entry          8,000 chars of text + 100 provenance ids of 64
 --   entity         200 name + 2,000 description + 20 questions of 500
@@ -71,18 +73,18 @@ parallel safe
 set search_path = pg_catalog, pg_temp
 as $$
   select case p_kind
-    when 'turn'           then 20000 * 4 + 381
-    when 'entry'          then (8000 + 100 * 64) * 4 + 381
-    when 'entity'         then (200 + 2000 + 20 * 500 + 8192) * 4 + 381
-    when 'relation'       then (200 + 2 * 200 + 4096) * 4 + 381
-    when 'follow_up'      then (1000 + 1000 + 50 * 200) * 4 + 381
-    when 'asked_question' then (1000 + 50 * 200) * 4 + 381
-    when 'notebook'       then (1000 + 1000 + 4096 + 64) * 4 + 381
-    when 'brief'          then (10 * 500 + 1000 + 160) * 4 + 381
-    when 'forget_entry'   then 4096 * 4 + 381
-    when 'card'           then 65536 + 381
-    when 'brief_audio'    then 2097152 + 381
-    when 'embedding'      then 2048 + 381
+    when 'turn'           then 20000 * 4 + 45
+    when 'entry'          then (8000 + 100 * 64) * 4 + 45
+    when 'entity'         then (200 + 2000 + 20 * 500 + 8192) * 4 + 45
+    when 'relation'       then (200 + 2 * 200 + 4096) * 4 + 45
+    when 'follow_up'      then (1000 + 1000 + 50 * 200) * 4 + 45
+    when 'asked_question' then (1000 + 50 * 200) * 4 + 45
+    when 'notebook'       then (1000 + 1000 + 4096 + 64) * 4 + 45
+    when 'brief'          then (10 * 500 + 1000 + 160) * 4 + 45
+    when 'forget_entry'   then 4096 * 4 + 45
+    when 'card'           then 65536 + 45
+    when 'brief_audio'    then 2097152 + 45
+    when 'embedding'      then 2048 + 45
   end;
 $$;
 
