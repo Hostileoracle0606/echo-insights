@@ -28,6 +28,9 @@ import UIKit
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "KeyVault") {
       KeyVaultChannel.register(messenger: registrar.messenger())
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "ScreenCaptureGuard") {
+      ScreenCaptureGuard.shared.register(messenger: registrar.messenger())
+    }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "NameRecognizer") {
       NameRecognizer.register(messenger: registrar.messenger())
     }
@@ -193,5 +196,118 @@ final class PrivacyCover {
     cover = nil
     held = false
     releasePending = false
+  }
+}
+
+/// Keeps the recovery-phrase screens out of screenshots and recordings (LM-91;
+/// Dart side: lib/crypto_ui/secure_screen.dart). UNVERIFIED on a real device.
+///
+/// Two layers, both only while Dart has `setSecure(true)`:
+///  1. The root view controller's view layer is re-parented under a secure
+///     text field's layer (a window's own layer has no superlayer to use). iOS leaves secure-text-field content out of screenshots and
+///     screen recordings (it shows black). This is a known technique, not a
+///     documented API, and may change between iOS versions.
+///  2. While `UIScreen.isCaptured` (recording, mirroring, AirPlay), an opaque
+///     cover goes over the window. This does not stop a screenshot.
+///
+/// Channel `lumen/secure_screen`: setSecure(bool)
+final class ScreenCaptureGuard {
+  static let shared = ScreenCaptureGuard()
+
+  private var on = false
+  private var field: UITextField?
+  private weak var guardedView: UIView?
+  private weak var originalSuperlayer: CALayer?
+  private var captureCover: UIView?
+  private var observer: NSObjectProtocol?
+
+  func register(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "lumen/secure_screen", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      switch call.method {
+      case "setSecure":
+        self?.setSecure((call.arguments as? Bool) ?? false)
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  private func keyWindow() -> UIWindow? {
+    UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }
+      .flatMap { $0.windows }
+      .first { $0.isKeyWindow }
+  }
+
+  private func setSecure(_ enable: Bool) {
+    guard enable != on else { return }
+    on = enable
+    if enable {
+      guard let window = keyWindow() else { on = false; return }
+      attachSecureField(to: window)
+      observer = NotificationCenter.default.addObserver(
+        forName: UIScreen.capturedDidChangeNotification, object: nil, queue: .main
+      ) { [weak self] _ in self?.updateCaptureCover() }
+      updateCaptureCover()
+    } else {
+      if let observer { NotificationCenter.default.removeObserver(observer) }
+      observer = nil
+      captureCover?.removeFromSuperview()
+      captureCover = nil
+      detachSecureField()
+    }
+  }
+
+  private func attachSecureField(to window: UIWindow) {
+    let field = UITextField()
+    field.isSecureTextEntry = true
+    field.isUserInteractionEnabled = false
+    window.addSubview(field)
+    field.centerYAnchor.constraint(equalTo: window.centerYAnchor).isActive = true
+    field.centerXAnchor.constraint(equalTo: window.centerXAnchor).isActive = true
+    field.translatesAutoresizingMaskIntoConstraints = false
+    window.layoutIfNeeded()
+    guard let view = window.rootViewController?.view,
+      let superlayer = view.layer.superlayer,
+      let secureLayer = field.layer.sublayers?.first
+    else {
+      // Cannot re-parent: leave the app untouched (recording cover still works).
+      field.removeFromSuperview()
+      return
+    }
+    superlayer.addSublayer(field.layer)
+    secureLayer.addSublayer(view.layer)
+    self.field = field
+    guardedView = view
+    originalSuperlayer = superlayer
+  }
+
+  private func detachSecureField() {
+    if let view = guardedView, let superlayer = originalSuperlayer {
+      superlayer.addSublayer(view.layer)
+    }
+    field?.layer.removeFromSuperlayer()
+    field?.removeFromSuperview()
+    field = nil
+    guardedView = nil
+    originalSuperlayer = nil
+  }
+
+  private func updateCaptureCover() {
+    guard on, let window = keyWindow() else { return }
+    if UIScreen.main.isCaptured {
+      guard captureCover == nil else { return }
+      let cover = UIView(frame: window.bounds)
+      cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+      cover.backgroundColor = UIColor(red: 0.973, green: 0.965, blue: 0.949, alpha: 1)
+      cover.accessibilityIdentifier = "captureCover"
+      window.addSubview(cover)
+      captureCover = cover
+    } else {
+      captureCover?.removeFromSuperview()
+      captureCover = nil
+    }
   }
 }
