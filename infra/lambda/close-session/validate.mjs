@@ -1,8 +1,8 @@
 // Shared validation for close-session output (contracts/session-card-v1).
 //
 // Model output is never trusted as-is: lengths are clamped, notes for ids
-// that weren't offered are dropped, names and types come from the snapshot,
-// and quotes must be the user's own words. LM-36's generators reuse all of it.
+// that weren't offered are dropped, names and types come from the app's own
+// candidate list, and quotes must be the user's own words. LM-36's generators reuse all of it.
 
 export const limits = Object.freeze({
   title: 60,
@@ -13,18 +13,6 @@ export const limits = Object.freeze({
   remember: 8,
   transcriptChars: 24_000,
 });
-
-const entityTypes = new Set([
-  "person",
-  "place",
-  "organization",
-  "project",
-  "event",
-  "activity",
-  "concept",
-  "emotion",
-  "other",
-]);
 
 // Wrapping quotes a model sometimes adds around a title or note.
 const wrappingQuotes = /^["'“”‘’«»]+|["'“”‘’«»]+$/g;
@@ -43,39 +31,6 @@ export function cleanText(value, maxLength) {
     .slice(0, maxLength - 1)
     .join("")
     .trimEnd()}…`;
-}
-
-/**
- * The "Lumen will remember" candidates, decided in code: this notebook's
- * entities, most mentioned first, at most
- * [limits.remember]. [notebookCounts] maps an entity id to
- * user_entities.notebook_count; 1 means only this conversation mentions it.
- */
-export function rememberCandidates(snapshot, notebookCounts = new Map(), max = limits.remember) {
-  const entities = snapshot?.state?.entities;
-  const values = entities && typeof entities === "object" ? Object.values(entities) : [];
-  return values
-    .filter(
-      (entity) =>
-        entity &&
-        typeof entity.id === "string" &&
-        entity.id.length > 0 &&
-        typeof entity.name === "string" &&
-        entity.name.trim().length > 0,
-    )
-    .sort(
-      (a, b) =>
-        (Number(b.mentions) || 0) - (Number(a.mentions) || 0) ||
-        String(b.lastSeen ?? "").localeCompare(String(a.lastSeen ?? "")) ||
-        a.id.localeCompare(b.id),
-    )
-    .slice(0, max)
-    .map((entity) => ({
-      entityId: entity.id,
-      name: entity.name.trim(),
-      type: entityTypes.has(entity.type) ? entity.type : "other",
-      isNew: notebookCounts.get(entity.id) === 1,
-    }));
 }
 
 /**
@@ -106,7 +61,7 @@ export function justTalkFromModel(args, candidates) {
   return { title, summary, notes, entityNotes };
 }
 
-/** The remember list in candidate order: names and types from the snapshot. */
+/** The remember list in candidate order: names and types from the candidates. */
 export function rememberItems(candidates, entityNotes = new Map()) {
   return candidates.map((item) => ({
     entityId: item.entityId,

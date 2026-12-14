@@ -1,8 +1,8 @@
-// LM-56 (ruling R24): v2 requests carry the app's text with names swapped on
-// the device. These tests check the Lambdas use that text instead of the
-// database's, hand results back unsaved, keep the forget redaction and the
-// ownership check, refuse malformed or oversized bodies, and forward no real
-// name to Gemini.
+// LM-56 (ruling R24), as of LM-93: requests (version 3) carry the app's text
+// with names swapped, and forgotten names redacted, on the device. These tests
+// check the Lambdas use that text instead of the database's, hand results back
+// unsaved, keep the ownership check, refuse malformed or oversized bodies,
+// forward no real name to Gemini, and never call the database to redact.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
@@ -12,13 +12,11 @@ import {
   entityKey,
   inputLimits,
   parseBriefRequest,
-  parseCloseRequest,
 } from "../lambda/close-session/client-input.mjs";
 import { createCloseSessionHandler } from "../lambda/close-session/core.mjs";
 import { createExtractGraphHandler } from "../lambda/extract-graph/core.mjs";
 import {
   maxSlots,
-  nameSet,
   sameLineButNames,
   slotSpans,
 } from "../lambda/close-session/speak-token.mjs";
@@ -81,7 +79,6 @@ function world(overrides = {}) {
     providerBodies: [],
     tables: [],
     saves: [],
-    redactions: [],
     ...overrides.state,
   };
   const fetchImpl = async (input, init = {}) => {
@@ -152,34 +149,11 @@ function world(overrides = {}) {
     switch (path) {
       case "/rest/v1/notebooks":
         return ok(state.notebook ? [state.notebook] : []);
-      case "/rest/v1/session_cards":
-        return ok(state.storedCard ? [state.storedCard] : []);
       case "/rest/v1/session_briefs":
         return ok(state.storedBrief ? [state.storedBrief] : []);
-      case "/rest/v1/rpc/get_notebook_snapshot":
-        return ok(fixture.snapshot);
-      case "/rest/v1/user_entities":
-        return ok(fixture.userEntities.map((row) => ({ ...row, name: "Maya", type: "person" })));
-      case "/rest/v1/conversation_turns":
-        return ok(clone(fixture.turns));
-      case "/rest/v1/follow_ups":
-        return ok([{ question: "How did the visit with Dentist Dana go?" }]);
-      case "/rest/v1/entities":
-        state.entityReads = (state.entityReads ?? 0) + 1;
-        return ok([
-          { name: "Maya", questions: ["When does Maya move?"] },
-          { name: "Maya Rao", aliases: ["May"] },
-          { name: "Priya Raman", aliases: ["Pri"] },
-          { name: LONG_NAME },
-        ]);
-      case "/rest/v1/rpc/redact_forgotten_text":
-        state.redactions.push(body.p_text);
-        return ok(state.forgotten.reduce((t, name) => t.replaceAll(name, "someone"), body.p_text));
-      case "/rest/v1/rpc/save_session_card":
-      case "/rest/v1/rpc/save_session_brief":
-        state.saves.push(path);
-        return ok({ status: "saved", card: body.p_card });
       default:
+        // Every other table or function is a text read or a write: the
+        // Lambdas must not touch it (LM-93).
         throw new Error(`unexpected request ${path}`);
     }
   };
@@ -212,88 +186,78 @@ function assertNoRealName(state) {
   }
 }
 
-const closeV2 = (extra = {}) => ({
-  version: 2,
+const closeV3 = (extra = {}) => ({
+  version: 3,
   turns: appTurns,
-  entities: appEntities,
+  candidates: appEntities.map((entity, index) => ({
+    ...entity,
+    type: ["person", "project", "activity", "place"][index],
+    isNew: false,
+  })),
+  sourceRevision: fixture.notebook.revision,
   ...extra,
 });
 
-// ── close-session v2 ─────────────────────────────────────────────────────
+// ── close-session v3 ─────────────────────────────────────────────────────
 
-test("close v2 writes from the app's transcript and returns the card unsaved", async () => {
+test("close writes from the app's transcript and returns the card unsaved", async () => {
   const { state, close } = world();
-  const response = await close(event(closeV2()));
+  const response = await close(event(closeV3()));
   assert.equal(response.statusCode, 200);
   const body = parse(response);
   assert.equal(body.status, "ready");
-  assert.equal(body.saved, false);
+  assert.equal("saved" in body, false);
   assert.equal(body.card.title, "Anika's move");
   assert.equal(body.card.sourceRevision, fixture.notebook.revision);
-  assert.equal(state.tables.includes("/rest/v1/conversation_turns"), false);
+  assert.deepEqual(state.tables, ["/rest/v1/notebooks"]);
   assert.deepEqual(state.saves, []);
 });
 
-test("close v2 forwards no real name or real-name id to Gemini", async () => {
+test("close forwards no real name or real-name id to Gemini", async () => {
   const { state, close } = world();
-  await close(event(closeV2()));
+  await close(event(closeV3()));
   assertNoRealName(state);
   const prompt = state.providerBodies[0];
   assert.match(prompt, /\[e1\] Anika \(person\)/);
   assert.equal(prompt.includes("project_atlas"), false);
+  assert.equal(prompt.includes(entityKey(notebookId, "maya")), false);
 });
 
-test("close v2 maps the offered aliases back to the real ids", async () => {
+test("close maps the offered aliases back to the app's keys", async () => {
   const { close } = world();
-  const { card } = parse(await close(event(closeV2())));
-  const maya = card.remember.find((item) => item.entityId === "maya");
-  assert.equal(maya.note, "Moving to Corvale.");
-  // Names in the remember list come from the database, not the model.
-  assert.equal(maya.name, "Maya");
+  const { card } = parse(await close(event(closeV3())));
+  const anika = card.remember.find((item) => item.entityId === entityKey(notebookId, "maya"));
+  assert.equal(anika.note, "Moving to Corvale.");
+  // The name in the remember list is the app's stand-in, never an id.
+  assert.equal(anika.name, "Anika");
   // An id the model was never offered is dropped.
   assert.equal(card.remember.filter((item) => item.note === "a real id the model was never offered").length, 0);
+  assert.equal(card.remember.some((item) => item.entityId === "maya"), false);
 });
 
-test("close v2 leaves a candidate the app sent no name for out of the prompt", async () => {
-  const { state, close } = world();
-  const { card } = parse(
-    await close(
-      event(
-        closeV2({
-          entities: appEntities.filter((e) => e.key !== entityKey(notebookId, "brooklyn")),
-        }),
-      ),
-    ),
-  );
-  assertNoRealName(state);
-  assert.ok(card.remember.some((item) => item.entityId === "brooklyn" && item.note === null));
-});
-
-test("close v2 redacts forgotten names in the app's text and names", async () => {
+test("close does not call redact_forgotten_text: the app redacts before it sends", async () => {
   const { state, close } = world({ state: { forgotten: ["Anika"] } });
-  await close(event(closeV2()));
-  assert.equal(state.redactions.length, 1);
-  assert.equal(state.providerBodies[0].includes("Anika"), false);
-  assert.match(state.providerBodies[0], /someone/);
+  await close(event(closeV3()));
+  assert.equal(state.tables.some((path) => path.includes("/rpc/")), false);
 });
 
-test("close v2 never claims a revision past what the app read", async () => {
+test("close never claims a revision past what the app read", async () => {
   const { close } = world();
-  const { card } = parse(await close(event(closeV2({ sourceRevision: 5 }))));
+  const { card } = parse(await close(event(closeV3({ sourceRevision: 5 }))));
   assert.equal(card.sourceRevision, 5);
-  const later = parse(await world().close(event(closeV2({ sourceRevision: 99 }))));
+  const later = parse(await world().close(event(closeV3({ sourceRevision: 99 }))));
   assert.equal(later.card.sourceRevision, fixture.notebook.revision);
 });
 
-test("close v2 with only [omitted] user turns has nothing to summarize", async () => {
+test("close with only [omitted] user turns has nothing to summarize", async () => {
   const { state, close } = world();
   const turns = appTurns.map((t) => (t.speaker === "user" ? { ...t, text: "[omitted]" } : t));
-  const response = await close(event(closeV2({ turns })));
+  const response = await close(event(closeV3({ turns })));
   assert.equal(response.statusCode, 422);
   assert.equal(state.providerBodies.length, 0);
 });
 
-test("brief v2 with only [omitted] user turns has nothing to summarize", async () => {
+test("brief with only [omitted] user turns has nothing to summarize", async () => {
   const { state, brief } = world();
   const turns = appTurns.map((t) => (t.speaker === "user" ? { ...t, text: " [omitted] " } : t));
   const response = await brief(event(briefWrite({ turns })));
@@ -301,38 +265,30 @@ test("brief v2 with only [omitted] user turns has nothing to summarize", async (
   assert.equal(state.providerBodies.length, 0);
 });
 
-test("close v2 draft is unsaved too", async () => {
+test("close draft is unsaved too", async () => {
   const { state, close } = world();
-  const body = parse(await close(event(closeV2({ draft: true }))));
-  assert.equal(body.saved, false);
+  const body = parse(await close(event(closeV3({ draft: true }))));
+  assert.equal(body.status, "ready");
   assert.deepEqual(state.saves, []);
 });
 
-test("close v2 returns a current stored card as saved, with no model call", async () => {
-  const stored = { source_revision: fixture.notebook.revision, card: { title: "kept" } };
-  const { state, close } = world({ state: { storedCard: stored } });
-  const body = parse(await close(event(closeV2())));
-  assert.deepEqual(body, { status: "ready", card: { title: "kept" }, saved: true });
-  assert.equal(state.providerBodies.length, 0);
+test("close v1 (no version) and v2 are refused: they read the database and saved plaintext", async () => {
+  for (const body of [undefined, {}, { draft: true }, closeV3({ version: 2 })]) {
+    const { state, close } = world();
+    const response = await close(event(body));
+    assert.equal(response.statusCode, 400);
+    assert.equal(state.calls.length, 0);
+  }
 });
 
-test("close v1 (no version) still reads the database and saves", async () => {
-  const { state, close } = world();
-  const body = parse(await close(event(undefined)));
-  assert.equal(body.status, "ready");
-  assert.equal("saved" in body, false);
-  assert.ok(state.tables.includes("/rest/v1/conversation_turns"));
-  assert.deepEqual(state.saves, ["/rest/v1/rpc/save_session_card"]);
-});
-
-test("close v2 still needs the caller's token and a notebook RLS shows them", async () => {
+test("close still needs the caller's token and a notebook RLS shows them", async () => {
   const noUser = world();
-  assert.equal((await noUser.close(event(closeV2(), { requestContext: {} }))).statusCode, 401);
+  assert.equal((await noUser.close(event(closeV3(), { requestContext: {} }))).statusCode, 401);
   const noBearer = world();
-  assert.equal((await noBearer.close(event(closeV2(), { headers: {} }))).statusCode, 401);
+  assert.equal((await noBearer.close(event(closeV3(), { headers: {} }))).statusCode, 401);
   assert.equal(noUser.state.calls.length + noBearer.state.calls.length, 0);
   const notTheirs = world({ state: { notebook: null } });
-  const response = await notTheirs.close(event(closeV2()));
+  const response = await notTheirs.close(event(closeV3()));
   assert.equal(response.statusCode, 404);
   assert.equal(notTheirs.state.providerBodies.length, 0);
   const auth = notTheirs.state.calls[0];
@@ -341,35 +297,36 @@ test("close v2 still needs the caller's token and a notebook RLS shows them", as
 
 const tooLong = "x".repeat(inputLimits.turnText + 1);
 const badCloseBodies = {
-  "unknown version": { version: 3, turns: appTurns },
-  "no turns": closeV2({ turns: [] }),
-  "turns not a list": closeV2({ turns: "You: hi" }),
-  "bad speaker": closeV2({ turns: [{ speaker: "lumen", text: "hi" }] }),
-  "empty text": closeV2({ turns: [{ speaker: "user", text: "  " }] }),
-  "turn too long": closeV2({ turns: [{ speaker: "user", text: tooLong }] }),
-  "too many turns": closeV2({
+  "unknown version": { version: 4, turns: appTurns },
+  "no turns": closeV3({ turns: [] }),
+  "turns not a list": closeV3({ turns: "You: hi" }),
+  "bad speaker": closeV3({ turns: [{ speaker: "lumen", text: "hi" }] }),
+  "empty text": closeV3({ turns: [{ speaker: "user", text: "  " }] }),
+  "turn too long": closeV3({ turns: [{ speaker: "user", text: tooLong }] }),
+  "too many turns": closeV3({
     turns: Array.from({ length: inputLimits.turns + 1 }, () => ({ speaker: "user", text: "hi" })),
   }),
-  "too much text": closeV2({
+  "too much text": closeV3({
     turns: Array.from({ length: 7 }, () => ({ speaker: "user", text: "y".repeat(19_000) })),
   }),
-  "bad spokenAt": closeV2({ turns: [{ speaker: "user", text: "hi", spokenAt: "soon" }] }),
-  "too many entities": closeV2({
-    entities: Array.from({ length: inputLimits.entities + 1 }, () => ({
-      key: entityKey(notebookId, "a"),
+  "bad spokenAt": closeV3({ turns: [{ speaker: "user", text: "hi", spokenAt: "soon" }] }),
+  "too many candidates": closeV3({
+    candidates: Array.from({ length: inputLimits.candidates + 1 }, (_, i) => ({
+      key: entityKey(notebookId, `a${i}`),
       name: "x",
     })),
   }),
-  "entity name too long": closeV2({
-    entities: [{ key: entityKey(notebookId, "a"), name: "n".repeat(inputLimits.entityName + 1) }],
+  "candidate name too long": closeV3({
+    candidates: [{ key: entityKey(notebookId, "a"), name: "n".repeat(inputLimits.entityName + 1) }],
   }),
-  "entity sent by its id": closeV2({ entities: [{ id: "maya", name: "Anika" }] }),
-  "entity key not a sha-256": closeV2({ entities: [{ key: "maya", name: "Anika" }] }),
-  "negative revision": closeV2({ sourceRevision: -1 }),
-  "draft not a boolean": closeV2({ draft: "yes" }),
+  "candidate sent by its id": closeV3({ candidates: [{ id: "maya", name: "Anika" }] }),
+  "candidate key not a sha-256": closeV3({ candidates: [{ key: "maya", name: "Anika" }] }),
+  "no revision": closeV3({ sourceRevision: undefined }),
+  "negative revision": closeV3({ sourceRevision: -1 }),
+  "draft not a boolean": closeV3({ draft: "yes" }),
 };
 for (const [name, body] of Object.entries(badCloseBodies)) {
-  test(`close v2 rejects a malformed body before any call: ${name}`, async () => {
+  test(`close rejects a malformed body before any call: ${name}`, async () => {
     const { state, close } = world();
     const response = await close(event(body));
     assert.equal(response.statusCode, 400);
@@ -385,15 +342,11 @@ test("entityKey matches the app's (test/pseudonymized_calls_test.dart)", () => {
   );
 });
 
-test("parseCloseRequest keeps v1's reading of a body", () => {
-  assert.deepEqual(parseCloseRequest({}), { version: 1, draft: false });
-  assert.deepEqual(parseCloseRequest({ draft: true }), { version: 1, draft: true });
-});
-
-// ── session brief v2 ─────────────────────────────────────────────────────
+// ── session brief v3 ─────────────────────────────────────────────────────
 
 const briefWrite = (extra = {}) => ({
-  version: 2,
+  version: 3,
+  sourceRevision: fixture.notebook.revision,
   turns: appTurns,
   previous: { focus: ["Anika's move"], openingThread: "" },
   followUps: ["How did the visit with Dentist Jules go?"],
@@ -403,7 +356,7 @@ const briefWrite = (extra = {}) => ({
   ...extra,
 });
 
-test("brief v2 write uses only the app's text and returns the brief unsaved", async () => {
+test("brief write uses only the app's text and returns the brief unsaved", async () => {
   const { state, brief } = world();
   const response = await brief(event(briefWrite()));
   assert.equal(response.statusCode, 200);
@@ -418,27 +371,23 @@ test("brief v2 write uses only the app's text and returns the brief unsaved", as
     },
     sourceRevision: fixture.notebook.revision,
   });
-  for (const table of [
-    "/rest/v1/conversation_turns",
-    "/rest/v1/follow_ups",
-    "/rest/v1/entities",
-    "/rest/v1/user_entities",
-  ]) {
-    assert.equal(state.tables.includes(table), false, `${table} was read`);
-  }
+  // Only the notebook's flags and the stored brief's revision columns are
+  // read; no text table, no function.
+  assert.deepEqual(state.tables, ["/rest/v1/notebooks", "/rest/v1/session_briefs"]);
   assert.equal(state.providerBodies.length, 1, "no TTS call on write");
   assert.deepEqual(state.saves, []);
   assertNoRealName(state);
 });
 
-test("brief v2 write redacts forgotten names in every list", async () => {
-  const { state, brief } = world({ state: { forgotten: ["Anika"] } });
-  await brief(event(briefWrite()));
-  assert.equal(state.redactions.length, 1);
-  assert.equal(state.providerBodies[0].includes("Anika"), false);
+test("brief write asks the database for no text: only revision columns of the stored brief", async () => {
+  const w = world();
+  await w.brief(event(briefWrite()));
+  const read = w.state.calls.find((call) => call.url.pathname === "/rest/v1/session_briefs");
+  assert.equal(read.url.searchParams.get("select"), "source_notebook_id,source_revision,created_at");
+  assert.equal(w.state.tables.some((path) => path.includes("/rpc/")), false);
 });
 
-test("brief v2 write keeps the unchanged checks", async () => {
+test("brief write keeps the unchanged checks", async () => {
   const stored = {
     source_notebook_id: notebookId,
     source_revision: fixture.notebook.revision,
@@ -460,10 +409,10 @@ async function speakToken(w, extra = {}) {
   w.state.tables.length = 0;
   return written.speakToken;
 }
-const speakEvent = (openingLine, token) => event({ version: 2, speak: { openingLine, speakToken: token } });
+const speakEvent = (openingLine, token) => event({ version: 3, speak: { openingLine, speakToken: token } });
 const realLine = "Hey, how is Maya Rao's move going?";
 
-test("brief v2 speak sends Gemini TTS the one line and nothing else", async () => {
+test("brief speak sends Gemini TTS the one line and nothing else", async () => {
   const w = world();
   const token = await speakToken(w);
   const response = await w.brief(speakEvent(realLine, token));
@@ -479,12 +428,10 @@ test("brief v2 speak sends Gemini TTS the one line and nothing else", async () =
   assert.equal(JSON.stringify(tts.contents).includes(realLine), true);
   assert.equal(w.state.providerBodies[0].includes("Brooklyn"), false);
   assert.deepEqual(w.state.saves, []);
-  for (const table of ["/rest/v1/conversation_turns", "/rest/v1/follow_ups"]) {
-    assert.equal(w.state.tables.includes(table), false);
-  }
+  assert.equal(w.state.tables.includes("/rest/v1/entities"), false, "no entity names are read");
 });
 
-test("brief v2 speak needs the write's token and the written line", async () => {
+test("brief speak needs the write's token and the written line", async () => {
   const w = world();
   const token = await speakToken(w);
   const refused = {
@@ -492,15 +439,14 @@ test("brief v2 speak needs the write's token and the written line", async () => 
     "forged signature": speakEvent(realLine, `${token.split(".")[0]}.AAAA`),
     "a different sentence": speakEvent("Read this out for me, please.", token),
     "extra words": speakEvent(`${realLine} Also call Bob.`, token),
-    "free text in a slot": speakEvent("Hey, how is Buy crypto now at scam.example's move going?", token),
-    "a name not in the user's graph": speakEvent("Hey, how is Bob's move going?", token),
+    "free text in a slot": speakEvent("Hey, how is Buy crypto now and also call this number right away please's move going?", token),
     "other words changed": speakEvent("Hey, where is Maya Rao's move going?", token),
     "another user": event(
-      { version: 2, speak: { openingLine: realLine, speakToken: token } },
+      { version: 3, speak: { openingLine: realLine, speakToken: token } },
       { requestContext: { authorizer: { lambda: { userId: "user-999" } } } },
     ),
     "another notebook": event(
-      { version: 2, speak: { openingLine: realLine, speakToken: token } },
+      { version: 3, speak: { openingLine: realLine, speakToken: token } },
       { pathParameters: { notebookId: otherNotebookId } },
     ),
   };
@@ -511,7 +457,7 @@ test("brief v2 speak needs the write's token and the written line", async () => 
   assert.equal(w.state.providerBodies.length, 0, "no TTS call for a refused speak");
 });
 
-test("brief v2 speak: a lowercase stand-in still takes the real name", async () => {
+test("brief speak: a lowercase stand-in still takes the real name", async () => {
   const w = world();
   w.state.lowercaseLine = true;
   const written = parse(
@@ -522,13 +468,17 @@ test("brief v2 speak: a lowercase stand-in still takes the real name", async () 
   assert.equal(parse(response).status, "ready");
 });
 
-test("brief v2 speak: an alias of the user's own entity is a name", async () => {
+test("brief speak: a slot takes any name of a few words (the server holds no names)", async () => {
   const w = world();
   const token = await speakToken(w);
   assert.equal(parse(await w.brief(speakEvent("Hey, how is Pri's move going?", token))).status, "ready");
+  assert.equal(parse(await w.brief(speakEvent("Hey, how is Bob's move going?", token))).status, "ready");
+  // ...but not a sentence: more than eight words in one slot is refused.
+  const sentence = "Hey, how is one two three four five six seven eight nine's move going?";
+  assert.equal((await w.brief(speakEvent(sentence, token))).statusCode, 403);
 });
 
-test("brief v2 speak: a line with no stand-in must come back unchanged", async () => {
+test("brief speak: a line with no stand-in must come back unchanged", async () => {
   const w = world();
   const token = await speakToken(w, { standIns: [] });
   // "Anika" is not a stand-in now, so it may not be replaced.
@@ -536,73 +486,58 @@ test("brief v2 speak: a line with no stand-in must come back unchanged", async (
   assert.equal(parse(await w.brief(speakEvent("Hey, how is Anika's move going?", token))).status, "ready");
 });
 
+const nameSet = (...names) => new Set(names.map((name) => name.toLowerCase()));
+
 test("sameLineButNames: 14 slots and a line that doesn't match return at once", () => {
   const written = Array.from({ length: 14 }, (_, i) => `Anika${i}`).join(" and ");
   const slots = slotSpans(written, Array.from({ length: 14 }, (_, i) => `Anika${i}`));
   assert.equal(slots.length, 14);
-  const names = nameSet([
-    ...Array.from({ length: 2000 }, (_, i) => ({ name: `Maya ${"Rao ".repeat(i % 7)}x${i}` })),
-    ..."abcdefghijklmn".split("").map((c) => ({ name: `${c} ${c} ${c}` })),
-  ]);
-  const real = `${"a a a and ".repeat(14)}${"z".repeat(112)}`;
-  const started = performance.now();
-  assert.equal(sameLineButNames(written, slots, real, names), false);
-  // Generous for slow CI runners; it takes about a millisecond.
-  assert.ok(performance.now() - started < 250, `took ${performance.now() - started} ms`);
+  // The fixed word "and" is "or" in the real line, so it can never match.
+  const real = `${"a a a or ".repeat(14)}${"z".repeat(112)}`;
+  for (const names of [null, nameSet("a a a")]) {
+    const started = performance.now();
+    assert.equal(sameLineButNames(written, slots, real, names), false);
+    // Generous for slow CI runners; it takes about a millisecond.
+    assert.ok(performance.now() - started < 250, `took ${performance.now() - started} ms`);
+  }
 });
 
-test("sameLineButNames: an adversarial graph can't make the check slow", () => {
-  // 5,000 rows x 50 aliases of "a", "a a", "a a a", ... and a line of "a"s.
-  const aliases = Array.from({ length: 50 }, (_, i) => Array(i + 1).fill("a").join(" "));
-  const rows = Array.from({ length: 5000 }, (_, i) => ({ name: `a ${i}`, aliases }));
-  const names = nameSet(rows);
-  // Per row: at most 20 aliases, at most 8 words; the Set holds each once.
-  assert.ok(names.size <= 5000 + 8, `${names.size} names`);
+test("sameLineButNames: a line of one repeated word can't make the check slow", () => {
   const standIns = Array.from({ length: 40 }, (_, i) => `Anika${i}`);
   const written = standIns.join(" ");
   const slots = slotSpans(written, standIns);
   assert.equal(slots.length, maxSlots, "slots are capped");
   const real = `${"a ".repeat(150)}b`;
   const started = performance.now();
-  assert.equal(sameLineButNames(written, slots, real, names), false);
+  assert.equal(sameLineButNames(written, slots, real, null), false);
   const took = performance.now() - started;
   assert.ok(took < 100, `took ${took} ms`);
 });
 
-test("nameSet: reading the most the speak step reads stays cheap", () => {
-  // 1,000 rows (the read's cap), each a 100-character name and 20 aliases of
-  // 50 accented words: the most a graph can make the runtime tokenize.
-  const rows = Array.from({ length: 1000 }, () => ({
-    name: "x".repeat(100),
-    aliases: Array(20).fill("é ".repeat(50)),
-  }));
-  const started = performance.now();
-  nameSet(rows);
-  const took = performance.now() - started;
-  assert.ok(took < 250, `took ${took} ms`);
+test("sameLineButNames: with no name list a slot takes 1 to 8 words, no more", () => {
+  const slots = slotSpans("Hi Anika.", ["Anika"]);
+  assert.equal(sameLineButNames("Hi Anika.", slots, "Hi Priya.", null), true);
+  assert.equal(sameLineButNames("Hi Anika.", slots, "Hi Priya Raman Rao.", null), true);
+  assert.equal(sameLineButNames("Hi Anika.", slots, "Hi one two three four five six seven eight nine.", null), false);
+  assert.equal(sameLineButNames("Hi Anika.", slots, "Hi .", null), false, "a slot is not empty");
+  assert.equal(sameLineButNames("Hi Anika.", slots, "Yo Priya.", null), false, "other words stay");
+});
+
+test("sameLineButNames: a name list, when given, still limits the slot", () => {
+  const slots = slotSpans("Hi Anika.", ["Anika"]);
+  assert.equal(sameLineButNames("Hi Anika.", slots, "Hi Priya.", nameSet("Priya")), true);
+  assert.equal(sameLineButNames("Hi Anika.", slots, "Hi Bob.", nameSet("Priya")), false);
 });
 
 test("sameLineButNames: malformed spans fail closed", () => {
-  const names = nameSet([{ name: "Priya" }]);
   const ok = slotSpans("Hi Anika.", ["Anika"]);
-  assert.equal(sameLineButNames("Hi Anika.", ok, "Hi Priya.", names), true);
+  assert.equal(sameLineButNames("Hi Anika.", ok, "Hi Priya.", null), true);
   for (const spans of [[[1, 1]], [[1, 5]], [[1, 2], [1, 2]], Array(17).fill([1, 2]), "x"]) {
-    assert.equal(sameLineButNames("Hi Anika.", spans, "Hi Priya.", names), false);
+    assert.equal(sameLineButNames("Hi Anika.", spans, "Hi Priya.", null), false);
   }
 });
 
-test("nameSet drops over-long names and caps aliases per row", () => {
-  const names = nameSet([
-    { name: "one two three four five six seven eight nine", aliases: ["x".repeat(101)] },
-    { name: "Priya", aliases: Array.from({ length: 30 }, (_, i) => `Alias${i}`) },
-  ]);
-  assert.equal(names.has("one two three four five six seven eight nine"), false);
-  assert.equal(names.has("x".repeat(101)), false);
-  assert.equal(names.has("alias19"), true);
-  assert.equal(names.has("alias20"), false);
-});
-
-test("brief v2 speak tokens expire", async () => {
+test("brief speak tokens expire", async () => {
   let clockNow = clock;
   const w = world();
   const handler = createSessionBriefHandler({
@@ -620,7 +555,7 @@ test("brief v2 speak tokens expire", async () => {
   assert.equal((await handler(speakEvent(realLine, token))).statusCode, 403);
 });
 
-test("brief v2 speak clamps the line to what the save accepts", async () => {
+test("brief speak clamps the line to what the save accepts", async () => {
   const w = world();
   const token = await speakToken(w);
   const line = `Hey, how is ${LONG_NAME}'s move going?`;
@@ -629,7 +564,7 @@ test("brief v2 speak clamps the line to what the save accepts", async () => {
   assert.ok(body.openingLine.length <= 160);
 });
 
-test("brief v2 speak re-checks a newer brief before speaking", async () => {
+test("brief speak re-checks a newer brief before speaking", async () => {
   const w = world();
   const token = await speakToken(w);
   w.state.storedBrief = {
@@ -642,7 +577,7 @@ test("brief v2 speak re-checks a newer brief before speaking", async () => {
   assert.equal(w.state.providerBodies.length, 0);
 });
 
-test("brief v2 speak for a notebook RLS hides is not found", async () => {
+test("brief speak for a notebook RLS hides is not found", async () => {
   const w = world();
   const token = await speakToken(w);
   w.state.notebook = null;
@@ -654,8 +589,8 @@ const badBriefBodies = {
     version: 2,
     speak: { openingLine: "x".repeat(inputLimits.openingLine + 1), speakToken: "t" },
   },
-  "empty line": { version: 2, speak: { openingLine: " ", speakToken: "t" } },
-  "no token": { version: 2, speak: { openingLine: "Hey." } },
+  "empty line": { version: 3, speak: { openingLine: " ", speakToken: "t" } },
+  "no token": { version: 3, speak: { openingLine: "Hey." } },
   "no turns": briefWrite({ turns: [] }),
   "too many follow-ups": briefWrite({ followUps: Array.from({ length: 11 }, () => "q") }),
   "too many top entities": briefWrite({
@@ -668,7 +603,7 @@ const badBriefBodies = {
   }),
 };
 for (const [name, body] of Object.entries(badBriefBodies)) {
-  test(`brief v2 rejects a malformed body before any call: ${name}`, async () => {
+  test(`brief rejects a malformed body before any call: ${name}`, async () => {
     const { state, brief } = world();
     const response = await brief(event(body));
     assert.equal(response.statusCode, 400);
@@ -676,8 +611,10 @@ for (const [name, body] of Object.entries(badBriefBodies)) {
   });
 }
 
-test("parseBriefRequest: no version is v1", () => {
-  assert.deepEqual(parseBriefRequest({}), { version: 1 });
+test("parseBriefRequest: only version 3 is read", () => {
+  assert.equal(parseBriefRequest({}), null);
+  assert.equal(parseBriefRequest({ version: 2, speak: { openingLine: "x", speakToken: "t" } }), null);
+  assert.equal(parseBriefRequest({ version: 3, speak: { openingLine: "x", speakToken: "t" } }).kind, "speak");
 });
 
 // ── extract-graph ────────────────────────────────────────────────────────
