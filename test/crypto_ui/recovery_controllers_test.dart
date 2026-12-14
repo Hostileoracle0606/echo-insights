@@ -1,5 +1,4 @@
 // LM-91 controllers: setup, re-entry, show-later. FakeKeyManager throughout.
-import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -124,8 +123,7 @@ void main() {
     });
 
     test('no Secure Enclave: fixed copy, still on the explanation', () async {
-      final noSe = FakeKeyManager(
-          vault: _NoEnclaveVault());
+      final noSe = FakeKeyManager(vault: _NoEnclaveVault());
       final cc = RecoverySetupController(
           keyManager: noSe, userId: _user, onComplete: (_) async {});
       await cc.start();
