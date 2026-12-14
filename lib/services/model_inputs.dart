@@ -12,6 +12,7 @@ class CardInput {
     required this.revision,
     required this.turns,
     required this.candidates,
+    this.newEntityIds = const {},
   });
 
   /// The notebook's revision, read before [turns].
@@ -22,6 +23,11 @@ class CardInput {
 
   /// The notebook's entities the card may remember, most mentioned first.
   final List<Entity> candidates;
+
+  /// Which of [candidates] only this conversation mentions (their
+  /// `user_entities.notebook_count` is 1). The runtime used to read this from
+  /// the database; since LM-93 the app says it.
+  final Set<String> newEntityIds;
 }
 
 /// What the session brief is written from (LM-56).
@@ -177,6 +183,19 @@ class SupabaseModelInputs implements ModelInputSource {
             DateTime.fromMillisecondsSinceEpoch(0),
       );
 
+  /// The ids among [ids] whose `user_entities.notebook_count` is 1.
+  Future<Set<String>> _newEntityIds(List<String> ids) async {
+    if (ids.isEmpty) return const {};
+    final rows = await _client
+        .from('user_entities')
+        .select('id, notebook_count')
+        .inFilter('id', ids);
+    return {
+      for (final row in rows)
+        if ((row['notebook_count'] as num?)?.toInt() == 1) row['id'] as String,
+    };
+  }
+
   @override
   Future<CardInput> card(String notebookId) async {
     // The revision first: a turn saved after it may be missing from the
@@ -196,10 +215,12 @@ class SupabaseModelInputs implements ModelInputSource {
           .order('id', ascending: true)
           .limit(cardCandidateCount),
     ).wait;
+    final candidates = [for (final row in rows) _entity(row)];
     return CardInput(
       revision: revision,
       turns: turns,
-      candidates: [for (final row in rows) _entity(row)],
+      candidates: candidates,
+      newEntityIds: await _newEntityIds([for (final c in candidates) c.id]),
     );
   }
 
