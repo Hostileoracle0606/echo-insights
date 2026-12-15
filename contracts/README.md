@@ -46,3 +46,7 @@ checked by `infra/test/session-card-contract.test.mjs` and
 runtime reads the transcript and saves) and v2 (LM-56: the app sends the
 transcript with names swapped on the device and saves the card itself).
 `session-brief-v1.md` has the same split for `/brief`.
+
+`close-session-v3.md` (LM-93) replaces both: the runtime accepts only
+version 3, writes nothing to the database and reads no text from it. The app
+seals the card and the brief and saves the ciphertext.

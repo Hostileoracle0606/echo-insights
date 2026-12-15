@@ -24,6 +24,7 @@ import 'package:lumen/services/session_brief_service.dart';
 import 'package:lumen/services/session_card_service.dart';
 
 import 'support/pseudonyms.dart';
+import 'support/test_sealer.dart';
 
 const notebookId = '8e03b8f4-4f20-4df3-8398-d854adc32b14';
 
@@ -74,6 +75,9 @@ JournalState graph() {
 }
 
 void main() {
+  late TestSealer ts;
+  setUp(() async => ts = await TestSealer.create());
+
   group('extraction', () {
     test('sends no known name and swaps the patch back', () async {
       final requests = <http.Request>[];
@@ -360,7 +364,6 @@ void main() {
       PseudonymService pseudonyms
     }) build({
       List<Object> saveResults = const [],
-      bool saved = false,
       PseudonymService? pseudonyms,
     }) {
       final requests = <http.Request>[];
@@ -371,6 +374,7 @@ void main() {
         baseUrl: 'https://runtime.test',
         accessTokenProvider: () async => 'tok',
         retryBaseDelay: Duration.zero,
+        sealer: ts.sealer,
         inputs: FixedInputs(
           cardInput: CardInput(
             revision: 7,
@@ -380,18 +384,17 @@ void main() {
         ),
         pseudonyms: map,
         rpc: (fn, [params]) async {
-          expect(fn, 'save_session_card');
+          expect(fn, 'save_session_card_enc');
           saves.add(params);
           if (results.isNotEmpty) return results.removeAt(0);
-          return {'status': 'saved', 'card': params!['p_card']};
+          return {'status': 'saved', 'stored': true, 'sourceRevision': 7};
         },
         client: MockClient((request) async {
           requests.add(request);
           final body = jsonDecode(request.body) as Map<String, dynamic>;
-          final fakePriya = ((body['entities'] as List).first as Map)['name'];
+          final fakePriya = ((body['candidates'] as List).first as Map)['name'];
           return json({
             'status': 'ready',
-            'saved': saved,
             'card': {
               'version': 1,
               'notebookId': notebookId,
@@ -402,8 +405,8 @@ void main() {
               'summary': 'You talked about $fakePriya moving away.',
               'remember': [
                 {
-                  'entityId': 'priya-raman',
-                  'name': 'Priya Raman',
+                  'entityId': entityKey(notebookId, 'priya-raman'),
+                  'name': fakePriya,
                   'type': 'person',
                   'note': '$fakePriya is moving away.',
                   'isNew': false,
@@ -429,9 +432,9 @@ void main() {
       expect(b.requests, hasLength(1));
       expectNoKnownName(b.requests.single.body);
       final body = jsonDecode(b.requests.single.body) as Map;
-      expect(body['version'], 2);
+      expect(body['version'], 3);
       expect(body['sourceRevision'], 7);
-      expect((body['entities'] as List).map((e) => e['key']), [
+      expect((body['candidates'] as List).map((e) => e['key']), [
         entityKey(notebookId, 'priya-raman'),
         entityKey(notebookId, 'samantha'),
       ]);
@@ -440,12 +443,24 @@ void main() {
       expect(save['p_notebook_id'], notebookId);
       expect(save['p_source_revision'], 7);
       expect(save.containsKey('p_draft'), isFalse);
-      expect(save['p_title'], "Priya Raman's move");
-      final stored = save['p_card'] as Map;
+      // LM-93: only ciphertext goes to the database. No title, no summary,
+      // no card text; the real names exist only inside the sealed payload.
+      expect(save.keys.toSet(), {
+        'p_notebook_id',
+        'p_source_revision',
+        'p_key_id',
+        'p_payload',
+      });
+      expect(jsonEncode(save), isNot(contains('Priya')));
+      final stored = await ts.openSavedCard(save);
       expect(
           stored['notes'], ['Priya Raman is moving; you will help her pack.']);
-      expect((stored['remember'] as List).single['note'],
-          'Priya Raman is moving away.');
+      final remember = (stored['remember'] as List).single as Map;
+      expect(remember['note'], 'Priya Raman is moving away.');
+      // The remember list carries the notebook's own id and real name.
+      expect(remember['entityId'], 'priya-raman');
+      expect(remember['name'], 'Priya Raman');
+      expect(stored['title'], "Priya Raman's move");
       expect(card!.title, "Priya Raman's move");
     });
 
@@ -481,15 +496,16 @@ void main() {
         inputs: FixedInputs(
           cardInput: CardInput(revision: 7, turns: turns, candidates: [priya]),
         ),
+        sealer: ts.sealer,
         pseudonyms: map,
         rpc: (fn, [params]) async {
           saves.add(params);
-          return {'status': 'saved', 'card': params!['p_card']};
+          return {'status': 'saved', 'stored': true, 'sourceRevision': 7};
         },
         client: MockClient((request) async {
           calls++;
           final body = jsonDecode(request.body) as Map<String, dynamic>;
-          final names = [for (final e in body['entities'] as List) e['name']];
+          final names = [for (final e in body['candidates'] as List) e['name']];
           final fake = names.isEmpty ? 'someone' : names.first;
           if (calls == 1) await map.forget('priya-raman');
           return json({
@@ -539,12 +555,6 @@ void main() {
       );
     });
 
-    test('a stored card that is current is not saved again', () async {
-      final b = build(saved: true);
-      expect(await b.service.close(notebookId), isNotNull);
-      expect(b.saves, isEmpty);
-    });
-
     test('signed out: nothing is sent', () async {
       final b = build(pseudonyms: testPseudonyms(owner: null));
       await expectLater(b.service.close(notebookId), throwsStateError);
@@ -592,9 +602,10 @@ void main() {
         baseUrl: 'https://runtime.test',
         accessTokenProvider: () async => 'tok',
         inputs: FixedInputs(briefInput: input),
+        sealer: ts.sealer,
         pseudonyms: pseudonyms ?? testPseudonyms(),
         rpc: (fn, [params]) async {
-          expect(fn, 'save_session_brief');
+          expect(fn, 'save_session_brief_enc');
           saves.add(params);
           return {'status': 'saved'};
         },
@@ -644,10 +655,10 @@ void main() {
       expect(b.bodies, hasLength(2));
       final [write, speak] = b.bodies;
       expectNoKnownName(jsonEncode(write));
-      expect(write['version'], 2);
+      expect(write['version'], 3);
       expect(write['sourceRevision'], 7);
       expect(speak, {
-        'version': 2,
+        'version': 3,
         'speak': {
           'openingLine':
               "Hey, good to hear from you. How is Priya Raman's move going?",
@@ -657,9 +668,11 @@ void main() {
 
       final save = b.saves.single!;
       expect(save['p_source_revision'], 7);
-      expect(save['p_audio_base64'], 'UENN');
+      expect(save.containsKey('p_brief'), isFalse);
+      expect(jsonEncode(save), isNot(contains('Priya')));
+      expect(await ts.openSavedAudio(save), base64Decode('UENN'));
       expect(save['p_sample_rate'], 24000);
-      expect(save['p_brief'], {
+      expect(await ts.openSavedBrief(save), {
         'focus': ['Priya Raman is moving away'],
         'openingThread': "Priya Raman's move",
         'openingLine':
@@ -686,9 +699,9 @@ void main() {
       await b.service.requestBrief(notebookId);
       expect(b.bodies, hasLength(1), reason: 'no speak request');
       final save = b.saves.single!;
-      expect(save['p_audio_base64'], isNull);
+      expect(save['p_audio'], isNull);
       expect(save['p_source_revision'], 7);
-      final saved = (save['p_brief'] as Map)['openingLine'] as String;
+      final saved = (await ts.openSavedBrief(save))['openingLine'] as String;
       expect(saved.length, lessThanOrEqualTo(160));
       expect(saved, startsWith('Priya Raman, Priya Raman'));
       expect(saved, endsWith('…'));
@@ -699,16 +712,9 @@ void main() {
       await b.service.requestBrief(notebookId);
       expect(b.bodies, hasLength(2));
       final save = b.saves.single!;
-      expect(save['p_audio_base64'], isNull);
-      expect((save['p_brief'] as Map)['openingLine'],
+      expect(save['p_audio'], isNull);
+      expect((await ts.openSavedBrief(save))['openingLine'],
           "Hey, good to hear from you. How is Priya Raman's move going?");
-    });
-
-    test('a runtime from before v2 wrote the brief itself: done', () async {
-      final b = build(oldRuntime: true);
-      await b.service.requestBrief(notebookId);
-      expect(b.bodies, hasLength(1));
-      expect(b.saves, isEmpty);
     });
 
     test('unchanged: no speech, no save', () async {

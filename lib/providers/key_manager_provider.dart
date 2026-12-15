@@ -1,0 +1,46 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../crypto/lumen_crypto.dart';
+import '../services/card_brief_sealing.dart';
+import '../services/notebook_key_directory.dart';
+
+/// The device's key manager (LM-90): the Secure Enclave vault and Argon2id.
+/// One per app, so every service seals and opens with the same loaded keys.
+final keyManagerProvider = Provider<KeyManager>(
+  (ref) => DefaultKeyManager(vault: SecureEnclaveDeviceKeyVault()),
+);
+
+/// Finds or makes the key that seals a notebook, and registers the user-data
+/// key the brief is sealed under (LM-93).
+final notebookKeyDirectoryProvider = Provider<NotebookKeyDirectory>((ref) {
+  final client = ref.watch(_clientProvider);
+  return NotebookKeyDirectory(
+    keys: ref.watch(keyManagerProvider),
+    readKeys: (notebookId) async {
+      final rows = await client
+          .from('wrapped_keys')
+          .select(
+              'key_id, purpose, notebook_id, wrapped, mk_version, retired_at')
+          .eq('notebook_id', notebookId);
+      return [for (final row in rows) Map<String, dynamic>.from(row)];
+    },
+    rpc: (fn, [params]) => client.rpc(fn, params: params),
+  );
+});
+
+/// Seals and opens the closing card and the brief. The ciphertext waits in
+/// the app's support directory until its save is answered.
+final cardBriefSealerProvider = Provider<CardBriefSealer>((ref) {
+  final client = ref.watch(_clientProvider);
+  return CardBriefSealer(
+    keys: ref.watch(keyManagerProvider),
+    notebookKey: ref.watch(notebookKeyDirectoryProvider).notebookKey,
+    userId: () => client.auth.currentUser?.id,
+    pending: FilePendingSealedStore(),
+  );
+});
+
+final _clientProvider = Provider<SupabaseClient>((ref) {
+  return Supabase.instance.client;
+});

@@ -24,6 +24,7 @@ import 'package:lumen/services/shared_log.dart';
 import 'package:lumen/theme/lumen_theme.dart';
 
 import 'support/pseudonyms.dart';
+import 'support/test_sealer.dart';
 
 const nb = '8e03b8f4-4f20-4df3-8398-d854adc32b14';
 final priya = entity('priya-raman', 'Priya Raman', mentions: 5);
@@ -562,6 +563,7 @@ void main() {
               candidates: [priya],
             ),
           ),
+          sealer: (await TestSealer.create()).sealer,
           pseudonyms: testPseudonyms(),
           log: log,
           rpc: (fn, [params]) async => {'status': 'saved'},
@@ -607,6 +609,7 @@ void main() {
             entities: [priya],
           ),
         ),
+        sealer: (await TestSealer.create()).sealer,
         pseudonyms: testPseudonyms(),
         log: log,
         rpc: (fn, [params]) async => {'status': 'saved'},
@@ -648,7 +651,7 @@ void main() {
       expect(jsonEncode(logged[0].body), isNot(contains('Priya')));
       // The speak request, minus its token; its line holds the real name.
       expect(logged[1].body, {
-        'version': 2,
+        'version': 3,
         'speak': {'openingLine': sent[1]['speak']['openingLine']},
       });
       expect(logged[1].carriesRealNames, isTrue);
@@ -678,6 +681,7 @@ void main() {
             candidates: [priya],
           ),
         ),
+        sealer: (await TestSealer.create()).sealer,
         pseudonyms: testPseudonyms(owner: null),
         log: log,
         rpc: (fn, [params]) async => null,
@@ -792,7 +796,8 @@ void main() {
       expect(sharedLogClaim, contains('7 days'));
       expect(sharedLogClaim, contains('live voice conversation is not'));
       expect(sharedLogClaim, contains('while the phone is locked'));
-      expect(sharedLogClaim, contains('Removing or forgetting a person clears it'));
+      expect(sharedLogClaim,
+          contains('Removing or forgetting a person clears it'));
       expect(File('src/routes/security.tsx').readAsStringSync(),
           contains(sharedLogClaim));
     });

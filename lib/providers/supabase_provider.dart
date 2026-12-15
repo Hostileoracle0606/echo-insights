@@ -22,6 +22,7 @@ import '../services/supabase_service.dart';
 import '../services/transcript_retention_service.dart';
 import '../services/transcript_store.dart';
 import 'forget_redactor_provider.dart';
+import 'key_manager_provider.dart';
 import 'pseudonym_provider.dart';
 import 'shared_log_provider.dart';
 import 'voice_services_provider.dart' show deletedAccountCleanupProvider;
@@ -136,13 +137,15 @@ final sessionCardServiceProvider = Provider<SessionCardService>((ref) {
     pseudonyms: ref.watch(pseudonymServiceProvider),
     log: ref.watch(sharedLogProvider),
     rpc: (fn, [params]) => client.rpc(fn, params: params),
+    sealer: ref.watch(cardBriefSealerProvider),
+    forgotten: ref.watch(forgetRedactorProvider),
     readCard: (notebookId) async {
       final row = await client
           .from('session_cards')
-          .select('card')
+          .select('card, enc_v, payload')
           .eq('notebook_id', notebookId)
           .maybeSingle();
-      return row?['card'];
+      return row == null ? null : Map<String, dynamic>.from(row);
     },
   );
 });
@@ -173,5 +176,17 @@ final sessionBriefServiceProvider = Provider<SessionBriefService>((ref) {
     inputs: ref.watch(modelInputSourceProvider),
     pseudonyms: ref.watch(pseudonymServiceProvider),
     log: ref.watch(sharedLogProvider),
+    sealer: ref.watch(cardBriefSealerProvider),
+    forgotten: ref.watch(forgetRedactorProvider),
+    registerUserDataKey:
+        ref.watch(notebookKeyDirectoryProvider).registerUserDataKey,
+    readBriefRow: () async {
+      final row = await client
+          .from('session_briefs')
+          .select(
+              'source_notebook_id, source_revision, created_at, played_at, sample_rate, audio, enc_v, payload')
+          .maybeSingle();
+      return row == null ? null : Map<String, dynamic>.from(row);
+    },
   );
 });
