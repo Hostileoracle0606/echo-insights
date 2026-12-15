@@ -24,6 +24,7 @@ function requestEvent(overrides = {}) {
     pathParameters: { notebookId },
     requestContext: { authorizer: { lambda: { userId: "user-123" } } },
     body: JSON.stringify({
+      version: 3,
       turnId: "turn-123",
       extractorVersion: "gemini/extract_graph/v2",
       text: "Maya and I discussed Project Atlas.",
@@ -42,35 +43,9 @@ function requestEvent(overrides = {}) {
   };
 }
 
-/**
- * [fetchImpl] with the user-token redaction call answered: each forgotten
- * name replaced, the way redact_forgotten_text does. Calls are recorded.
- */
-function withRedaction(
-  fetchImpl,
-  { forgotten = [], calls = [], factKeys = [], factKeyCalls = [] } = {},
-) {
-  return async (url, init = {}) => {
-    if (factKeys !== null && String(url).includes("/rest/v1/rpc/list_memory_fact_keys")) {
-      factKeyCalls.push({ url: String(url), headers: init.headers, body: JSON.parse(init.body) });
-      return { ok: true, json: async () => factKeys };
-    }
-    if (String(url).includes("/rest/v1/rpc/redact_forgotten_text")) {
-      calls.push({ url: String(url), headers: init.headers, body: JSON.parse(init.body) });
-      const text = forgotten.reduce(
-        (out, name) => out.replaceAll(name, "someone"),
-        JSON.parse(init.body).p_text,
-      );
-      return { ok: true, json: async () => text };
-    }
-    return fetchImpl(url, init);
-  };
-}
-
-function dependencies(overrides = {}) {
-  const merged = rawDependencies(overrides);
-  return { ...merged, fetchImpl: withRedaction(merged.fetchImpl, overrides.redaction) };
-}
+// LM-94: the Lambda makes no redaction or fact-key call, so there is nothing
+// to answer beyond the notebook check and Gemini.
+const dependencies = (overrides = {}) => rawDependencies(overrides);
 
 function rawDependencies(overrides = {}) {
   return {
@@ -750,64 +725,84 @@ function geminiAndNotebook(providerBodies) {
 
 function forgottenEvent() {
   return requestEvent({
-    text: "Priya Raman called again about the marathon.",
+    text: "someone called again about the marathon.",
     context: {
       entities: [{ id: "city-marathon", name: "City Marathon", type: "event" }],
       relations: [],
       recentConversation: [
-        { role: "assistant", text: "How is Priya Raman?" },
-        { role: "user", text: "Fine, Priya Raman is fine." },
+        { role: "assistant", text: "How is someone?" },
+        { role: "user", text: "Fine, someone is fine." },
       ],
-      answeringFollowUp: { question: "Did Priya Raman run?", reason: "Priya Raman trains" },
+      answeringFollowUp: { question: "Did someone run?", reason: "someone trains" },
     },
   });
 }
 
-test("the turn, recent conversation and question are redacted as the user before Gemini", async () => {
-  const providerBodies = [];
+/** Every request the handler makes, so a test can look at all of them. */
+function recordingFetch(inner) {
   const calls = [];
-  const handle = createExtractGraphHandler(
-    dependencies({
-      fetchImpl: geminiAndNotebook(providerBodies),
-      redaction: { forgotten: ["Priya Raman"], calls },
-    }),
-  );
+  const fetchImpl = async (url, init = {}) => {
+    calls.push({ url: String(url), method: init.method ?? "GET", init });
+    return inner(url, init);
+  };
+  return { calls, fetchImpl };
+}
+
+test("LM-94: the Lambda reads and writes no text in the database: its only database request is the notebook id check", async () => {
+  const providerBodies = [];
+  const { calls, fetchImpl } = recordingFetch(geminiAndNotebook(providerBodies));
+  const handle = createExtractGraphHandler(dependencies({ fetchImpl }));
   const response = await handle(forgottenEvent());
   assert.equal(response.statusCode, 200);
-  assert.equal(providerBodies.length, 1);
-  assert.doesNotMatch(providerBodies[0], /Raman/);
-  assert.match(providerBodies[0], /someone called again about the marathon/);
-  assert.match(providerBodies[0], /Did someone run\?/);
-  assert.equal(calls.length, 1, "one call for every text");
-  assert.equal(calls[0].headers.authorization, "Bearer signed-user-token", "with the user's own token");
-  assert.equal(calls[0].body.p_text.split("\u0001").length, 5);
+  const database = calls.filter((c) => c.url.startsWith("https://example.supabase.co"));
+  assert.equal(database.length, 1, "one database request");
+  assert.equal(database[0].method, "GET");
+  const url = new URL(database[0].url);
+  assert.equal(url.pathname, "/rest/v1/notebooks");
+  assert.equal(url.searchParams.get("select"), "id", "an id, not a column of text");
+  assert.equal(
+    calls.some((c) => c.url.includes("/rpc/")),
+    false,
+    "no database function is called: no redaction, no fact keys, no snapshot, no save",
+  );
+  assert.equal(
+    calls.filter((c) => !c.url.startsWith("https://example.supabase.co") && c.method !== "POST").length,
+    0,
+  );
 });
 
-for (const [label, answer] of [
-  ["fails", { ok: false, json: async () => ({}) }],
-  ["answers something other than text", { ok: true, json: async () => ({ text: "x" }) }],
-  ["answers misaligned text", { ok: true, json: async () => "one blob" }],
-]) {
-  test(`if redaction ${label}, nothing is claimed and Gemini is never called`, async () => {
-    const providerBodies = [];
-    let acquired = false;
-    const gemini = geminiAndNotebook(providerBodies);
-    const handle = createExtractGraphHandler(
-      rawDependencies({
-        acquireExtraction: async () => {
-          acquired = true;
-          return { status: "acquired" };
-        },
-        fetchImpl: async (url, options) =>
-          String(url).includes("/rest/v1/rpc/redact_forgotten_text") ? answer : gemini(url, options),
-      }),
-    );
-    const response = await handle(forgottenEvent());
-    assert.equal(response.statusCode, 503);
-    assert.equal(acquired, false);
-    assert.equal(providerBodies.length, 0);
-  });
-}
+test("LM-94: the text Gemini gets is the text the phone sent", async () => {
+  const providerBodies = [];
+  const handle = createExtractGraphHandler(
+    dependencies({ fetchImpl: geminiAndNotebook(providerBodies) }),
+  );
+  await handle(forgottenEvent());
+  assert.equal(providerBodies.length, 1);
+  assert.match(providerBodies[0], /someone called again about the marathon/);
+  assert.match(providerBodies[0], /Did someone run\?/);
+});
+
+test("LM-94: only version 3 is accepted; an older body is refused before anything is read", async () => {
+  let touched = false;
+  const handle = createExtractGraphHandler(
+    dependencies({
+      fetchImpl: async () => {
+        touched = true;
+        throw new Error("must not be called");
+      },
+    }),
+  );
+  for (const version of [undefined, 1, 2, 4, "3"]) {
+    const event = requestEvent();
+    const body = JSON.parse(event.body);
+    if (version === undefined) delete body.version;
+    else body.version = version;
+    const response = await handle({ ...event, body: JSON.stringify(body) });
+    assert.equal(response.statusCode, 400, `version ${String(version)}`);
+    assert.deepEqual(JSON.parse(response.body), { error: "invalidRequest" });
+  }
+  assert.equal(touched, false);
+});
 
 const emptyPatchResponse = (patch) => ({
   ok: true,
@@ -956,40 +951,56 @@ test("a patch with no facts keeps its old shape", async () => {
   assert.equal("facts" in body.patch, false);
 });
 
-test("the model sees the fact keys in use and when the turn was said", async () => {
+test("the model sees the fact keys the phone sent and when the turn was said", async () => {
   const requests = [];
   const calls = [];
   const handle = createExtractGraphHandler(
     dependencies({
-      fetchImpl: geminiReturning({ entities: [], relations: [] }, requests),
-      redaction: {
-        factKeyCalls: calls,
-        factKeys: [{ entityId: "maya", attribute: "favourite_food", unit: null }],
-      },
+      fetchImpl: (() => {
+        const gemini = geminiReturning({ entities: [], relations: [] }, requests);
+        return async (url, init) => {
+          calls.push(String(url));
+          return gemini(url, init);
+        };
+      })(),
     }),
   );
-  await handle(requestEvent({ spokenAt: "2026-11-22T17:23:00-05:00" }));
-  const keysCall = calls.find((c) => c.url.includes("list_memory_fact_keys"));
-  assert.deepEqual(keysCall.body, { p_entity_ids: ["maya", "project-atlas"] });
-  assert.equal(keysCall.headers.authorization, "Bearer signed-user-token");
+  await handle(
+    requestEvent({
+      spokenAt: "2026-11-22T17:23:00-05:00",
+      factKeys: [{ entityId: "maya", attribute: "favourite_food", unit: null }],
+    }),
+  );
+  // The keys come in the request: the Lambda does not look them up.
+  assert.equal(calls.some((url) => url.includes("list_memory_fact_keys")), false);
   const text = JSON.parse(requests.at(-1).options.body).contents[0].parts[0].text;
   assert.match(text, /EXISTING FACT KEYS[^]*Maya\.favourite_food/);
   assert.match(text, /SAID AT: 2026-11-22 \(Sunday\)/);
 });
 
-test("extraction still runs when the fact keys cannot be read", async () => {
+test("a request with no fact keys still extracts, and shows none", async () => {
   const requests = [];
   const handle = createExtractGraphHandler(
-    rawDependencies({
-      fetchImpl: withRedaction(async (url, init) => {
-        if (String(url).includes("list_memory_fact_keys")) return { ok: false, status: 500 };
-        return geminiReturning({ entities: [], relations: [] }, requests)(url, init);
-      }, { factKeys: null }),
-    }),
+    dependencies({ fetchImpl: geminiReturning({ entities: [], relations: [] }, requests) }),
   );
   const response = await handle(requestEvent());
   assert.equal(response.statusCode, 200);
-  assert.equal(requests.some((r) => r.url.includes("generativelanguage")), true);
+  const text = JSON.parse(requests.at(-1).options.body).contents[0].parts[0].text;
+  assert.match(text, /EXISTING FACT KEYS[^]*\(none yet\)/);
+});
+
+test("malformed fact keys are refused as a bad request", async () => {
+  const handle = createExtractGraphHandler(dependencies());
+  for (const factKeys of [
+    "maya",
+    [{ attribute: "x" }],
+    [{ entityId: "maya", attribute: "" }],
+    [{ entityId: "maya", attribute: "x".repeat(81) }],
+    Array.from({ length: 61 }, () => ({ entityId: "maya", attribute: "a" })),
+  ]) {
+    const response = await handle(requestEvent({ factKeys }));
+    assert.equal(response.statusCode, 400);
+  }
 });
 
 test("spokenAt must be a date when given", async () => {

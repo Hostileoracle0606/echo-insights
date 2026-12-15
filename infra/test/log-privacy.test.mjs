@@ -184,6 +184,7 @@ function authorizer(fetchImpl) {
 const extractEvent = () =>
   userEvent({
     body: JSON.stringify({
+      version: 3,
       turnId: "turn-123",
       extractorVersion: "gemini/extract_graph/v2",
       text: `I talked to ${MARKER} about ${MARKER}`,
