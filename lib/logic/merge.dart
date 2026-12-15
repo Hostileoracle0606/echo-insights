@@ -9,6 +9,19 @@ import 'slugify.dart';
 
 const _maxQuestionsPerEntity = 8;
 
+// slugify() is a stack of regular expressions and merge() slugs every name in
+// the notebook on every turn to find same-name rows. Names rarely change, so
+// each slug is remembered (bounded; cleared when full).
+final Map<String, String> _slugs = {};
+const _slugCacheMax = 20000;
+
+String _slugOf(String name) {
+  final known = _slugs[name];
+  if (known != null) return known;
+  if (_slugs.length >= _slugCacheMax) _slugs.clear();
+  return _slugs[name] = slugify(name);
+}
+
 List<String>? _mergeQuestions(List<String>? existing, List<String>? incoming) {
   if ((existing == null || existing.isEmpty) &&
       (incoming == null || incoming.isEmpty)) {
@@ -85,7 +98,7 @@ List<String>? _mergeQuestions(List<String>? existing, List<String>? incoming) {
   // Same name, same entity: the first row of each name slug.
   final bySlug = <String, String>{};
   for (final e in prev.entities.values) {
-    bySlug.putIfAbsent(slugify(e.name), () => e.id);
+    bySlug.putIfAbsent(_slugOf(e.name), () => e.id);
   }
   // Same ends and label, same relation.
   final byTriple = <String, String>{};
@@ -95,7 +108,7 @@ List<String>? _mergeQuestions(List<String>? existing, List<String>? incoming) {
 
   for (final e in patch.entities) {
     if (e.name.isEmpty) continue;
-    final slug = slugify(e.name);
+    final slug = _slugOf(e.name);
     if (effectiveRules.covers(slug)) continue;
     final existingId = bySlug[slug];
     final existing = existingId == null ? null : entities[existingId];
@@ -138,13 +151,13 @@ List<String>? _mergeQuestions(List<String>? existing, List<String>? incoming) {
   String? resolve(String name) {
     final byName = nameToId[name.toLowerCase()];
     if (byName != null) return byName;
-    final id = bySlug[slugify(name)];
+    final id = bySlug[_slugOf(name)];
     return id != null && entities.containsKey(id) ? id : null;
   }
 
   for (final r in patch.relations) {
-    if (effectiveRules.covers(slugify(r.source)) ||
-        effectiveRules.covers(slugify(r.target))) {
+    if (effectiveRules.covers(_slugOf(r.source)) ||
+        effectiveRules.covers(_slugOf(r.target))) {
       continue;
     }
     final src = resolve(r.source);
