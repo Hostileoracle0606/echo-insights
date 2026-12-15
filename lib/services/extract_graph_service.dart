@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../logic/fact_records.dart' show isoWithOffset;
-import '../logic/forget_redaction.dart';
+import '../logic/forgotten_text.dart';
 import '../logic/memory_removal.dart' show withoutEntity;
 import '../logic/noise_filter.dart';
 import '../logic/pseudonym/pseudonym_map.dart' show StandInSnapshot;
@@ -49,6 +49,12 @@ String? _refusalCode(String body) {
   return null;
 }
 
+/// The attribute names already recorded for [entityIds] (the notebook's own
+/// ids): `list_memory_fact_keys`. Read on the phone since LM-94, so the
+/// runtime reads nothing from the database.
+typedef FactKeyReader = Future<List<({String entityId, String attribute, String? unit})>>
+    Function(List<String> entityIds);
+
 /// Sends one finalized turn to the graph-extraction runtime and returns the
 /// patch it found.
 ///
@@ -64,20 +70,23 @@ class ExtractGraphService {
   final http.Client _client;
   final PseudonymService _pseudonyms;
   final SharedLog? _log;
-  final ForgetRedactor? _forgotten;
+  final ForgottenText? _forgotten;
+  final FactKeyReader? _factKeys;
 
   ExtractGraphService({
     required String baseUrl,
     required Future<String?> Function() accessTokenProvider,
     required PseudonymService pseudonyms,
     SharedLog? log,
-    ForgetRedactor? forgotten,
+    ForgottenText? forgotten,
+    FactKeyReader? factKeys,
     http.Client? client,
   })  : _baseUrl = baseUrl.replaceFirst(RegExp(r'/$'), ''),
         _accessTokenProvider = accessTokenProvider,
         _pseudonyms = pseudonyms,
         _log = log,
         _forgotten = forgotten,
+        _factKeys = factKeys,
         _client = client ?? http.Client();
 
   Future<GraphPatch> extract({
@@ -183,7 +192,10 @@ class ExtractGraphService {
       budget: tokenBudget,
     );
     await _pseudonyms.syncGraph(state.entities.values);
-    final swapped = await _swapRequest(trimmed, context);
+    // The attribute names in use for the entities the model is shown (best
+    // effort, as the runtime's own read was).
+    final factKeys = await _readFactKeys([for (final e in context.entities) e.id]);
+    final swapped = await _swapRequest(trimmed, context, factKeys);
     // Nobody signed in: the map can't swap, so nothing is sent.
     if (swapped == null) throw StateError('A signed-in session is required');
     // The turn itself could not be swapped safely: nothing to extract from
@@ -196,6 +208,9 @@ class ExtractGraphService {
     final version =
         '$extractorVersion#ps-${_fnv64(swapped.text + swapped.contextKey)}';
     final request = {
+      // LM-94: the runtime reads nothing from the database and redacts
+      // nothing; this body has been redacted and swapped here.
+      'version': 3,
       'turnId': turnId,
       'extractorVersion': version,
       'text': swapped.text,
@@ -204,6 +219,7 @@ class ExtractGraphService {
       // EC-03: when the turn was said, with the user's offset, so the model
       // resolves "last Tuesday" on their calendar.
       if (spokenAt != null) 'spokenAt': isoWithOffset(spokenAt),
+      if (swapped.factKeys.isNotEmpty) 'factKeys': swapped.factKeys,
     };
     // What is logged is the map that is encoded and sent (LM-57); a retry
     // sends the same body, so it is one entry.
@@ -291,9 +307,22 @@ class ExtractGraphService {
   /// signed in. Turns (this one and the recent ones) come from the swap
   /// cache, so each is swapped once; the context's short strings are
   /// swapped with the same version of the map.
+  Future<List<({String entityId, String attribute, String? unit})>> _readFactKeys(
+      List<String> ids) async {
+    final reader = _factKeys;
+    if (reader == null || ids.isEmpty) return const [];
+    try {
+      return await reader(ids).timeout(const Duration(seconds: 2));
+    } catch (_) {
+      // Facts are a bonus: extraction goes on without the keys.
+      return const [];
+    }
+  }
+
   Future<_SwappedRequest?> _swapRequest(
     String text,
     ExtractionContext context,
+    List<({String entityId, String attribute, String? unit})> factKeys,
   ) async {
     final extras = <String>[];
     int take(String value) {
@@ -309,6 +338,13 @@ class ExtractGraphService {
         ),
     ];
     final labelAt = [for (final r in context.relations) take(r.label)];
+    final factAt = [
+      for (final k in factKeys)
+        (
+          attribute: take(k.attribute),
+          unit: k.unit == null ? null : take(k.unit!),
+        ),
+    ];
     final followUp = context.answeringFollowUp;
     final followUpAt = followUp == null
         ? null
@@ -366,6 +402,20 @@ class ExtractGraphService {
       relations
           .add({'id': id, 'source': source, 'target': target, 'label': label});
     }
+    // The fact keys, on the request's own ids; one whose entity or text could
+    // not be swapped safely is left out.
+    final outFactKeys = <Map<String, dynamic>>[];
+    for (var i = 0; i < factKeys.length; i++) {
+      final id = fakeIds[factKeys[i].entityId];
+      if (id == null || !usable(factAt[i].attribute)) continue;
+      final unit = factAt[i].unit;
+      outFactKeys.add({
+        'entityId': id,
+        'attribute': _clamp(out[factAt[i].attribute], _maxFactAttribute),
+        if (unit != null && usable(unit)) 'unit': _clamp(out[unit], _maxFactUnit),
+      });
+      if (outFactKeys.length == _maxFactKeys) break;
+    }
     final recent = [
       for (var i = 0; i < context.recentConversation.length; i++)
         if (result.turns[i + 1] != omittedText)
@@ -393,6 +443,7 @@ class ExtractGraphService {
       context: swappedContext,
       contextKey: jsonEncode(swappedContext),
       relationIds: relationIds,
+      factKeys: outFactKeys,
     );
   }
 
@@ -452,6 +503,9 @@ const _maxDescription = 1000;
 const _maxLabel = 160;
 const _maxRecentTurn = 4000;
 const _maxFollowUp = 1000;
+const _maxFactKeys = 60;
+const _maxFactAttribute = 80;
+const _maxFactUnit = 40;
 
 String _clamp(String text, int max) => clampText(text, max);
 
@@ -462,6 +516,7 @@ class _SwappedRequest {
     required this.context,
     required this.contextKey,
     required this.relationIds,
+    required this.factKeys,
   });
   final String text;
   final StandInSnapshot snapshot;
@@ -470,6 +525,9 @@ class _SwappedRequest {
 
   /// Stand-in relation id -> real relation id.
   final Map<String, String> relationIds;
+
+  /// The fact keys on the request's ids, swapped.
+  final List<Map<String, dynamic>> factKeys;
 }
 
 /// FNV-1a, 64 bits, as hex: stable across runs and platforms.

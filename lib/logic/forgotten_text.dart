@@ -1,3 +1,7 @@
+import '../models/entity.dart';
+import '../models/journal_entry.dart';
+import '../models/journal_state.dart';
+
 /// What the merge, the extraction handover and the card need to know about
 /// the people the user forgot, asked on the phone (LM-94, LM-96).
 ///
@@ -37,6 +41,10 @@ abstract interface class ForgottenText {
   /// Whether [slug] (the slug of a name, or an id made from one) is itself on
   /// the forgotten list.
   bool hasSlug(String slug);
+
+  /// [state] with the forgotten people gone and their names redacted in every
+  /// other text: what may be sent to a model or shown.
+  JournalState redactState(JournalState state);
 }
 
 /// Nobody is forgotten. For tests and for a phone with an empty list.
@@ -63,6 +71,9 @@ class NoForgottenText implements ForgottenText {
 
   @override
   bool hasSlug(String slug) => false;
+
+  @override
+  JournalState redactState(JournalState state) => state;
 }
 
 /// A forgotten list held in memory, matching whole words case-insensitively.
@@ -122,4 +133,35 @@ class SimpleForgottenText implements ForgottenText {
   @override
   bool hasSlug(String slug) =>
       _names.any((n) => n.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-') == slug);
+
+  @override
+  JournalState redactState(JournalState state) => state.copyWith(
+        entities: {
+          for (final e in state.entities.values)
+            e.id: Entity(
+              id: e.id,
+              name: redact(e.name),
+              type: e.type,
+              description: e.description == null ? null : redact(e.description!),
+              descriptionSource: e.descriptionSource,
+              metadata: (redactJson(e.metadata) as Map).cast<String, dynamic>(),
+              mentions: e.mentions,
+              firstSeen: e.firstSeen,
+              lastSeen: e.lastSeen,
+              questions: e.questions == null
+                  ? null
+                  : [for (final q in e.questions!) redact(q)],
+            ),
+        },
+        entries: [
+          for (final e in state.entries)
+            JournalEntry(
+              id: e.id,
+              text: redact(e.text),
+              createdAt: e.createdAt,
+              entityIds: e.entityIds,
+              relationIds: e.relationIds,
+            ),
+        ],
+      );
 }

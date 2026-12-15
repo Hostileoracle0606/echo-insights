@@ -263,6 +263,11 @@ class _FakeFacts implements MemoryFactService {
 
   @override
   Future<List<WorkingFact>> currentFacts(List<String> entityIds) async => current;
+
+  @override
+  Future<List<({String entityId, String attribute, String? unit})>> listFactKeys(
+          List<String> entityIds) async =>
+      const [];
 }
 
 class _NoMemory implements RetrieveMemoryService {

@@ -1,0 +1,538 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
+
+import '../crypto/lumen_crypto.dart';
+import '../logic/apply_turn.dart';
+import '../models/asked_question.dart';
+import '../models/entity.dart';
+import '../models/follow_up.dart';
+import '../models/journal_entry.dart';
+import '../models/journal_state.dart';
+import '../models/relation.dart';
+import 'card_brief_sealing.dart' show byteaFromJson;
+import 'notebook_commit_service.dart';
+
+/// LM-94: a notebook's graph rows, sealed on the phone and stored as
+/// ciphertext. The server checks the envelope's shape and size and the
+/// notebook's revision (`commit_notebook`'s `putEncrypted` kind, LM-92); it
+/// never decrypts. This file is the phone's half: seal a merged turn once,
+/// keep the ciphertext until the save is answered, and read a notebook back.
+///
+/// What each ciphertext is bound to (spec 2.4, [RecordContext]). **Whoever
+/// reads these rows later (export, LM-95, LM-97, the migration LM-106) must
+/// use the same contexts.** Every row uses the notebook's key.
+///
+/// | Row | `table` | `rowId` | `fieldSet` | `notebookId` |
+/// |---|---|---|---|---|
+/// | entity | `entities` | entity id | `entity` | the notebook |
+/// | relation | `relations` | relation id | `relation` | the notebook |
+/// | entry | `journal_entries` | entry id | `entry` | the notebook |
+/// | follow-up | `follow_ups` | follow-up id | `follow_up` | the notebook |
+/// | asked question | `asked_questions` | question id | `asked_question` | the notebook |
+///
+/// What sits in the clear on the server beside each row: its id (random since
+/// LM-94), the owner, the notebook, the key id, the envelope's exact size, and
+/// the timestamps the RPC keeps (`first_seen`/`last_seen` for an entity,
+/// `created_at` for the others, `asked_at`). Everything else is inside the
+/// payload, including a relation's two ends and an entry's entity ids.
+const entityTable = 'entities';
+const relationTable = 'relations';
+const entryTable = 'journal_entries';
+const followUpTable = 'follow_ups';
+const askedQuestionTable = 'asked_questions';
+const entityFieldSet = 'entity';
+const relationFieldSet = 'relation';
+const entryFieldSet = 'entry';
+const followUpFieldSet = 'follow_up';
+const askedQuestionFieldSet = 'asked_question';
+
+String _iso(DateTime t) => t.toUtc().toIso8601String();
+
+// ── payloads: every text field and every derived field of the row ──────────
+
+Map<String, dynamic> entityPayload(Entity e) => {
+      'name': e.name,
+      'type': e.type.name,
+      'description': e.description,
+      'descriptionSource': e.descriptionSource,
+      'metadata': e.metadata,
+      'mentions': e.mentions,
+      'firstSeen': _iso(e.firstSeen),
+      'lastSeen': _iso(e.lastSeen),
+      'questions': e.questions,
+    };
+
+Entity entityFromPayload(String id, Map<String, dynamic> p) => Entity(
+      id: id,
+      name: p['name'] as String,
+      type: EntityType.values.firstWhere(
+        (t) => t.name == p['type'],
+        orElse: () => EntityType.other,
+      ),
+      description: p['description'] as String?,
+      descriptionSource: (p['descriptionSource'] as String?) ?? 'extracted',
+      metadata: (p['metadata'] as Map?)?.cast<String, dynamic>() ?? const {},
+      mentions: (p['mentions'] as num?)?.toInt() ?? 1,
+      firstSeen: DateTime.parse(p['firstSeen'] as String),
+      lastSeen: DateTime.parse(p['lastSeen'] as String),
+      questions: (p['questions'] as List?)?.cast<String>(),
+    );
+
+Map<String, dynamic> relationPayload(Relation r) => {
+      'source': r.source,
+      'target': r.target,
+      'label': r.label,
+      'metadata': r.metadata,
+      'createdAt': _iso(r.createdAt),
+      'supersededAt': r.supersededAt == null ? null : _iso(r.supersededAt!),
+    };
+
+Relation relationFromPayload(String id, Map<String, dynamic> p) => Relation(
+      id: id,
+      source: p['source'] as String,
+      target: p['target'] as String,
+      label: p['label'] as String,
+      metadata: (p['metadata'] as Map?)?.cast<String, dynamic>() ?? const {},
+      createdAt: DateTime.parse(p['createdAt'] as String),
+      supersededAt: p['supersededAt'] == null
+          ? null
+          : DateTime.parse(p['supersededAt'] as String),
+    );
+
+Map<String, dynamic> entryPayload(JournalEntry e) => {
+      'text': e.text,
+      'entityIds': e.entityIds,
+      'relationIds': e.relationIds,
+      'createdAt': _iso(e.createdAt),
+    };
+
+JournalEntry entryFromPayload(String id, Map<String, dynamic> p) => JournalEntry(
+      id: id,
+      text: p['text'] as String,
+      createdAt: DateTime.parse(p['createdAt'] as String),
+      entityIds: (p['entityIds'] as List?)?.cast<String>() ?? const [],
+      relationIds: (p['relationIds'] as List?)?.cast<String>() ?? const [],
+    );
+
+Map<String, dynamic> followUpPayload(FollowUp f) => {
+      'question': f.question,
+      'reason': f.reason,
+      'targetEntityIds': f.targetEntityIds,
+      'answered': f.answered,
+      'createdAt': _iso(f.createdAt),
+    };
+
+FollowUp followUpFromPayload(String id, Map<String, dynamic> p) => FollowUp(
+      id: id,
+      question: p['question'] as String,
+      reason: (p['reason'] as String?) ?? '',
+      targetEntityIds: (p['targetEntityIds'] as List?)?.cast<String>() ?? const [],
+      createdAt: DateTime.parse(p['createdAt'] as String),
+      answered: p['answered'] == true,
+    );
+
+Map<String, dynamic> askedQuestionPayload(AskedQuestion q) => {
+      'question': q.question,
+      'targetEntityIds': q.targetEntityIds,
+      'askedAt': _iso(q.askedAt),
+    };
+
+AskedQuestion askedQuestionFromPayload(String id, Map<String, dynamic> p) =>
+    AskedQuestion(
+      id: id,
+      question: p['question'] as String,
+      targetEntityIds: (p['targetEntityIds'] as List?)?.cast<String>() ?? const [],
+      askedAt: DateTime.parse(p['askedAt'] as String),
+    );
+
+// ── the pending store ────────────────────────────────────────────────────────
+
+/// Where a sealed change waits for its save to be answered. Holds ciphertext
+/// and key ids only (no key, no text).
+abstract interface class PendingChangeStore {
+  Future<String?> read(String id);
+  Future<void> write(String id, String json);
+  Future<void> delete(String id);
+}
+
+class InMemoryPendingChangeStore implements PendingChangeStore {
+  final changes = <String, String>{};
+
+  @override
+  Future<String?> read(String id) async => changes[id];
+
+  @override
+  Future<void> write(String id, String json) async => changes[id] = json;
+
+  @override
+  Future<void> delete(String id) async => changes.remove(id);
+}
+
+/// One small file per pending change under the app's support directory
+/// (private to the app, not synced), beside the card and brief records.
+class FilePendingChangeStore implements PendingChangeStore {
+  FilePendingChangeStore({Future<Directory> Function()? directoryProvider})
+      : _directoryProvider =
+            directoryProvider ?? getApplicationSupportDirectory;
+
+  final Future<Directory> Function() _directoryProvider;
+
+  Future<File> _file(String id) async {
+    final root = await _directoryProvider();
+    final safe = id.replaceAll(RegExp(r'[^A-Za-z0-9_.-]'), '_');
+    return File('${root.path}/pending_sealed/$safe.json');
+  }
+
+  @override
+  Future<String?> read(String id) async {
+    try {
+      final file = await _file(id);
+      return await file.exists() ? await file.readAsString() : null;
+    } catch (error) {
+      debugPrint('pending sealed change unreadable (${error.runtimeType})');
+      return null;
+    }
+  }
+
+  @override
+  Future<void> write(String id, String json) async {
+    final file = await _file(id);
+    await file.parent.create(recursive: true);
+    final tmp = File('${file.path}.tmp');
+    await tmp.writeAsString(json, flush: true);
+    await tmp.rename(file.path);
+  }
+
+  @override
+  Future<void> delete(String id) async {
+    try {
+      final file = await _file(id);
+      if (await file.exists()) await file.delete();
+    } catch (error) {
+      debugPrint('pending sealed change not removed (${error.runtimeType})');
+    }
+  }
+}
+
+// ── the sealer ───────────────────────────────────────────────────────────────
+
+/// Rows the server cannot hand back as plaintext: reads a table's rows for a
+/// notebook (owner-only RLS), every column.
+typedef NotebookRowReader = Future<List<Map<String, dynamic>>> Function(
+    String table, String notebookId);
+
+/// The notebook's current revision (a plaintext counter).
+typedef RevisionReader = Future<int?> Function(String notebookId);
+
+/// Seals a merged turn on the phone and reads a notebook back by opening its
+/// rows. The [KeyManager] holds the keys; nothing here sees key bytes.
+class GraphSealer implements NotebookSealer {
+  GraphSealer({
+    required KeyManager keys,
+    required Future<KeyId> Function(String notebookId) notebookKey,
+    required String? Function() userId,
+    required NotebookRowReader rows,
+    required RevisionReader revision,
+    PendingChangeStore? pending,
+  })  : _keys = keys,
+        _notebookKey = notebookKey,
+        _userId = userId,
+        _rows = rows,
+        _revision = revision,
+        _pending = pending ?? InMemoryPendingChangeStore();
+
+  final KeyManager _keys;
+  final Future<KeyId> Function(String notebookId) _notebookKey;
+  final String? Function() _userId;
+  final NotebookRowReader _rows;
+  final RevisionReader _revision;
+  final PendingChangeStore _pending;
+
+  static String pendingId(String notebookId, String requestId) =>
+      'commit-$notebookId-$requestId';
+
+  Future<String> _user() async {
+    final user = _userId();
+    if (user == null) throw StateError('A signed-in session is required');
+    if (!_keys.isUnlocked || _keys.currentUserId != user) {
+      // Throws [KeyManagementException] while the phone has not been unlocked
+      // since restart (the caller waits and retries).
+      if (!await _keys.unlock(user)) {
+        throw StateError('This phone holds no key for the account');
+      }
+    }
+    return user;
+  }
+
+  RecordContext _context(
+          String user, String notebookId, String table, String id, String set) =>
+      RecordContext(
+        userId: user,
+        notebookId: notebookId,
+        table: table,
+        rowId: id,
+        fieldSet: set,
+      );
+
+  Future<String> _seal(KeyId keyId, String user, String notebookId,
+      String table, String id, String set, Map<String, dynamic> payload) async {
+    final envelope = await _keys.encrypt(
+      keyId: keyId,
+      plaintext: utf8.encode(jsonEncode(payload)),
+      context: _context(user, notebookId, table, id, set),
+    );
+    return base64Encode(envelope);
+  }
+
+  /// [change] sealed for [notebookId], once per [requestId].
+  ///
+  /// A second call with the same request id returns the first sealed change
+  /// byte for byte, whatever [change] now says: a retry after a crash or an
+  /// unknown outcome replays identical ciphertext (spec 2.2 and 9), never a
+  /// fresh encryption with new nonces. The sealed change is written to the
+  /// pending store BEFORE it is returned, so it is on disk before it is sent.
+  /// [release] drops it once the save is answered.
+  ///
+  /// [change] must already have been through `applyTurnChange` (its rules and
+  /// checks ran); this seals what it is given.
+  @override
+  Future<PutEncryptedChange> sealTurn({
+    required String notebookId,
+    required String requestId,
+    required ApplyTurnChange change,
+  }) async {
+    final id = pendingId(notebookId, requestId);
+    final waiting = await _pending.read(id);
+    if (waiting != null) {
+      return PutEncryptedChange.fromJson(
+          (jsonDecode(waiting) as Map).cast<String, dynamic>());
+    }
+    final entryId = change.entryId;
+    final at = change.createdAt;
+    if (entryId == null || at == null) {
+      throw const InvalidChange('the change has not been through the merge');
+    }
+    final user = await _user();
+    final keyId = await _notebookKey(notebookId);
+    final key = keyId.toString();
+
+    final entry = JournalEntry(
+      id: entryId,
+      text: change.entryText,
+      createdAt: at,
+      entityIds: change.entryEntityIds,
+      relationIds: change.entryRelationIds,
+    );
+    final out = <String, dynamic>{
+      'kind': 'putEncrypted',
+      'entries': [
+        {
+          'id': entryId,
+          'keyId': key,
+          'payload': await _seal(keyId, user, notebookId, entryTable, entryId,
+              entryFieldSet, entryPayload(entry)),
+          'createdAt': _iso(at),
+        },
+      ],
+      'entities': [
+        for (final e in change.entities)
+          {
+            'id': e.id,
+            'keyId': key,
+            'payload': await _seal(keyId, user, notebookId, entityTable, e.id,
+                entityFieldSet, entityPayload(e)),
+            'firstSeen': _iso(e.firstSeen),
+            'lastSeen': _iso(e.lastSeen),
+          },
+      ],
+      'relations': [
+        for (final r in change.relations)
+          {
+            'id': r.id,
+            'keyId': key,
+            'payload': await _seal(keyId, user, notebookId, relationTable, r.id,
+                relationFieldSet, relationPayload(r)),
+            'createdAt': _iso(r.createdAt),
+          },
+      ],
+      if (change.followUp != null)
+        'followUps': [
+          {
+            'id': change.followUpId!,
+            'keyId': key,
+            'payload': await _seal(
+                keyId,
+                user,
+                notebookId,
+                followUpTable,
+                change.followUpId!,
+                followUpFieldSet,
+                followUpPayload(FollowUp(
+                  id: change.followUpId!,
+                  question: change.followUp!.question,
+                  reason: change.followUp!.reason,
+                  targetEntityIds: change.followUp!.targetEntityIds,
+                  createdAt: at,
+                  answered: false,
+                ))),
+            'createdAt': _iso(at),
+          },
+        ],
+      if (change.askedQuestion != null)
+        'askedQuestions': [
+          {
+            'id': change.askedQuestionId!,
+            'keyId': key,
+            'payload': await _seal(
+                keyId,
+                user,
+                notebookId,
+                askedQuestionTable,
+                change.askedQuestionId!,
+                askedQuestionFieldSet,
+                askedQuestionPayload(AskedQuestion(
+                  id: change.askedQuestionId!,
+                  question: change.askedQuestion!.question,
+                  targetEntityIds: change.askedQuestion!.targetEntityIds,
+                  askedAt: at,
+                ))),
+            'askedAt': _iso(at),
+          },
+        ],
+      if (change.deleteAskedQuestionIds.isNotEmpty)
+        'deleteAskedQuestionIds': change.deleteAskedQuestionIds,
+    };
+    final sealed = PutEncryptedChange(out);
+    await _pending.write(id, jsonEncode(sealed.toJson()));
+    return sealed;
+  }
+
+  @override
+  Future<void> release(String notebookId, String requestId) =>
+      _pending.delete(pendingId(notebookId, requestId));
+
+  // ── reading ────────────────────────────────────────────────────────────────
+
+  Future<Map<String, dynamic>> _decrypt(String user, String notebookId,
+      String table, String set, Map<String, dynamic> row) async {
+    final payload = byteaFromJson(row['payload']);
+    if (payload == null) {
+      throw const FormatException('A stored row has no ciphertext');
+    }
+    final clear = await _keys.decrypt(
+      envelope: payload,
+      context: _context(user, notebookId, table, '${row['id']}', set),
+    );
+    final decoded = jsonDecode(utf8.decode(clear));
+    if (decoded is! Map) throw const FormatException('A stored row is not a row');
+    return decoded.cast<String, dynamic>();
+  }
+
+  /// Every row of [table] for [notebookId], opened: a ciphertext row is
+  /// decrypted, a legacy plaintext row (`enc_v` 0, an account that has not
+  /// migrated yet, LM-106) is read from its columns with [fromColumns].
+  Future<List<T>> _read<T>(
+    String table,
+    String set,
+    String notebookId,
+    T Function(String id, Map<String, dynamic> payload) fromPayload,
+    Map<String, dynamic> Function(Map<String, dynamic> row) fromColumns,
+  ) async {
+    final rows = await _rows(table, notebookId);
+    final out = <T>[];
+    String? user;
+    for (final row in rows) {
+      if (row['enc_v'] == 1) {
+        user ??= await _user();
+        // Loads the notebook key into the manager.
+        await _notebookKey(notebookId);
+        out.add(fromPayload('${row['id']}',
+            await _decrypt(user, notebookId, table, set, row)));
+      } else {
+        out.add(fromPayload('${row['id']}', fromColumns(row)));
+      }
+    }
+    return out;
+  }
+
+  /// The notebook's rows and revision, opened. Null when the notebook is not
+  /// found (not the caller's, or no such id).
+  @override
+  Future<NotebookSnapshot?> readSnapshot(String notebookId) async {
+    final revision = await _revision(notebookId);
+    if (revision == null) return null;
+    final (entities, relations, entries, followUps, asked) = await (
+      _read(entityTable, entityFieldSet, notebookId, entityFromPayload,
+          _entityColumns),
+      _read(relationTable, relationFieldSet, notebookId, relationFromPayload,
+          _relationColumns),
+      _read(entryTable, entryFieldSet, notebookId, entryFromPayload,
+          _entryColumns),
+      _read(followUpTable, followUpFieldSet, notebookId, followUpFromPayload,
+          _followUpColumns),
+      _read(askedQuestionTable, askedQuestionFieldSet, notebookId,
+          askedQuestionFromPayload, _askedColumns),
+    ).wait;
+    entries.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    followUps.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    asked.sort((a, b) => b.askedAt.compareTo(a.askedAt));
+    return NotebookSnapshot(
+      notebookId: notebookId,
+      revision: revision,
+      state: JournalState(
+        entries: entries,
+        entities: {for (final e in entities) e.id: e},
+        relations: {for (final r in relations) r.id: r},
+        followUps: followUps,
+      ),
+      askedQuestions: asked.take(maxAskedQuestions).toList(),
+    );
+  }
+}
+
+// ── legacy plaintext rows, as the columns hold them ─────────────────────────
+
+Map<String, dynamic> _entityColumns(Map<String, dynamic> r) => {
+      'name': r['name'],
+      'type': r['type'],
+      'description': r['description'],
+      'descriptionSource': r['description_source'],
+      'metadata': r['metadata'],
+      'mentions': r['mentions'],
+      'firstSeen': r['first_seen'],
+      'lastSeen': r['last_seen'],
+      'questions': r['questions'],
+    };
+
+Map<String, dynamic> _relationColumns(Map<String, dynamic> r) => {
+      'source': r['source_id'],
+      'target': r['target_id'],
+      'label': r['label'],
+      'metadata': r['metadata'],
+      'createdAt': r['created_at'],
+      'supersededAt': r['superseded_at'],
+    };
+
+Map<String, dynamic> _entryColumns(Map<String, dynamic> r) => {
+      'text': r['text'],
+      'entityIds': r['entity_ids'],
+      'relationIds': r['relation_ids'],
+      'createdAt': r['created_at'],
+    };
+
+Map<String, dynamic> _followUpColumns(Map<String, dynamic> r) => {
+      'question': r['question'],
+      'reason': r['reason'],
+      'targetEntityIds': r['target_entity_ids'],
+      'answered': r['answered'],
+      'createdAt': r['created_at'],
+    };
+
+Map<String, dynamic> _askedColumns(Map<String, dynamic> r) => {
+      'question': r['question'],
+      'targetEntityIds': r['target_entity_ids'],
+      'askedAt': r['asked_at'],
+    };

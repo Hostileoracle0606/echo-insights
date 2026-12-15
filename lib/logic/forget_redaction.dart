@@ -329,6 +329,7 @@ class ForgetRedactor implements ForgottenText {
   /// them), their names redacted in every other text, and questions that
   /// name them dropped. Used at the forget itself, so a failed reload can't
   /// leave their name in what Lumen is sent (BUG-5).
+  @override
   JournalState redactState(JournalState state) {
     if (isEmpty) return state;
     var next = state;
