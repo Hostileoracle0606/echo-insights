@@ -1,6 +1,9 @@
+import '../models/asked_question.dart';
 import '../models/graph_patch.dart';
 import '../models/journal_state.dart';
 import '../services/turn_journal_service.dart';
+import 'apply_turn.dart';
+import 'forgotten_text.dart';
 import 'merge.dart' as merge_logic;
 import 'turn_state.dart';
 
@@ -17,15 +20,30 @@ GraphPatch? checkpointedPatch(FinalizedTurn turn) {
 /// headless finisher, so both prepare a turn by the same merge rules. The
 /// envelope must be persisted before it is sent: an unknown outcome is
 /// retried with this exact change under the turn's `commitRequestId`.
+///
+/// LM-94: the merge also applies the rules the server's `_commit_apply_turn`
+/// used to apply ([applyTurnChange]), because the server holds only
+/// ciphertext. It throws [InvalidChange] when the change breaks one.
+/// [suppressed] holds ids and name slugs the user removed; [forgotten] is the
+/// device's forgotten list (LM-96's interface).
 ({PreparedTurnCommit prepared, JournalState next}) prepareTurnCommit({
   required JournalState state,
   required FinalizedTurn turn,
   required GraphPatch patch,
   required int expectedRevision,
   Set<String> suppressed = const {},
+  ForgottenText forgotten = const NoForgottenText(),
+  List<AskedQuestion> askedQuestions = const [],
+  String? Function(String slug)? userDescription,
 }) {
-  final result =
-      merge_logic.merge(state, turn.transcript, patch, suppressed: suppressed);
+  final result = merge_logic.merge(
+    state,
+    turn.transcript,
+    patch,
+    rules: SuppressionRules(suppressed: suppressed, forgotten: forgotten),
+    askedQuestions: askedQuestions,
+    userDescription: userDescription,
+  );
   return (
     prepared: PreparedTurnCommit(
       expectedRevision: expectedRevision,

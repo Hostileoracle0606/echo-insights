@@ -1,0 +1,359 @@
+// LM-94: a merged turn is sealed on the phone with the key module and stored
+// as ciphertext through commit_notebook's putEncrypted kind. These tests use
+// FakeKeyManager (the real key logic, a small Argon2id cost) and a fake
+// ciphertext store that makes only the server's own checks (envelope shape,
+// key id, row cap, revision, request ledger) and never decrypts.
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lumen/crypto/lumen_crypto.dart';
+import 'package:lumen/logic/merge.dart';
+import 'package:lumen/models/asked_question.dart';
+import 'package:lumen/models/entity.dart';
+import 'package:lumen/models/graph_patch.dart';
+import 'package:lumen/models/journal_state.dart';
+import 'package:lumen/services/card_brief_sealing.dart' show byteaFromJson;
+import 'package:lumen/services/graph_sealing.dart';
+import 'package:lumen/services/notebook_commit_service.dart';
+
+import 'support/fake_cipher_server.dart';
+import 'support/sealed_phone.dart';
+
+const _patch = GraphPatch(
+  entities: [
+    EntityPatch(
+      name: 'Zebulon Quartz',
+      type: EntityType.person,
+      description: 'Runs the stall at Fernhill Market.',
+      metadata: {'role': 'stallholder'},
+      questions: ['Does Zebulon still sell honey?'],
+    ),
+    EntityPatch(name: 'Fernhill Market', type: EntityType.place),
+  ],
+  relations: [
+    RelationPatch(
+        source: 'Zebulon Quartz', target: 'Fernhill Market', label: 'works_at'),
+  ],
+  supersedes: [],
+);
+
+const _turnText = 'I met Zebulon Quartz at Fernhill Market on Saturday.';
+
+void main() {
+  group('what the server holds', () {
+    test('a merged turn reaches the store as ciphertext: no name, no text, no '
+        'relation ends', () async {
+      final phone = await SealedPhone.create();
+      final merged = merge(JournalState.empty(), _turnText, _patch);
+      final outcome = await phone.commit(merged.change);
+
+      expect(outcome, isA<CommitCommitted>());
+      expect((outcome as CommitCommitted).revision, 1);
+
+      // Everything the server was sent, and everything it holds.
+      final everything =
+          '${phone.server.bodies.join()}${jsonEncode(phone.server.tables)}';
+      for (final secret in [
+        'Zebulon',
+        'Quartz',
+        'Fernhill',
+        'Saturday',
+        'works_at',
+        'stallholder',
+        'honey',
+      ]) {
+        expect(everything, isNot(contains(secret)), reason: secret);
+      }
+      // What it does hold: ids, key ids, envelopes, timestamps.
+      expect(phone.server.tables['entities'], hasLength(2));
+      expect(phone.server.tables['relations'], hasLength(1));
+      expect(phone.server.tables['journal_entries'], hasLength(1));
+      final relation = phone.server.tables['relations']!.values.single;
+      expect(relation.keys.toSet(),
+          {'id', 'enc_v', 'key_id', 'payload', 'createdAt'},
+          reason: 'a relation row names no source, target or label');
+      // The ids are random: none of them spells a name.
+      for (final table in phone.server.tables.values) {
+        for (final id in table.keys) {
+          expect(id.toLowerCase(), isNot(contains('zebulon')));
+          expect(id, matches(RegExp(r'^[0-9a-f-]{36}$')));
+        }
+      }
+    });
+
+    test('every envelope passes the server\'s shape rules and its cap', () async {
+      final phone = await SealedPhone.create();
+      await phone.commit(merge(JournalState.empty(), _turnText, _patch).change);
+      const caps = {
+        'entities': (200 + 2000 + 20 * 500 + 8192) * 4 + 45,
+        'relations': (200 + 2 * 200 + 4096) * 4 + 45,
+        'journal_entries': (8000 + 100 * 64) * 4 + 45,
+      };
+      final keyId = phone.notebookKeys[notebookId].toString();
+      for (final entry in caps.entries) {
+        for (final row in phone.server.tables[entry.key]!.values) {
+          final envelope = byteaFromJson(row['payload'])!;
+          expect(envelope[0], 1, reason: 'envelope version');
+          expect(envelope.length, inInclusiveRange(45, entry.value));
+          expect(KeyId(envelope.sublist(1, 17)).toString(), keyId);
+          expect(row['key_id'], keyId);
+        }
+      }
+    });
+
+    test('a row opens only in its own context', () async {
+      final phone = await SealedPhone.create();
+      await phone.commit(merge(JournalState.empty(), _turnText, _patch).change);
+      final entities = phone.server.tables['entities']!.values.toList();
+      final text = await phone.open('entities', entities.first, 'entity');
+      expect(jsonDecode(text)['name'], anyOf('Zebulon Quartz', 'Fernhill Market'));
+      // The same ciphertext presented as another row, table or field set.
+      expect(
+          () => phone.open('entities', entities.first, 'entity',
+              asId: entities.last['id'] as String),
+          throwsA(isA<KeyManagementException>()));
+      expect(() => phone.open('relations', entities.first, 'relation'),
+          throwsA(isA<KeyManagementException>()));
+      expect(() => phone.open('entities', entities.first, 'entry'),
+          throwsA(isA<KeyManagementException>()));
+    });
+  });
+
+  group('reading it back', () {
+    test('the notebook opens to the state the merge made', () async {
+      final phone = await SealedPhone.create();
+      final merged = merge(
+        JournalState.empty(),
+        _turnText,
+        _patch,
+        followUp: const FollowUpContent(
+            question: 'How was the market?', reason: 'came up', targetEntityIds: []),
+        askedQuestion: const AskedQuestionContent(
+            question: 'Did you buy honey?', targetEntityIds: []),
+      );
+      await phone.commit(merged.change);
+
+      final snapshot = (await phone.service.getNotebookSnapshot(notebookId))!;
+      expect(snapshot.revision, 1);
+      final names = {
+        for (final e in snapshot.state.entities.values) e.id: e,
+      };
+      expect(names.keys, unorderedEquals(merged.next.entities.keys));
+      final zebulon = names.values.singleWhere((e) => e.name == 'Zebulon Quartz');
+      final original = merged.next.entities[zebulon.id]!;
+      expect(zebulon.description, original.description);
+      expect(zebulon.metadata, {'role': 'stallholder'});
+      expect(zebulon.questions, ['Does Zebulon still sell honey?']);
+      expect(zebulon.mentions, 1);
+      expect(zebulon.firstSeen, original.firstSeen);
+
+      final relation = snapshot.state.relations.values.single;
+      expect(relation.label, 'works_at');
+      expect(names[relation.source]!.name, 'Zebulon Quartz');
+      expect(names[relation.target]!.name, 'Fernhill Market');
+
+      final entry = snapshot.state.entries.single;
+      expect(entry.text, _turnText);
+      expect(entry.id, merged.entryId);
+      expect(entry.entityIds, unorderedEquals(merged.next.entities.keys));
+      expect(entry.relationIds, [relation.id]);
+
+      expect(snapshot.state.followUps.single.question, 'How was the market?');
+      expect(snapshot.askedQuestions.single.question, 'Did you buy honey?');
+    });
+
+    test('a notebook that is not found reads as null', () async {
+      final phone = await SealedPhone.create();
+      final sealer = GraphSealer(
+        keys: phone.keys,
+        notebookKey: (_) async => throw StateError('unused'),
+        userId: () => userId,
+        rows: phone.server.rows,
+        revision: (_) async => null,
+      );
+      expect(await sealer.readSnapshot(notebookId), isNull);
+    });
+
+    test('a legacy plaintext row (enc_v 0) is read from its columns', () async {
+      final phone = await SealedPhone.create();
+      final sealer = GraphSealer(
+        keys: phone.keys,
+        // A notebook with only plaintext rows must not create a key.
+        notebookKey: (_) async => throw StateError('no key should be made'),
+        userId: () => userId,
+        rows: (table, nb) async => table == 'entities'
+            ? [
+                {
+                  'id': 'maya',
+                  'enc_v': 0,
+                  'name': 'Maya',
+                  'type': 'person',
+                  'description': 'A friend.',
+                  'description_source': 'user',
+                  'metadata': {'k': 'v'},
+                  'mentions': 3,
+                  'first_seen': '2026-08-21T00:00:00+00:00',
+                  'last_seen': '2026-08-22T00:00:00+00:00',
+                  'questions': null,
+                }
+              ]
+            : [],
+        revision: (_) async => 4,
+      );
+      final snapshot = (await sealer.readSnapshot(notebookId))!;
+      final maya = snapshot.state.entities['maya']!;
+      expect(maya.name, 'Maya');
+      expect(maya.descriptionSource, 'user');
+      expect(maya.mentions, 3);
+      expect(snapshot.revision, 4);
+    });
+  });
+
+  group('retries and idempotency (LM-102 pattern, as LM-93 did)', () {
+    test('a lost response: the retry sends the same bytes and commits once',
+        () async {
+      final phone = await SealedPhone.create();
+      final change = merge(JournalState.empty(), _turnText, _patch).change;
+      phone.server.dropNextResponse = true;
+
+      await expectLater(phone.commit(change, expectedRevision: 0),
+          throwsA(anything));
+      expect(phone.server.revision, 1, reason: 'the server did commit');
+      expect(phone.pending.changes, hasLength(1),
+          reason: 'the sealed bytes are kept until the save is answered');
+
+      // The retry: the same change object, the same request id.
+      final outcome = await phone.commit(change, expectedRevision: 0);
+      expect(outcome, isA<CommitCommitted>());
+      expect((outcome as CommitCommitted).revision, 1,
+          reason: 'the ledger hands back the first outcome');
+      expect(phone.server.commitCalls, 2);
+      expect(phone.server.bodies[0], phone.server.bodies[1],
+          reason: 'identical bytes on the wire');
+      expect(phone.server.tables['journal_entries'], hasLength(1));
+      expect(phone.pending.changes, isEmpty, reason: 'answered, so dropped');
+    });
+
+    test('sealing the same request id twice returns the first bytes, whatever '
+        'the change now says', () async {
+      final phone = await SealedPhone.create();
+      final first = merge(JournalState.empty(), _turnText, _patch).change;
+      final other = merge(JournalState.empty(), 'Something else entirely.', _patch).change;
+      final a = await phone.sealer
+          .sealTurn(notebookId: notebookId, requestId: 'r', change: first);
+      final b = await phone.sealer
+          .sealTurn(notebookId: notebookId, requestId: 'r', change: other);
+      expect(jsonEncode(b.toJson()), jsonEncode(a.toJson()));
+      // After release a fresh seal differs (a new random nonce).
+      await phone.sealer.release(notebookId, 'r');
+      final c = await phone.sealer
+          .sealTurn(notebookId: notebookId, requestId: 'r', change: first);
+      expect(jsonEncode(c.toJson()), isNot(jsonEncode(a.toJson())));
+    });
+
+    test('the sealed change is on disk before it is sent', () async {
+      final phone = await SealedPhone.create();
+      await phone.sealer.sealTurn(
+        notebookId: notebookId,
+        requestId: 'r',
+        change: merge(JournalState.empty(), _turnText, _patch).change,
+      );
+      expect(phone.pending.changes.keys,
+          [GraphSealer.pendingId(notebookId, 'r')]);
+      // Only ciphertext: the pending record holds no name or text.
+      expect(phone.pending.changes.values.single, isNot(contains('Zebulon')));
+    });
+
+    test('a conflict drops the sealed bytes; the rebase seals again under the '
+        'same request id', () async {
+      final phone = await SealedPhone.create(server: FakeCipherServer(revision: 5));
+      final first = merge(JournalState.empty(), _turnText, _patch).change;
+      final conflict = await phone.commit(first, expectedRevision: 0);
+      expect(conflict, isA<CommitConflict>());
+      expect(phone.pending.changes, isEmpty);
+      expect(phone.server.ledger, isEmpty, reason: 'a conflict writes no ledger row');
+
+      // The rebased merge differs; it still commits under the original id.
+      final rebased = merge(JournalState.empty(), _turnText, _patch,
+              userDescription: (_) => null)
+          .change;
+      final outcome = await phone.commit(rebased, expectedRevision: 5);
+      expect(outcome, isA<CommitCommitted>());
+      expect((outcome as CommitCommitted).revision, 6);
+    });
+
+    test('the same request id with different content is refused by the ledger',
+        () async {
+      final phone = await SealedPhone.create();
+      await phone.commit(merge(JournalState.empty(), _turnText, _patch).change,
+          expectedRevision: 0);
+      // Someone re-seals under the same id after the first was answered.
+      final again = await phone.commit(
+          merge(JournalState.empty(), 'Another turn.', _patch).change,
+          expectedRevision: 0);
+      expect(again, isA<CommitRejected>());
+      expect((again as CommitRejected).code, 'requestIdReused');
+    });
+
+    test('a change the merge has not been through is refused before anything '
+        'is sent', () async {
+      final phone = await SealedPhone.create();
+      final outcome = await phone.commit(const ApplyTurnChange(
+        entryText: 'x',
+        entryEntityIds: [],
+        entryRelationIds: [],
+        entities: [],
+        relations: [],
+      ));
+      expect(outcome, isA<CommitRejected>());
+      expect((outcome as CommitRejected).code, 'invalidChange');
+      expect(phone.server.commitCalls, 0);
+    });
+
+    test('a restored prepared commit (JSON from the turn journal) seals the '
+        'same rows', () async {
+      final phone = await SealedPhone.create();
+      final change = merge(JournalState.empty(), _turnText, _patch).change;
+      final restored = ApplyTurnChange.fromJson(
+          jsonDecode(jsonEncode(change.toJson())) as Map<String, dynamic>);
+      expect(restored.entryId, change.entryId);
+      expect(restored.entities.map((e) => e.id), change.entities.map((e) => e.id));
+      await phone.commit(restored, expectedRevision: 0);
+      expect(phone.server.tables['journal_entries']!.keys, [change.entryId]);
+    });
+  });
+
+  group('the 30-question trim', () {
+    test('questions pushed out of the newest 30 are deleted in the same commit',
+        () async {
+      final phone = await SealedPhone.create();
+      final old = [
+        for (var i = 0; i < 30; i++)
+          AskedQuestion(
+            id: '00000000-0000-4000-8000-${i.toString().padLeft(12, '0')}',
+            question: 'Old $i?',
+            targetEntityIds: const [],
+            askedAt: DateTime.utc(2026, 1, 1).add(Duration(days: i)),
+          ),
+      ];
+      // The notebook already holds them (as ciphertext rows).
+      for (final q in old) {
+        phone.server.tables['asked_questions']![q.id] = {'id': q.id, 'enc_v': 1};
+      }
+      final merged = merge(
+        JournalState.empty(),
+        _turnText,
+        _patch,
+        askedQuestion: const AskedQuestionContent(
+            question: 'Newest?', targetEntityIds: []),
+        askedQuestions: old,
+      );
+      await phone.commit(merged.change);
+      // The oldest one went; the new one came in.
+      expect(phone.server.tables['asked_questions'], hasLength(30));
+      expect(phone.server.tables['asked_questions']!.containsKey(old.first.id),
+          isFalse);
+      expect(merged.change.deleteAskedQuestionIds, [old.first.id]);
+    });
+  });
+}

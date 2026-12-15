@@ -1,6 +1,8 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
+import '../logic/apply_turn.dart' show InvalidChange;
+import '../models/asked_question.dart';
 import '../models/entity.dart';
 import '../models/follow_up.dart';
 import '../models/journal_entry.dart';
@@ -16,8 +18,15 @@ import '../models/relation.dart';
 /// entry points, so both clients are adapters over one server-owned module.
 class NotebookCommitService {
   final SupabaseClient _client;
+  final NotebookSealer? _sealer;
 
-  const NotebookCommitService(this._client);
+  /// [sealer] is the phone's half of the ciphertext path (LM-94): with it, an
+  /// [ApplyTurnChange] is sealed on the phone and sent as a [PutEncryptedChange]
+  /// (the server holds no plaintext graph), and a snapshot is read by opening
+  /// the notebook's rows. Without one (tests, an account that is not
+  /// encrypted yet) the plaintext RPCs are used as before.
+  const NotebookCommitService(this._client, {NotebookSealer? sealer})
+      : _sealer = sealer;
 
   /// One requestId per logical write; keep the SAME id across retries.
   static String newRequestId() => const Uuid().v4();
@@ -28,16 +37,42 @@ class NotebookCommitService {
     required String requestId,
     required NotebookChange change,
   }) async {
+    final sealer = _sealer;
+    final seals = sealer != null && change is ApplyTurnChange;
+    Map<String, dynamic> wire;
+    if (seals) {
+      try {
+        // Sealed once per request id and kept on disk until answered, so a
+        // retry sends identical bytes.
+        wire = (await sealer.sealTurn(
+          notebookId: notebookId,
+          requestId: requestId,
+          change: change,
+        ))
+            .toJson();
+      } on InvalidChange {
+        // What the server's own check used to refuse: nothing is sent.
+        return const CommitRejected(code: 'invalidChange');
+      }
+    } else {
+      wire = change.toJson();
+    }
     final data = await _client.rpc('commit_notebook', params: {
       'p_notebook_id': notebookId,
       'p_expected_revision': expectedRevision,
       'p_request_id': requestId,
-      'p_change': change.toJson(),
+      'p_change': wire,
     });
-    return CommitOutcome.fromJson(data as Map<String, dynamic>);
+    final outcome = CommitOutcome.fromJson(data as Map<String, dynamic>);
+    // Answered (committed, conflict or rejected): the sealed bytes are no
+    // longer needed. A thrown error never reaches here: the bytes stay.
+    if (seals) await sealer.release(notebookId, requestId);
+    return outcome;
   }
 
   Future<NotebookSnapshot?> getNotebookSnapshot(String notebookId) async {
+    final sealer = _sealer;
+    if (sealer != null) return sealer.readSnapshot(notebookId);
     final data = await _client.rpc('get_notebook_snapshot', params: {
       'p_notebook_id': notebookId,
     });
@@ -99,6 +134,18 @@ class ApplyTurnChange extends NotebookChange {
   final FollowUpContent? followUp;
   final AskedQuestionContent? askedQuestion;
 
+  /// LM-94: ids and the time are made on the phone (the server cannot look
+  /// inside a sealed row, so it no longer makes them). Null in a change that
+  /// has not been through the merge yet; `applyTurnChange` fills them in.
+  final String? entryId;
+  final DateTime? createdAt;
+  final String? followUpId;
+  final String? askedQuestionId;
+
+  /// Asked questions beyond the newest 30 that this turn pushes out (the
+  /// trim the server used to do inside `_commit_apply_turn`).
+  final List<String> deleteAskedQuestionIds;
+
   const ApplyTurnChange({
     required this.entryText,
     required this.entryEntityIds,
@@ -107,7 +154,45 @@ class ApplyTurnChange extends NotebookChange {
     required this.relations,
     this.followUp,
     this.askedQuestion,
+    this.entryId,
+    this.createdAt,
+    this.followUpId,
+    this.askedQuestionId,
+    this.deleteAskedQuestionIds = const [],
   });
+
+  ApplyTurnChange copyWith({
+    String? entryText,
+    List<String>? entryEntityIds,
+    List<String>? entryRelationIds,
+    List<Entity>? entities,
+    List<Relation>? relations,
+    FollowUpContent? followUp,
+    bool clearFollowUp = false,
+    AskedQuestionContent? askedQuestion,
+    bool clearAskedQuestion = false,
+    String? entryId,
+    DateTime? createdAt,
+    String? followUpId,
+    String? askedQuestionId,
+    List<String>? deleteAskedQuestionIds,
+  }) =>
+      ApplyTurnChange(
+        entryText: entryText ?? this.entryText,
+        entryEntityIds: entryEntityIds ?? this.entryEntityIds,
+        entryRelationIds: entryRelationIds ?? this.entryRelationIds,
+        entities: entities ?? this.entities,
+        relations: relations ?? this.relations,
+        followUp: clearFollowUp ? null : (followUp ?? this.followUp),
+        askedQuestion:
+            clearAskedQuestion ? null : (askedQuestion ?? this.askedQuestion),
+        entryId: entryId ?? this.entryId,
+        createdAt: createdAt ?? this.createdAt,
+        followUpId: followUpId ?? this.followUpId,
+        askedQuestionId: askedQuestionId ?? this.askedQuestionId,
+        deleteAskedQuestionIds:
+            deleteAskedQuestionIds ?? this.deleteAskedQuestionIds,
+      );
 
   factory ApplyTurnChange.fromJson(Map<String, dynamic> json) {
     if (json['kind'] != 'applyTurn') {
@@ -116,13 +201,14 @@ class ApplyTurnChange extends NotebookChange {
     final entry = (json['entry'] as Map).cast<String, dynamic>();
     return ApplyTurnChange(
       entryText: entry['text'] as String,
-      entryEntityIds: (entry['entityIds'] as List).cast<String>(),
-      entryRelationIds: (entry['relationIds'] as List).cast<String>(),
-      entities: (json['entities'] as List)
+      entryEntityIds: (entry['entityIds'] as List?)?.cast<String>() ?? const [],
+      entryRelationIds:
+          (entry['relationIds'] as List?)?.cast<String>() ?? const [],
+      entities: ((json['entities'] as List?) ?? const [])
           .map((value) =>
               Entity.fromJson((value as Map).cast<String, dynamic>()))
           .toList(growable: false),
-      relations: (json['relations'] as List)
+      relations: ((json['relations'] as List?) ?? const [])
           .map((value) =>
               Relation.fromJson((value as Map).cast<String, dynamic>()))
           .toList(growable: false),
@@ -136,6 +222,15 @@ class ApplyTurnChange extends NotebookChange {
               (json['askedQuestion'] as Map).cast<String, dynamic>(),
             )
           : null,
+      entryId: entry['id'] as String?,
+      createdAt: entry['createdAt'] is String
+          ? DateTime.parse(entry['createdAt'] as String)
+          : null,
+      followUpId: (json['followUp'] as Map?)?['id'] as String?,
+      askedQuestionId: (json['askedQuestion'] as Map?)?['id'] as String?,
+      deleteAskedQuestionIds:
+          (json['deleteAskedQuestionIds'] as List?)?.cast<String>() ??
+              const [],
     );
   }
 
@@ -143,22 +238,70 @@ class ApplyTurnChange extends NotebookChange {
   Map<String, dynamic> toJson() => {
         'kind': 'applyTurn',
         'entry': {
+          if (entryId != null) 'id': entryId,
           'text': entryText,
           'entityIds': entryEntityIds,
           'relationIds': entryRelationIds,
+          if (createdAt != null) 'createdAt': createdAt!.toUtc().toIso8601String(),
         },
         // Absent, never null: the server's upsert reads `value->'questions'`,
         // and a JSON null there is not SQL NULL — it raises 22023 inside the
         // apply block and the whole turn comes back as commitFailed.
         'entities': entities.map((e) => _withoutNulls(e.toJson())).toList(),
         'relations': relations.map((r) => _withoutNulls(r.toJson())).toList(),
-        if (followUp != null) 'followUp': followUp!.toJson(),
-        if (askedQuestion != null) 'askedQuestion': askedQuestion!.toJson(),
+        if (followUp != null)
+          'followUp': {
+            ...followUp!.toJson(),
+            if (followUpId != null) 'id': followUpId,
+          },
+        if (askedQuestion != null)
+          'askedQuestion': {
+            ...askedQuestion!.toJson(),
+            if (askedQuestionId != null) 'id': askedQuestionId,
+          },
+        if (deleteAskedQuestionIds.isNotEmpty)
+          'deleteAskedQuestionIds': deleteAskedQuestionIds,
       };
 }
 
 Map<String, dynamic> _withoutNulls(Map<String, dynamic> json) =>
     json..removeWhere((_, value) => value == null);
+
+/// A change of ciphertext rows (LM-92's `putEncrypted` kind): every text field
+/// of every row is inside an envelope the server cannot open. Built by the
+/// phone's sealer; [json] is the exact change that goes over the wire.
+class PutEncryptedChange extends NotebookChange {
+  const PutEncryptedChange(this.json);
+  final Map<String, dynamic> json;
+
+  factory PutEncryptedChange.fromJson(Map<String, dynamic> json) {
+    if (json['kind'] != 'putEncrypted') {
+      throw const FormatException('Invalid putEncrypted change');
+    }
+    return PutEncryptedChange(json);
+  }
+
+  @override
+  Map<String, dynamic> toJson() => json;
+}
+
+/// The phone's half of the ciphertext store (LM-94): seals a merged turn and
+/// opens a notebook's rows. See `lib/services/graph_sealing.dart`.
+abstract interface class NotebookSealer {
+  /// [change] sealed for [notebookId], once per [requestId]: a second call
+  /// returns the first result byte for byte.
+  Future<PutEncryptedChange> sealTurn({
+    required String notebookId,
+    required String requestId,
+    required ApplyTurnChange change,
+  });
+
+  /// Drops the sealed bytes kept for [requestId] (its save was answered).
+  Future<void> release(String notebookId, String requestId);
+
+  /// The notebook's rows and revision, opened; null when not found.
+  Future<NotebookSnapshot?> readSnapshot(String notebookId);
+}
 
 class AnswerFollowUpChange extends NotebookChange {
   final String followUpId;
@@ -239,10 +382,16 @@ class NotebookSnapshot {
   final String notebookId;
   final int revision;
   final JournalState state;
+
+  /// The notebook's newest asked questions (at most 30), newest first. Only
+  /// the ciphertext reader fills this in (the plaintext snapshot has none that
+  /// carry an id).
+  final List<AskedQuestion> askedQuestions;
   const NotebookSnapshot({
     required this.notebookId,
     required this.revision,
     required this.state,
+    this.askedQuestions = const [],
   });
 
   factory NotebookSnapshot.fromJson(Map<String, dynamic> json) {

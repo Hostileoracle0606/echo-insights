@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/entity.dart';
+import 'notebook_commit_service.dart' show NotebookSealer;
 
 /// One conversation turn as the closing card and the brief read it.
 typedef InputTurn = ({String speaker, String text, String? spokenAt});
@@ -142,9 +143,22 @@ InputTurn inputTurnFromRow(Map<String, dynamic> row) => (
     );
 
 class SupabaseModelInputs implements ModelInputSource {
-  SupabaseModelInputs(this._client);
+  /// [graph], when given (LM-94), reads the notebook's entities and follow-ups
+  /// by opening the notebook's ciphertext rows on the phone. Without it the
+  /// plaintext columns are read, as before.
+  ///
+  /// **What the opened path cannot do yet:** `user_entities` merges a
+  /// person's rows across notebooks by the slug that was their id; ids are
+  /// random now, and the phone has no merged graph until LM-95. So with
+  /// [graph] the card's `newEntityIds` is empty (no candidate is marked new)
+  /// and the brief's top entities and question lists come from this notebook
+  /// only, not the user's whole graph. Conversation turns are still read from
+  /// `conversation_turns` as plaintext: sealing turns belongs to the turn
+  /// journal, not to LM-94.
+  SupabaseModelInputs(this._client, {NotebookSealer? graph}) : _graph = graph;
 
   final SupabaseClient _client;
+  final NotebookSealer? _graph;
 
   Future<int> _revision(String notebookId) async {
     final row = await _client
@@ -196,8 +210,34 @@ class SupabaseModelInputs implements ModelInputSource {
     };
   }
 
+  /// The order the runtime's `rememberCandidates` used: mentions, then the
+  /// most recent, then id.
+  static List<Entity> _candidates(Iterable<Entity> entities) {
+    final sorted = entities.toList()
+      ..sort((a, b) {
+        final byMentions = b.mentions.compareTo(a.mentions);
+        if (byMentions != 0) return byMentions;
+        final bySeen = b.lastSeen.compareTo(a.lastSeen);
+        return bySeen != 0 ? bySeen : a.id.compareTo(b.id);
+      });
+    return sorted.take(cardCandidateCount).toList();
+  }
+
+  Future<CardInput> _cardFromGraph(String notebookId, NotebookSealer graph) async {
+    final revision = await _revision(notebookId);
+    final (turns, snapshot) =
+        await (_turns(notebookId), graph.readSnapshot(notebookId)).wait;
+    return CardInput(
+      revision: revision,
+      turns: turns,
+      candidates: _candidates(snapshot?.state.entities.values ?? const []),
+    );
+  }
+
   @override
   Future<CardInput> card(String notebookId) async {
+    final graph = _graph;
+    if (graph != null) return _cardFromGraph(notebookId, graph);
     // The revision first: a turn saved after it may be missing from the
     // turns, so the card must not claim to cover it.
     final revision = await _revision(notebookId);
@@ -224,8 +264,65 @@ class SupabaseModelInputs implements ModelInputSource {
     );
   }
 
+  Future<BriefInput> _briefFromGraph(
+      String notebookId, NotebookSealer graph) async {
+    final revision = await _revision(notebookId);
+    final (turns, stored, snapshot) = await (
+      _turns(notebookId),
+      _client.from('session_briefs').select('brief').maybeSingle(),
+      graph.readSnapshot(notebookId),
+    ).wait;
+    final state = snapshot?.state;
+    final entities = state?.entities.values.toList() ?? const <Entity>[];
+    final byRecent = [...entities]
+      ..sort((a, b) => b.lastSeen.compareTo(a.lastSeen));
+    final withQuestions = [
+      for (final e in byRecent)
+        if ((e.questions ?? const []).any((q) => q.trim().isNotEmpty)) e,
+    ].take(10).toList();
+    final byMentions = [...entities]
+      ..sort((a, b) => b.mentions.compareTo(a.mentions));
+    final top = byMentions.take(15).toList();
+
+    ({List<String> focus, String openingThread})? previous;
+    final brief = stored?['brief'];
+    if (brief is Map) {
+      previous = (
+        focus: [
+          for (final item in (brief['focus'] as List?) ?? const [])
+            if (item is String && item.trim().isNotEmpty) item,
+        ].take(10).toList(),
+        openingThread: (brief['openingThread'] as String?) ?? '',
+      );
+    }
+    final open = [
+      for (final f in state?.followUps ?? const [])
+        if (!f.answered && f.question.trim().isNotEmpty) f,
+    ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return BriefInput(
+      revision: revision,
+      turns: turns,
+      previous: previous,
+      followUps: [for (final f in open.take(10)) f.question],
+      questions: [
+        for (final e in withQuestions)
+          (
+            name: e.name,
+            questions: [
+              for (final q in e.questions!)
+                if (q.trim().isNotEmpty) q,
+            ].take(20).toList(),
+          ),
+      ],
+      topEntities: [for (final e in top) (name: e.name, type: e.type.name)],
+      entities: [...withQuestions, ...top],
+    );
+  }
+
   @override
   Future<BriefInput> brief(String notebookId) async {
+    final graph = _graph;
+    if (graph != null) return _briefFromGraph(notebookId, graph);
     final revision = await _revision(notebookId);
     final results = await Future.wait<Object?>([
       _turns(notebookId),

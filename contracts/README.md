@@ -50,3 +50,5 @@ transcript with names swapped on the device and saves the card itself).
 `close-session-v3.md` (LM-93) replaces both: the runtime accepts only
 version 3, writes nothing to the database and reads no text from it. The app
 seals the card and the brief and saves the ciphertext.
+
+`extract-graph-v3.md` (LM-94) is the graph-extraction request: swapped text and context in the body, fact keys in the body, nothing read from or written to the database except a notebook-id check. The runtime accepts only `version: 3`.

@@ -643,17 +643,15 @@ test("extract-graph forwards only what the request carried", async () => {
           ],
         });
       }
-      // The database only redacts (LM-63), with the user's token; nothing
-      // else it holds becomes prompt text.
-      if (url.pathname === "/rest/v1/rpc/redact_forgotten_text") {
-        return ok(JSON.parse(init.body).p_text);
-      }
-      // The notebook check.
+      // LM-94: the only database request is the notebook check.
+      assert.equal(url.pathname, "/rest/v1/notebooks");
+      assert.equal(init.method, "GET");
       return ok([{ id: notebookId, name: "Maya" }]);
     },
   });
   const response = await handle(
     event({
+      version: 3,
       turnId: "turn-1",
       extractorVersion: "gemini/extract_graph/v2#ps-0123456789ab",
       text: "Anika is moving to Corvale next month.",

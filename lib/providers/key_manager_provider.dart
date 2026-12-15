@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../crypto/lumen_crypto.dart';
 import '../services/card_brief_sealing.dart';
+import '../services/graph_sealing.dart';
 import '../services/notebook_key_directory.dart';
 
 /// The device's key manager (LM-90): the Secure Enclave vault and Argon2id.
@@ -38,6 +39,30 @@ final cardBriefSealerProvider = Provider<CardBriefSealer>((ref) {
     notebookKey: ref.watch(notebookKeyDirectoryProvider).notebookKey,
     userId: () => client.auth.currentUser?.id,
     pending: FilePendingSealedStore(),
+  );
+});
+
+/// Seals a merged turn and opens a notebook's rows (LM-94). The sealed change
+/// waits in the app's support directory until its save is answered.
+final graphSealerProvider = Provider<GraphSealer>((ref) {
+  final client = ref.watch(_clientProvider);
+  return GraphSealer(
+    keys: ref.watch(keyManagerProvider),
+    notebookKey: ref.watch(notebookKeyDirectoryProvider).notebookKey,
+    userId: () => client.auth.currentUser?.id,
+    rows: (table, notebookId) async {
+      final rows = await client.from(table).select().eq('notebook_id', notebookId);
+      return [for (final row in rows) Map<String, dynamic>.from(row)];
+    },
+    revision: (notebookId) async {
+      final row = await client
+          .from('notebooks')
+          .select('revision')
+          .eq('id', notebookId)
+          .maybeSingle();
+      return row == null ? null : (row['revision'] as num).toInt();
+    },
+    pending: FilePendingChangeStore(),
   );
 });
 

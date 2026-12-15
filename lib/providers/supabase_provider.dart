@@ -71,7 +71,10 @@ final accountDeletionServiceProvider = Provider<AccountDeletionService>((ref) {
 });
 
 final notebookCommitServiceProvider = Provider<NotebookCommitService>((ref) {
-  return NotebookCommitService(ref.watch(supabaseClientProvider));
+  return NotebookCommitService(
+    ref.watch(supabaseClientProvider),
+    sealer: ref.watch(graphSealerProvider),
+  );
 });
 
 final conversationStateServiceProvider =
@@ -117,13 +120,17 @@ final extractGraphServiceProvider = Provider<ExtractGraphService>((ref) {
     pseudonyms: ref.watch(pseudonymServiceProvider),
     log: ref.watch(sharedLogProvider),
     forgotten: ref.watch(forgetRedactorProvider),
+    factKeys: (ids) => ref.read(memoryFactServiceProvider).listFactKeys(ids),
   );
 });
 
 /// What the closing card and the brief are written from, read as the user
 /// so the names can be swapped on the device first (LM-56).
 final modelInputSourceProvider = Provider<ModelInputSource>((ref) {
-  return SupabaseModelInputs(ref.watch(supabaseClientProvider));
+  return SupabaseModelInputs(
+    ref.watch(supabaseClientProvider),
+    graph: ref.watch(graphSealerProvider),
+  );
 });
 
 /// The closing card for a conversation (LM-15): written by the notebook

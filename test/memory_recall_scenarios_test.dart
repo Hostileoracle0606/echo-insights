@@ -447,12 +447,17 @@ JournalState _stateOf(List<Entity> entities, {List<JournalEntry> entries = const
       entries: entries,
     );
 
+// Two days old, whenever the test runs: a brief older than the 21-day limit
+// (sessionBriefMaxAge) is not played, so a fixed date made these scenarios
+// fail once the calendar passed it.
+final _briefDay = DateTime.now().toUtc().subtract(const Duration(days: 2));
+
 SessionBrief _briefAbout(String line, List<String> focus, String thread) =>
     SessionBrief(
       focus: focus,
       openingThread: thread,
       openingLine: line,
-      createdAt: DateTime.utc(2026, 11, 7, 9),
+      createdAt: _briefDay,
       playedAt: null,
       pcm: Uint8List(24000),
       sampleRate: 24000,

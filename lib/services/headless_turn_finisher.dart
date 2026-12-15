@@ -1,5 +1,6 @@
 import '../logic/conversation_policy.dart' show extractAssistantTurns;
 import '../logic/forget_redaction.dart';
+import '../logic/forgotten_text.dart';
 import '../logic/turn_commit.dart';
 import '../logic/turn_state.dart'
     show ConversationTurn, DurableStage, FinalizedTurn, Speaker;
@@ -54,6 +55,7 @@ class TurnRedaction {
     Future<void> Function()? ensureLoaded,
     String Function(String text)? redact,
     JournalState Function(JournalState state)? redactState,
+    this.forgotten,
   })  : _ensureLoaded = ensureLoaded,
         _redact = redact,
         _redactState = redactState;
@@ -62,7 +64,11 @@ class TurnRedaction {
         ensureLoaded: redactor.ensureLoaded,
         redact: redactor.redact,
         redactState: redactor.redactState,
+        forgotten: redactor,
       );
+
+  /// The forgotten list the merge checks (LM-94), when there is one.
+  final ForgottenText? forgotten;
 
   static const TurnRedaction none = TurnRedaction();
 
@@ -403,6 +409,7 @@ class HeadlessTurnFinisher {
       turn: turn,
       patch: patch,
       expectedRevision: snapshot.revision,
+      forgotten: _redaction.forgotten ?? const NoForgottenText(),
     );
     turn = turn.copyWith(
       stage: DurableStage.commitPending,
