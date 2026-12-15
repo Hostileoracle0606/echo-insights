@@ -97,7 +97,7 @@ void main() {
       expect(find.text(RecoveryCopy.lossWarning), findsOneWidget);
       expect(find.byKey(const Key('phraseGrid')), findsNothing);
       for (final w in words) {
-        expect(find.textContaining(w), findsNothing);
+        expect(_phraseLine(w), findsNothing);
       }
 
       // Wrong words: refused, setup not completed, no hint of which.
@@ -244,7 +244,7 @@ void main() {
       expect(find.byKey(const Key('phraseGrid')), findsNothing);
       expect(find.text(RecoveryCopy.showDenied), findsOneWidget);
       for (final w in account.phrase.words) {
-        expect(find.textContaining(w), findsNothing);
+        expect(_phraseLine(w), findsNothing);
       }
     });
 
@@ -348,3 +348,9 @@ void main() {
 }
 
 List<String> printedWords = const [];
+
+/// A phrase word as the grid draws it ("3. hat"). Matching the whole numbered
+/// line, not a substring, keeps a random word like "hat" from matching the
+/// static copy ("that").
+Finder _phraseLine(String word) => find.byWidgetPredicate((w) =>
+    w is Text && RegExp('^\\d+\\. ${RegExp.escape(word)}\$').hasMatch(w.data ?? ''));
