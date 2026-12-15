@@ -10,12 +10,12 @@ import '../models/journal_entry.dart';
 import '../models/journal_state.dart';
 import '../models/relation.dart';
 import '../services/pseudonym_store.dart';
+import 'forgotten_text.dart';
 import 'memory_removal.dart' show withoutEntity;
 import 'slugify.dart';
 import 'turn_state.dart' show ConversationTurn;
 
-/// What a forgotten name becomes, as in the database.
-const forgottenStandIn = 'someone';
+export 'forgotten_text.dart' show forgottenStandIn;
 
 /// Words and the gaps between them, in order.
 final _token = RegExp(r'([\p{L}\p{M}\p{N}]+)|([^\p{L}\p{M}\p{N}]+)', unicode: true);
@@ -42,7 +42,7 @@ final _noWordGaps = RegExp(r'[\u0E00-\u0E7F\u1100-\u11FF\u3040-\u30FF\u3400-\u9F
 /// inside a word for scripts written without spaces. Saved in the encrypted
 /// store beside the name map, read at sign-in for the signed-in owner only,
 /// erased at sign-out.
-class ForgetRedactor {
+class ForgetRedactor implements ForgottenText {
   ForgetRedactor({PseudonymStore? store, String? Function()? ownerId})
       : _store = store,
         _ownerId = ownerId;
@@ -62,10 +62,12 @@ class ForgetRedactor {
   String? _loadingOwner;
   Future<void> _saving = Future.value();
 
+  @override
   bool get isEmpty => _hashes.isEmpty;
 
   /// Reads the saved hashes for the signed-in owner (at sign-in, and before
   /// anything is redacted after a restart). Another owner's are discarded.
+  @override
   Future<void> ensureLoaded() {
     final store = _store;
     if (store == null) return Future.value();
@@ -203,6 +205,7 @@ class ForgetRedactor {
   int scans = 0;
 
   /// [text] with every forgotten name replaced by "someone".
+  @override
   String redact(String text) {
     if (_hashes.isEmpty || text.isEmpty || _key == null) return text;
     final cached = _redacted[text];
@@ -278,7 +281,24 @@ class ForgetRedactor {
     return out.toString();
   }
 
+  @override
   bool names(String text) => redact(text) != text;
+
+  @override
+  Object? redactJson(Object? value) => _json(value);
+
+  @override
+  bool jsonNames(Object? value) => switch (value) {
+        final String s => names(s),
+        final List<Object?> l => l.any(jsonNames),
+        final Map<Object?, Object?> m =>
+          m.entries.any((e) => names('${e.key}') || jsonNames(e.value)),
+        _ => false,
+      };
+
+  @override
+  bool hasSlug(String slug) =>
+      !isEmpty && _key != null && _hashes.containsKey(_hash(slug));
 
   /// True when entity [id] named [name] is stored under another id on the
   /// server (its name names someone forgotten, and the id spells that name:

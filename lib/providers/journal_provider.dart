@@ -310,6 +310,15 @@ class JournalNotifier extends Notifier<JournalState> {
   BackgroundFlush? _backgroundFlush;
   Set<String> get suppressedEntityIds => Set.unmodifiable(_suppressed);
 
+  /// LM-94: the slugs of the names of entities the user removed this run. The
+  /// merge checks names, not ids (ids are random now, so a re-created entity
+  /// gets a new one). The server used to keep this list and apply it; it
+  /// cannot, so it lives here, **in memory only**: a removal made before a
+  /// relaunch is not remembered until LM-96/LM-105 store and read the
+  /// encrypted list. Forgotten people are different: [_redactor] holds them
+  /// on this phone across restarts.
+  final Set<String> _removedSlugs = {};
+
   SessionStatus get status => _status;
 
   /// The notebook this notifier has open, if any.
@@ -1134,7 +1143,8 @@ class JournalNotifier extends Notifier<JournalState> {
   /// Best effort: a failure leaves the turn saved without facts (EC-09's
   /// backfill can derive them later), never blocks the conversation.
   void _recordFacts(String notebookId, String entryId, GraphPatch patch) {
-    final facts = factRecords(patch, suppressed: _suppressed);
+    final facts = factRecords(patch,
+        state: state, suppressed: {..._suppressed, ..._removedSlugs});
     if (facts.isEmpty) return;
     unawaited(() async {
       try {
@@ -1171,7 +1181,8 @@ class JournalNotifier extends Notifier<JournalState> {
           turn: turn,
           patch: patch,
           expectedRevision: turn.baseRevision ?? _revision,
-          suppressed: _suppressed,
+          suppressed: {..._suppressed, ..._removedSlugs},
+          forgotten: _redactor,
         );
         prepared = result.prepared;
         // Persist the exact network envelope before sending it. If the process
@@ -1405,6 +1416,8 @@ class JournalNotifier extends Notifier<JournalState> {
     );
     _pendingRemovals[entityId] = pending;
     _suppressed.add(entityId);
+    final removedName = before.entities[entityId]?.name;
+    if (removedName != null) _removedSlugs.add(slugify(removedName));
     state = withoutEntity(before, entityId);
     _syncBackgroundFlush();
     return pending.done.future;
@@ -1417,6 +1430,8 @@ class JournalNotifier extends Notifier<JournalState> {
     pending.timer.cancel();
     _syncBackgroundFlush();
     _suppressed.remove(entityId);
+    final undoneName = pending.hidden.entity?.name;
+    if (undoneName != null) _removedSlugs.remove(slugify(undoneName));
 
     state =
         pending.hidden.restoreInto(state, (id) => _pendingRemovals[id]?.hidden);
@@ -1527,6 +1542,8 @@ class JournalNotifier extends Notifier<JournalState> {
       // entity again rather than pretend it is gone.
       vlog('session', 'remove entity failed: $error');
       _suppressed.remove(entityId);
+      final failedName = pending.hidden.entity?.name;
+      if (failedName != null) _removedSlugs.remove(slugify(failedName));
       await _reloadSnapshot();
       pending.done.complete(RemovalOutcome.failed);
     }

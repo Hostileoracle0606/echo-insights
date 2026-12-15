@@ -58,13 +58,15 @@ void main() {
         suppressed: const {'priya'},
       );
 
-      expect(result.next.entities.keys, ['maya']);
+      // LM-94: ids are random; a row is found by its name.
+      final mayaId = result.next.entities.values.single.id;
+      expect(result.next.entities.values.map((e) => e.name), ['Maya']);
       expect(result.next.relations, isEmpty);
-      expect(result.change.entities.map((e) => e.id), ['maya']);
+      expect(result.change.entities.map((e) => e.id), [mayaId]);
       expect(result.change.relations, isEmpty);
-      expect(result.change.entryEntityIds, ['maya']);
+      expect(result.change.entryEntityIds, [mayaId]);
       expect(result.change.entryRelationIds, isEmpty);
-      expect(result.next.entries.single.entityIds, ['maya']);
+      expect(result.next.entries.single.entityIds, [mayaId]);
     });
 
     test('an empty patch (Lumen\'s own turn) commits a bare entry', () {
@@ -85,7 +87,8 @@ void main() {
       final result =
           merge(JournalState.empty(), 'Priya and Maya talked.', _priyaAndMaya);
 
-      expect(result.next.entities.keys, containsAll(['priya', 'maya']));
+      expect(result.next.entities.values.map((e) => e.name),
+          containsAll(['Priya', 'Maya']));
       expect(result.next.relations, hasLength(2));
     });
   });

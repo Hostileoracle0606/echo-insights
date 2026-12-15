@@ -99,6 +99,18 @@ class ApplyTurnChange extends NotebookChange {
   final FollowUpContent? followUp;
   final AskedQuestionContent? askedQuestion;
 
+  /// LM-94: ids and the time are made on the phone (the server cannot look
+  /// inside a sealed row, so it no longer makes them). Null in a change that
+  /// has not been through the merge yet; `applyTurnChange` fills them in.
+  final String? entryId;
+  final DateTime? createdAt;
+  final String? followUpId;
+  final String? askedQuestionId;
+
+  /// Asked questions beyond the newest 30 that this turn pushes out (the
+  /// trim the server used to do inside `_commit_apply_turn`).
+  final List<String> deleteAskedQuestionIds;
+
   const ApplyTurnChange({
     required this.entryText,
     required this.entryEntityIds,
@@ -107,7 +119,45 @@ class ApplyTurnChange extends NotebookChange {
     required this.relations,
     this.followUp,
     this.askedQuestion,
+    this.entryId,
+    this.createdAt,
+    this.followUpId,
+    this.askedQuestionId,
+    this.deleteAskedQuestionIds = const [],
   });
+
+  ApplyTurnChange copyWith({
+    String? entryText,
+    List<String>? entryEntityIds,
+    List<String>? entryRelationIds,
+    List<Entity>? entities,
+    List<Relation>? relations,
+    FollowUpContent? followUp,
+    bool clearFollowUp = false,
+    AskedQuestionContent? askedQuestion,
+    bool clearAskedQuestion = false,
+    String? entryId,
+    DateTime? createdAt,
+    String? followUpId,
+    String? askedQuestionId,
+    List<String>? deleteAskedQuestionIds,
+  }) =>
+      ApplyTurnChange(
+        entryText: entryText ?? this.entryText,
+        entryEntityIds: entryEntityIds ?? this.entryEntityIds,
+        entryRelationIds: entryRelationIds ?? this.entryRelationIds,
+        entities: entities ?? this.entities,
+        relations: relations ?? this.relations,
+        followUp: clearFollowUp ? null : (followUp ?? this.followUp),
+        askedQuestion:
+            clearAskedQuestion ? null : (askedQuestion ?? this.askedQuestion),
+        entryId: entryId ?? this.entryId,
+        createdAt: createdAt ?? this.createdAt,
+        followUpId: followUpId ?? this.followUpId,
+        askedQuestionId: askedQuestionId ?? this.askedQuestionId,
+        deleteAskedQuestionIds:
+            deleteAskedQuestionIds ?? this.deleteAskedQuestionIds,
+      );
 
   factory ApplyTurnChange.fromJson(Map<String, dynamic> json) {
     if (json['kind'] != 'applyTurn') {
@@ -116,13 +166,14 @@ class ApplyTurnChange extends NotebookChange {
     final entry = (json['entry'] as Map).cast<String, dynamic>();
     return ApplyTurnChange(
       entryText: entry['text'] as String,
-      entryEntityIds: (entry['entityIds'] as List).cast<String>(),
-      entryRelationIds: (entry['relationIds'] as List).cast<String>(),
-      entities: (json['entities'] as List)
+      entryEntityIds: (entry['entityIds'] as List?)?.cast<String>() ?? const [],
+      entryRelationIds:
+          (entry['relationIds'] as List?)?.cast<String>() ?? const [],
+      entities: ((json['entities'] as List?) ?? const [])
           .map((value) =>
               Entity.fromJson((value as Map).cast<String, dynamic>()))
           .toList(growable: false),
-      relations: (json['relations'] as List)
+      relations: ((json['relations'] as List?) ?? const [])
           .map((value) =>
               Relation.fromJson((value as Map).cast<String, dynamic>()))
           .toList(growable: false),
@@ -136,6 +187,15 @@ class ApplyTurnChange extends NotebookChange {
               (json['askedQuestion'] as Map).cast<String, dynamic>(),
             )
           : null,
+      entryId: entry['id'] as String?,
+      createdAt: entry['createdAt'] is String
+          ? DateTime.parse(entry['createdAt'] as String)
+          : null,
+      followUpId: (json['followUp'] as Map?)?['id'] as String?,
+      askedQuestionId: (json['askedQuestion'] as Map?)?['id'] as String?,
+      deleteAskedQuestionIds:
+          (json['deleteAskedQuestionIds'] as List?)?.cast<String>() ??
+              const [],
     );
   }
 
@@ -143,17 +203,29 @@ class ApplyTurnChange extends NotebookChange {
   Map<String, dynamic> toJson() => {
         'kind': 'applyTurn',
         'entry': {
+          if (entryId != null) 'id': entryId,
           'text': entryText,
           'entityIds': entryEntityIds,
           'relationIds': entryRelationIds,
+          if (createdAt != null) 'createdAt': createdAt!.toUtc().toIso8601String(),
         },
         // Absent, never null: the server's upsert reads `value->'questions'`,
         // and a JSON null there is not SQL NULL — it raises 22023 inside the
         // apply block and the whole turn comes back as commitFailed.
         'entities': entities.map((e) => _withoutNulls(e.toJson())).toList(),
         'relations': relations.map((r) => _withoutNulls(r.toJson())).toList(),
-        if (followUp != null) 'followUp': followUp!.toJson(),
-        if (askedQuestion != null) 'askedQuestion': askedQuestion!.toJson(),
+        if (followUp != null)
+          'followUp': {
+            ...followUp!.toJson(),
+            if (followUpId != null) 'id': followUpId,
+          },
+        if (askedQuestion != null)
+          'askedQuestion': {
+            ...askedQuestion!.toJson(),
+            if (askedQuestionId != null) 'id': askedQuestionId,
+          },
+        if (deleteAskedQuestionIds.isNotEmpty)
+          'deleteAskedQuestionIds': deleteAskedQuestionIds,
       };
 }
 

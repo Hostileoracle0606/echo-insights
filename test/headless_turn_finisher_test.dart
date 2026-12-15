@@ -269,7 +269,10 @@ void main() {
       expect(server.applied, hasLength(1));
       final change = server.applied.single;
       expect((change['entry'] as Map)['text'], pending.transcript);
-      expect((change['entry'] as Map)['entityIds'], ['acme']);
+      // LM-94: the rebase merged again, so the id is a fresh random one.
+      final acmeId = ((change['entities'] as List).single as Map)['id'];
+      expect(acmeId, isNot('acme'));
+      expect((change['entry'] as Map)['entityIds'], [acmeId]);
       expect(server.revision, 6);
       expect(await journal.loadCheckpoints(_notebook), isEmpty);
     });
@@ -419,9 +422,11 @@ void main() {
       await finisher.finishNotebook(_notebook);
 
       final change = server.applied.single;
-      expect((change['entry'] as Map)['entityIds'], ['acme']);
       final entity = (change['entities'] as List).single as Map;
-      expect(entity['id'], 'acme');
+      // LM-94: a new entity gets a random id, not a slug of its name.
+      expect(entity['id'], isNot('acme'));
+      expect(entity['name'], 'Acme');
+      expect((change['entry'] as Map)['entityIds'], [entity['id']]);
       expect(entity['mentions'], 1);
     });
 
