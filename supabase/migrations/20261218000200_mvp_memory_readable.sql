@@ -49,17 +49,18 @@ begin
     -- conversation text, so an encrypted account may keep it readable as long
     -- as the title is the placeholder and there is no summary or mode text.
     -- Titles and summaries live in the sealed card instead.
-    if tg_table_name = 'notebooks' and v_encrypted is not null
-       and (tg_op = 'INSERT'
-            or new.title is distinct from old.title
-            or new.summary is distinct from old.summary
-            or new.mode_context is distinct from old.mode_context) then
-      if new.title <> 'Untitled' or new.summary is not null
-         or new.mode_context <> '{}'::jsonb then
-        raise exception 'plaintext write refused: this account is encrypted'
-          using errcode = '23514', detail = tg_table_name;
+    if tg_table_name = 'notebooks' and v_encrypted is not null then
+      if tg_op = 'INSERT'
+         or new.title is distinct from old.title
+         or new.summary is distinct from old.summary
+         or new.mode_context is distinct from old.mode_context then
+        if new.title <> 'Untitled' or new.summary is not null
+           or new.mode_context <> '{}'::jsonb then
+          raise exception 'plaintext write refused: this account is encrypted'
+            using errcode = '23514', detail = tg_table_name;
+        end if;
+        return new;
       end if;
-      return new;
     end if;
     if v_encrypted is not null and (tg_op = 'INSERT' or v_migrated is not null) then
       raise exception 'plaintext write refused: this account is encrypted'
@@ -546,3 +547,175 @@ begin
     'conversation_state', (select count(*) from public.conversation_state where user_id = v_uid and enc_v = 0));
 end;
 $$;
+
+-- 10. Forget on ciphertext (LM-96/99 minimum, LM-86: Forget always edits the
+--     transcripts). The server cannot read a sealed row, so it cannot redact
+--     one: the phone opens the sealed turns, entries, follow-ups, asked
+--     questions, session state and cards, redacts a name with the same rules
+--     ("someone"), seals them again and hands them back here.
+--
+--     rewrite_sealed_rows replaces the ciphertext of rows that already exist,
+--     all or nothing: one call is one transaction, so a failure in any row
+--     (a stale read, a wrong key, a malformed envelope) leaves every row as it
+--     was. Each element carries the SHA-256 (hex) of the payload the phone
+--     read, so a row saved or rewritten in the meantime is detected (SQLSTATE
+--     40001) instead of overwritten. It never reads a payload.
+--       { kind: 'turn' | 'entry' | 'follow_up' | 'asked_question' | 'state'
+--               | 'card',
+--         notebookId, id, keyId, payload (base64), expect (hex) }
+--       id: the turn id, the row's uuid, or the notebook id for state and card.
+--     { kind: 'brief_delete', expect } deletes the user's sealed brief (it
+--     names someone; a brief cannot be rewritten without its audio).
+--     At most 500 rows and 6 MB of ciphertext per call.
+create or replace function public.rewrite_sealed_rows(p_rows jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_row jsonb;
+  v_kind text;
+  v_nb uuid;
+  v_key uuid;
+  v_payload bytea;
+  v_expect text;
+  v_n int;
+  v_total bigint := 0;
+  v_done int := 0;
+  v_cap_kind text;
+begin
+  if v_uid is null then
+    raise exception 'sign in required' using errcode = '28000';
+  end if;
+  if jsonb_typeof(p_rows) is distinct from 'array' or jsonb_array_length(p_rows) > 500 then
+    raise exception 'rows must be an array of at most 500' using errcode = '22023';
+  end if;
+  for v_row in select value from jsonb_array_elements(p_rows) loop
+    v_kind := v_row->>'kind';
+    v_expect := v_row->>'expect';
+    if v_expect is null or v_expect !~ '^[0-9a-f]{64}$' then
+      raise exception 'each row needs the hash of the payload it read' using errcode = '22023';
+    end if;
+    if v_kind = 'brief_delete' then
+      delete from public.session_briefs
+       where user_id = v_uid and enc_v = 1 and encode(sha256(payload), 'hex') = v_expect;
+      get diagnostics v_n = row_count;
+      if v_n <> 1 then
+        raise exception 'stale: the brief changed since it was read' using errcode = '40001';
+      end if;
+      v_done := v_done + 1;
+      continue;
+    end if;
+
+    v_cap_kind := case v_kind
+      when 'turn' then 'turn' when 'entry' then 'entry' when 'follow_up' then 'follow_up'
+      when 'asked_question' then 'asked_question' when 'state' then 'conversation_state'
+      when 'card' then 'card' end;
+    if v_cap_kind is null then
+      raise exception 'unknown row kind' using errcode = '22023';
+    end if;
+    v_nb := (v_row->>'notebookId')::uuid;
+    v_key := (v_row->>'keyId')::uuid;
+    v_payload := decode(v_row->>'payload', 'base64');
+    v_total := v_total + octet_length(v_payload);
+    if v_total > 6291456 then
+      raise exception 'ciphertext is too large for one call' using errcode = '22023';
+    end if;
+    perform public._enc_check_payload(v_payload, v_key, v_cap_kind, v_kind);
+    if not public._enc_key_ok(v_uid, v_key, 'notebook', v_nb) then
+      raise exception 'unknown or retired notebook key' using errcode = '22023';
+    end if;
+
+    if v_kind = 'turn' then
+      update public.conversation_turns set payload = v_payload, key_id = v_key
+       where user_id = v_uid and notebook_id = v_nb and turn_id = v_row->>'id'
+         and enc_v = 1 and encode(sha256(payload), 'hex') = v_expect;
+    elsif v_kind = 'entry' then
+      update public.journal_entries set payload = v_payload, key_id = v_key
+       where user_id = v_uid and notebook_id = v_nb and id = (v_row->>'id')::uuid
+         and enc_v = 1 and encode(sha256(payload), 'hex') = v_expect;
+    elsif v_kind = 'follow_up' then
+      update public.follow_ups set payload = v_payload, key_id = v_key
+       where user_id = v_uid and notebook_id = v_nb and id = (v_row->>'id')::uuid
+         and enc_v = 1 and encode(sha256(payload), 'hex') = v_expect;
+    elsif v_kind = 'asked_question' then
+      update public.asked_questions set payload = v_payload, key_id = v_key
+       where user_id = v_uid and notebook_id = v_nb and id = (v_row->>'id')::uuid
+         and enc_v = 1 and encode(sha256(payload), 'hex') = v_expect;
+    elsif v_kind = 'state' then
+      update public.conversation_state set payload = v_payload, key_id = v_key, updated_at = now()
+       where user_id = v_uid and notebook_id = v_nb
+         and enc_v = 1 and encode(sha256(payload), 'hex') = v_expect;
+    else
+      update public.session_cards
+         set payload = v_payload, key_id = v_key,
+             payload_hash = case when payload_hash is null then null else encode(sha256(v_payload), 'hex') end
+       where user_id = v_uid and notebook_id = v_nb
+         and enc_v = 1 and encode(sha256(payload), 'hex') = v_expect;
+    end if;
+    get diagnostics v_n = row_count;
+    if v_n <> 1 then
+      raise exception 'stale: a % row changed since it was read', v_kind using errcode = '40001';
+    end if;
+    v_done := v_done + 1;
+  end loop;
+  return jsonb_build_object('rewritten', v_done);
+end;
+$$;
+revoke all on function public.rewrite_sealed_rows(jsonb) from public, anon;
+grant execute on function public.rewrite_sealed_rows(jsonb) to authenticated;
+
+-- The server's own erase job rewrites text columns, and a sealed row has none:
+-- it can neither find nor change a name in one. Rather than finishing as if it
+-- had looked, the forget and its preview now say how many sealed rows they did
+-- NOT look inside (sealedRowsSkipped), so the app knows the phone has to.
+-- (The job already ignores them: a sealed row's text is '' and its
+-- context_text is null.)
+create or replace function public._sealed_rows_skipped(p_uid uuid)
+returns int
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select ((select count(*) from public.conversation_turns where user_id = p_uid and enc_v = 1)
+        + (select count(*) from public.journal_entries where user_id = p_uid and enc_v = 1))::int;
+$$;
+revoke all on function public._sealed_rows_skipped(uuid) from public, anon, authenticated;
+
+alter function public.forget_entity(text, boolean) rename to _forget_entity_erase_core;
+create function public.forget_entity(p_entity_id text, p_erase_transcripts boolean)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  return public._forget_entity_erase_core(p_entity_id, p_erase_transcripts)
+         || jsonb_build_object('sealedRowsSkipped', public._sealed_rows_skipped(v_uid));
+end;
+$$;
+revoke all on function public._forget_entity_erase_core(text, boolean) from public, anon, authenticated;
+revoke all on function public.forget_entity(text, boolean) from public, anon;
+grant execute on function public.forget_entity(text, boolean) to authenticated;
+
+alter function public.forget_entity_preview(text) rename to _forget_entity_preview_core;
+create function public.forget_entity_preview(p_entity_id text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  return public._forget_entity_preview_core(p_entity_id)
+         || jsonb_build_object('sealedRowsSkipped', public._sealed_rows_skipped(auth.uid()));
+end;
+$$;
+revoke all on function public._forget_entity_preview_core(text) from public, anon, authenticated;
+revoke all on function public.forget_entity_preview(text) from public, anon;
+grant execute on function public.forget_entity_preview(text) to authenticated;

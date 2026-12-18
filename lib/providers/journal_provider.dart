@@ -42,6 +42,7 @@ import '../models/session_card.dart';
 import '../models/upsert_activity.dart';
 import '../services/gemini_live_client.dart';
 import '../services/memory_control_service.dart';
+import '../services/sealed_forget_service.dart';
 import '../services/notebook_commit_service.dart' as commit_service;
 import '../services/notebook_runtime_service.dart';
 import '../services/retrieve_memory_service.dart';
@@ -1450,6 +1451,19 @@ class JournalNotifier extends Notifier<JournalState> {
   /// and a live conversation, which already heard it, is replaced by a new
   /// one seeded only from the redacted context.
   ///
+  /// What forgetting [entityId] would remove, with the saved passages counted
+  /// on the phone (sealed rows) as well as by the server (old plaintext rows).
+  Future<ForgetPreview> previewForget(String entityId, {String? name}) async {
+    final server =
+        await ref.read(memoryControlServiceProvider).previewForget(entityId);
+    final own = state.entities[entityId]?.name ?? name;
+    final redactor = SealedForgetService.redactorFor(
+        entityId, [if (own != null) own]);
+    if (redactor == null) return server;
+    final phone = await ref.read(sealedForgetProvider).countPassages(redactor);
+    return server.withExtraPassages(phone);
+  }
+
   /// With [eraseTranscripts], the server also queues an erase of the name
   /// from the user's saved turns and entries (their own words, for good) and
   /// this returns its job id, for [transcriptEraseProvider] to run (R35).
@@ -1465,6 +1479,16 @@ class JournalNotifier extends Notifier<JournalState> {
       for (final e in state.entities.values)
         if (slugs.contains(e.id) || slugs.contains(slugify(e.name))) e.name,
     };
+    // MVP (LM-86: Forget always edits the transcripts): the saved words are
+    // sealed, so the server cannot redact them. The phone opens, redacts,
+    // reseals and uploads them first, all or nothing. If that fails nothing
+    // is forgotten and the caller is told, so the person is never forgotten
+    // on the server while their name stays in the saved words. A one-word
+    // name is not erased (R34).
+    final sealedRedactor = SealedForgetService.redactorFor(entityId, names);
+    if (sealedRedactor != null) {
+      await ref.read(sealedForgetProvider).run(sealedRedactor);
+    }
     final done = await ref
         .read(memoryControlServiceProvider)
         .forgetEntity(entityId, eraseTranscripts: eraseTranscripts);

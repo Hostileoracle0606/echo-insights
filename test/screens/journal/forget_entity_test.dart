@@ -14,6 +14,8 @@ import 'package:lumen/security/app_lock_provider.dart';
 import 'package:lumen/services/memory_control_service.dart';
 import 'package:lumen/theme/lumen_theme.dart';
 
+import '../../support/no_sealed_rows.dart';
+
 class _Auth implements LockAuthenticator {
   _Auth({this.passes = true});
   bool passes;
@@ -99,6 +101,7 @@ Future<({_Journal journal, List<String> rpcs})> _open(
   await tester.pumpWidget(ProviderScope(
     overrides: [
       journalProvider.overrideWith(() => journal),
+      sealedForgetProvider.overrideWithValue(noSealedRows()),
       lockAuthenticatorProvider.overrideWithValue(auth ?? _Auth()),
       memoryControlServiceProvider
           .overrideWithValue(MemoryControlService.withRpc((fn, params) async {

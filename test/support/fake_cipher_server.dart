@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lumen/crypto/lumen_crypto.dart';
@@ -34,6 +35,7 @@ class FakeCipherServer {
     'asked_questions': {},
     'conversation_turns': {},
     'conversation_state': {},
+    'session_cards': {},
   };
 
   /// Every request body, raw, in order. A test searches these for plaintext.
@@ -175,6 +177,59 @@ class FakeCipherServer {
     return result;
   }
 
+  /// Makes the next rewrite_sealed_rows fail after its first row, as a
+  /// database error would (the real one is one transaction).
+  bool failNextRewrite = false;
+
+  static const _rewriteTable = {
+    'turn': 'conversation_turns',
+    'entry': 'journal_entries',
+    'follow_up': 'follow_ups',
+    'asked_question': 'asked_questions',
+    'state': 'conversation_state',
+    'card': 'session_cards',
+  };
+
+  /// rewrite_sealed_rows as the database does it: every row's `expect` is
+  /// checked against what is stored, and nothing is changed unless all pass.
+  http.Response _rewrite(http.Request request) {
+    final rows = ((jsonDecode(request.body) as Map)['p_rows'] as List)
+        .cast<Map<String, dynamic>>();
+    final updates = <Map<String, dynamic>, Map<String, dynamic>>{};
+    for (final r in rows) {
+      if (r['kind'] == 'brief_delete') continue;
+      final table = tables.putIfAbsent(_rewriteTable[r['kind']]!, () => {});
+      final key = r['id'] as String;
+      final stored = table[key];
+      final hash = stored == null
+          ? null
+          : sha256hex(byteaBytes(stored['payload'] as String));
+      if (stored == null || hash != r['expect']) {
+        return http.Response('{"code":"40001","message":"stale"}', 409,
+            request: request);
+      }
+      updates[stored] = r;
+    }
+    if (failNextRewrite) {
+      failNextRewrite = false;
+      return http.Response('{"code":"22023"}', 400, request: request);
+    }
+    for (final e in updates.entries) {
+      e.key['payload'] = '\\x${base64Decode(e.value['payload'] as String).map((b) => b.toRadixString(16).padLeft(2, '0')).join()}';
+      e.key['key_id'] = e.value['keyId'];
+    }
+    return http.Response(jsonEncode({'rewritten': rows.length}), 200,
+        request: request, headers: {'content-type': 'application/json'});
+  }
+
+  static Uint8List byteaBytes(String hex) {
+    final h = hex.substring(2);
+    return Uint8List.fromList(
+        [for (var i = 0; i < h.length; i += 2) int.parse(h.substring(i, i + 2), radix: 16)]);
+  }
+
+  static String sha256hex(List<int> bytes) => sha256.convert(bytes).toString();
+
   Future<http.Response> _handle(http.Request request) async {
     bodies.add(request.body);
     final path = request.url.path;
@@ -187,6 +242,9 @@ class FakeCipherServer {
       }
       return http.Response(jsonEncode(result), 200,
           request: request, headers: {'content-type': 'application/json'});
+    }
+    if (path.endsWith('/rpc/rewrite_sealed_rows')) {
+      return _rewrite(request);
     }
     if (path.endsWith('/rpc/save_conversation_state_enc')) {
       final p = jsonDecode(request.body) as Map<String, dynamic>;

@@ -35,6 +35,21 @@ class ForgetPreview {
         eraseJobId: json['eraseJobId'] as String?,
       );
 
+  /// This preview with [extra] more passages found on the phone (sealed rows
+  /// the server cannot read). The erase only the server runs stays as it was.
+  ForgetPreview withExtraPassages(int extra) => ForgetPreview(
+        notebooks: notebooks,
+        relations: relations,
+        followUps: followUps,
+        askedQuestions: askedQuestions,
+        cards: cards,
+        briefDeleted: briefDeleted,
+        transcriptPassages: transcriptPassages + extra,
+        transcriptPassagesCapped: transcriptPassagesCapped,
+        eraseAvailable: eraseAvailable,
+        eraseJobId: eraseJobId,
+      );
+
   final int notebooks;
   final int relations;
   final int followUps;

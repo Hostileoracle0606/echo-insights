@@ -17,6 +17,8 @@ import 'package:lumen/models/session_brief.dart';
 import 'package:lumen/providers/journal_provider.dart';
 import 'package:lumen/providers/opening_prep_provider.dart';
 import 'package:lumen/providers/supabase_provider.dart';
+import 'package:lumen/services/sealed_forget_service.dart';
+import 'support/no_sealed_rows.dart';
 import 'package:lumen/services/memory_control_service.dart';
 import 'package:lumen/services/notebook_commit_service.dart';
 import 'package:lumen/services/session_brief_service.dart';
@@ -169,17 +171,41 @@ class _FakeTranscripts implements TranscriptStore {
   Future<void> save(String notebookId, ConversationTurn turn) async {}
 }
 
+class _OneRowCodec implements RowCodec {
+  @override
+  Future<Map<String, dynamic>> openRow({
+    required String notebookId,
+    required String table,
+    required String rowId,
+    required String fieldSet,
+    required List<int> envelope,
+  }) async =>
+      {'text': 'I saw Priya Sharma today.'};
+
+  @override
+  Future<({String keyId, List<int> envelope})> sealRow({
+    required String notebookId,
+    required String table,
+    required String rowId,
+    required String fieldSet,
+    required Map<String, dynamic> payload,
+  }) async =>
+      (keyId: 'k', envelope: const [1, 2, 3]);
+}
+
 class _Harness {
-  _Harness() {
+  _Harness({SealedForgetService? sealed}) : _sealed = sealed ?? noSealedRows() {
     container = ProviderContainer(overrides: [
       notebookCommitServiceProvider.overrideWithValue(commits),
       memoryControlServiceProvider.overrideWithValue(memory),
+      sealedForgetProvider.overrideWithValue(_sealed),
       turnJournalServiceProvider.overrideWithValue(_FakeTurnJournal()),
       transcriptStoreProvider.overrideWithValue(_FakeTranscripts()),
       openingPrepProvider.overrideWithValue(prep),
     ]);
   }
 
+  final SealedForgetService _sealed;
   final briefs = _FakeBriefs();
   late final OpeningPrep prep = OpeningPrep(briefs);
 
@@ -209,6 +235,27 @@ void main() {
 
       await h.journal.forgetEntity('priya');
       expect(h.prep.current?.brief, isNull);
+    });
+
+    test('a failed rewrite of the sealed rows forgets nothing', () async {
+      // One sealed row that names her; the server refuses the rewrite.
+      final failing = SealedForgetService(
+        readRows: (table, columns) async => table == 'conversation_turns'
+            ? [
+                {'notebook_id': _notebookId, 'turn_id': 't', 'payload': '\\x01'}
+              ]
+            : const [],
+        rewrite: (rows) async => throw Exception('offline'),
+        codec: _OneRowCodec(),
+      );
+      final h = _Harness(sealed: failing);
+      h.journal.enterNotebook(_notebookId);
+      await Future<void>.delayed(Duration.zero);
+
+      await expectLater(
+          h.journal.forgetEntity('priya-sharma', name: 'Priya Sharma'), throwsA(anything));
+      expect(h.memory.removed, isEmpty,
+          reason: 'the server forget must not run if the saved words cannot be rewritten');
     });
 
     test('if the reload fails the copy goes anyway', () async {

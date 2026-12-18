@@ -9,11 +9,11 @@
 create extension if not exists pgtap;
 
 begin;
-select plan(42);
+select plan(63);
 
 insert into auth.users (id) values ('11111111-1111-1111-1111-111111111111');
 insert into public.notebooks (id, user_id, title, started_at, revision) values
-  ('a1111111-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111', 'N1', now(), 0);
+  ('a1111111-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111', 'Untitled', now(), 0);
 insert into public.key_bundles (user_id, wrapped_master, kdf, mk_version, check_ct, encrypted_at)
   values ('11111111-1111-1111-1111-111111111111', '\x00', '{}', 1, '\x00', now());
 insert into public.wrapped_keys (key_id, user_id, purpose, notebook_id, wrapped) values
@@ -136,7 +136,7 @@ select is(public._t_try($$ update public.notebooks set title = 'Lisbon'
 set local role authenticated;
 set local request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
 select is((select (public.conversation_plaintext_counts()) - 'notebooks'),
-  '{"journal_entries": 0, "conversation_turns": 0, "follow_ups": 0, "asked_questions": 0, "session_cards": 0, "session_briefs": 0}'::jsonb,
+  '{"journal_entries": 0, "conversation_turns": 0, "follow_ups": 0, "asked_questions": 0, "session_cards": 0, "session_briefs": 0, "conversation_state": 0}'::jsonb,
   'a new account has no plaintext conversation rows');
 select is((public.conversation_plaintext_counts()->>'notebooks')::int, 0,
   'and the placeholder notebooks do not count');
@@ -156,33 +156,110 @@ select is((public.conversation_plaintext_counts()->>'notebooks')::int, 1, 'inclu
 reset role;
 insert into public.notebooks (id, user_id, title, started_at) values
   ('a1111111-0000-0000-0000-0000000000f2', '11111111-1111-1111-1111-111111111111', 'Untitled', now());
+insert into public.wrapped_keys (key_id, user_id, purpose, notebook_id, wrapped) values
+  ('c1111111-0000-0000-0000-000000000002', '11111111-1111-1111-1111-111111111111', 'notebook',
+   'a1111111-0000-0000-0000-0000000000f2', '\x00');
 set local role authenticated;
 set local request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
 select throws_ok($$ select public.save_conversation_state('a1111111-0000-0000-0000-0000000000f2', '{"note": "my sister"}') $$,
   '23514', null, 'a plaintext session state is refused for an encrypted account');
 select lives_ok($$ select public.save_conversation_state_enc('a1111111-0000-0000-0000-0000000000f2',
-    'c1111111-0000-0000-0000-000000000001'::uuid,
-    decode(public._t_b64('c1111111-0000-0000-0000-000000000001', 200), 'base64')) $$,
+    'c1111111-0000-0000-0000-000000000002'::uuid,
+    decode(public._t_b64('c1111111-0000-0000-0000-000000000002', 200), 'base64')) $$,
   'a sealed session state is saved');
 select is((select enc_v from public.conversation_state where notebook_id = 'a1111111-0000-0000-0000-0000000000f2'), 1::smallint,
   'as ciphertext');
 select is((select state from public.conversation_state where notebook_id = 'a1111111-0000-0000-0000-0000000000f2'), '{}'::jsonb,
   'with no state beside it');
 select lives_ok($$ select public.save_conversation_state_enc('a1111111-0000-0000-0000-0000000000f2',
-    'c1111111-0000-0000-0000-000000000001'::uuid,
-    decode(public._t_b64('c1111111-0000-0000-0000-000000000001', 220), 'base64')) $$,
+    'c1111111-0000-0000-0000-000000000002'::uuid,
+    decode(public._t_b64('c1111111-0000-0000-0000-000000000002', 220), 'base64')) $$,
   'a second save replaces it');
 select throws_ok($$ select public.save_conversation_state_enc('a1111111-0000-0000-0000-0000000000f2',
-    gen_random_uuid(), decode(public._t_b64('c1111111-0000-0000-0000-000000000001', 200), 'base64')) $$,
+    gen_random_uuid(), decode(public._t_b64('c1111111-0000-0000-0000-000000000002', 200), 'base64')) $$,
   '22023', null, 'a key that is not the sender''s is refused');
 select throws_ok($$ select public.save_conversation_state_enc('a1111111-0000-0000-0000-0000000000f2',
-    'c1111111-0000-0000-0000-000000000001'::uuid, '\x0102'::bytea) $$,
+    'c1111111-0000-0000-0000-000000000002'::uuid, '\x0102'::bytea) $$,
   '22023', null, 'a malformed envelope is refused');
 select throws_ok($$ select public.save_conversation_state_enc(gen_random_uuid(),
-    'c1111111-0000-0000-0000-000000000001'::uuid,
-    decode(public._t_b64('c1111111-0000-0000-0000-000000000001', 200), 'base64')) $$,
+    'c1111111-0000-0000-0000-000000000002'::uuid,
+    decode(public._t_b64('c1111111-0000-0000-0000-000000000002', 200), 'base64')) $$,
   '22023', null, 'a notebook that is not the sender''s is refused');
 select is((public.conversation_plaintext_counts()->>'conversation_state')::int, 0, 'sealed state is not counted as plaintext');
+
+-- ── Forget on ciphertext: rewrite_sealed_rows ───────────────────────────────
+reset role;
+insert into public.conversation_turns (notebook_id, turn_id, user_id, speaker, text, spoken_at, enc_v, key_id, payload)
+select 'a1111111-0000-0000-0000-000000000001', 'tr' || g, '11111111-1111-1111-1111-111111111111', 'user', '', now(),
+       1, 'c1111111-0000-0000-0000-000000000001', decode(public._t_b64('c1111111-0000-0000-0000-000000000001', 120), 'base64')
+  from generate_series(1, 3) g;
+create function public._t_rw(p_turn text, p_n int, p_expect text) returns jsonb language sql as $f$
+  select jsonb_build_object('kind', 'turn', 'notebookId', 'a1111111-0000-0000-0000-000000000001',
+    'id', p_turn, 'keyId', 'c1111111-0000-0000-0000-000000000001',
+    'payload', public._t_b64('c1111111-0000-0000-0000-000000000001', p_n), 'expect', p_expect);
+$f$;
+grant execute on function public._t_rw(text, int, text) to authenticated;
+set local role authenticated;
+set local request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+
+select is(public.rewrite_sealed_rows(jsonb_build_array(
+    public._t_rw('tr1', 130, encode(sha256((select payload from public.conversation_turns where turn_id = 'tr1')), 'hex')),
+    public._t_rw('tr2', 140, encode(sha256((select payload from public.conversation_turns where turn_id = 'tr2')), 'hex'))))->>'rewritten',
+  '2', 'two sealed turns are rewritten in one call');
+select is((select octet_length(payload) from public.conversation_turns where turn_id = 'tr1'), 130, 'with the new ciphertext');
+select is((select octet_length(payload) from public.conversation_turns where turn_id = 'tr3'), 120, 'and no other row touched');
+select is((select text from public.conversation_turns where turn_id = 'tr1'), '', 'the row still carries no text');
+
+-- atomic: the second row is stale, so the first is not applied either
+select throws_ok($$ select public.rewrite_sealed_rows(jsonb_build_array(
+    public._t_rw('tr3', 150, encode(sha256((select payload from public.conversation_turns where turn_id = 'tr3')), 'hex')),
+    public._t_rw('tr1', 150, repeat('0', 64)))) $$, '40001', null,
+  'a stale row fails the whole call');
+select is((select octet_length(payload) from public.conversation_turns where turn_id = 'tr3'), 120,
+  'and the earlier row in the same call was rolled back (all or nothing)');
+select throws_ok($$ select public.rewrite_sealed_rows(jsonb_build_array(
+    public._t_rw('tr3', 150, encode(sha256((select payload from public.conversation_turns where turn_id = 'tr3')), 'hex')),
+    jsonb_set(public._t_rw('tr2', 150, encode(sha256((select payload from public.conversation_turns where turn_id = 'tr2')), 'hex')),
+              '{keyId}', to_jsonb(gen_random_uuid()::text)))) $$, '22023', null,
+  'a key that is not the sender''s fails the whole call');
+select is((select octet_length(payload) from public.conversation_turns where turn_id = 'tr3'), 120, 'rolled back again');
+select throws_ok($$ select public.rewrite_sealed_rows(jsonb_build_array(
+    jsonb_set(public._t_rw('tr3', 150, encode(sha256((select payload from public.conversation_turns where turn_id = 'tr3')), 'hex')),
+              '{payload}', to_jsonb('AAAA'::text)))) $$, '22023', null, 'a malformed envelope is refused');
+select throws_ok($$ select public.rewrite_sealed_rows((select jsonb_agg(public._t_rw('tr3', 100, repeat('a', 64))) from generate_series(1, 501))) $$,
+  '22023', null, 'more than 500 rows is refused');
+select throws_ok($$ select public.rewrite_sealed_rows('[{"kind":"turn"}]') $$, '22023', null, 'a row without a hash is refused');
+select throws_ok($$ select public.rewrite_sealed_rows(jsonb_build_array(jsonb_build_object('kind', 'bogus', 'expect', repeat('a', 64)))) $$,
+  '22023', null, 'an unknown kind is refused');
+
+reset role;
+set local role authenticated;
+set local request.jwt.claim.sub = '33333333-3333-3333-3333-333333333333';
+select throws_ok($$ select public.rewrite_sealed_rows(jsonb_build_array(
+    public._t_rw('tr3', 150, encode(sha256((select payload from public.conversation_turns where turn_id = 'tr3' limit 1)), 'hex')))) $$,
+  '22023', null, 'another user cannot rewrite these rows (their key is not theirs)');
+set local request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+
+-- the server's erase does not look inside sealed rows, and says so
+select is((public.forget_entity_preview('maya')->>'sealedRowsSkipped')::int, 4,
+  'the preview reports the sealed rows the server cannot read (3 turns + 1 entry)');
+select is(public.forget_entity_preview('maya')->>'transcriptPassages', '0',
+  'and counts no passage in them');
+select throws_ok($$ select public.forget_entity('maya', true) $$, '22023', null,
+  'the server still refuses to erase a one-word name (R34)');
+select is((public.forget_entity('maya', false)->>'sealedRowsSkipped')::int, 4,
+  'a forget reports the same count, instead of finishing as if it had looked inside');
+select is((select count(*)::int from public.conversation_turns where enc_v = 1), 3, 'no sealed row was changed or removed by it');
+
+-- auto-forget (LM-98) works on sealed rows: it goes by date
+reset role;
+insert into public.profiles (user_id, transcript_retention_days) values ('11111111-1111-1111-1111-111111111111', 30)
+  on conflict (user_id) do update set transcript_retention_days = 30;
+update public.conversation_turns set created_at = now() - interval '40 days' where turn_id in ('tr1', 'tr2');
+update public.journal_entries set created_at = now() - interval '40 days';
+select is((public.forget_old_transcripts()->>'turns')::int, 2, 'auto-forget deletes the old sealed turns');
+select is((public.forget_old_transcripts()->>'entries')::int, 0, 'and the sealed entry went with the first run');
+select is((select count(*)::int from public.conversation_turns where turn_id = 'tr3'), 1, 'a recent sealed turn stays');
 
 select * from finish();
 rollback;

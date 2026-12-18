@@ -15,6 +15,7 @@ import '../models/relation.dart';
 import 'card_brief_sealing.dart' show byteaFromJson;
 import 'notebook_commit_service.dart';
 import 'conversation_state_service.dart' show StateSealer;
+import 'sealed_forget_service.dart' show RowCodec;
 import 'transcript_store.dart' show TurnSealer;
 
 /// LM-94, trimmed to the MVP (2026-12-18): what the phone seals, and how a
@@ -239,7 +240,8 @@ typedef RevisionReader = Future<int?> Function(String notebookId);
 
 /// Seals a merged turn on the phone and reads a notebook back by opening its
 /// rows. The [KeyManager] holds the keys; nothing here sees key bytes.
-class GraphSealer implements NotebookSealer, TurnSealer, StateSealer {
+class GraphSealer
+    implements NotebookSealer, TurnSealer, StateSealer, RowCodec {
   GraphSealer({
     required KeyManager keys,
     required Future<KeyId> Function(String notebookId) notebookKey,
@@ -461,6 +463,43 @@ class GraphSealer implements NotebookSealer, TurnSealer, StateSealer {
           _context(user, notebookId, 'conversation_state', notebookId, 'state'),
     );
     return (jsonDecode(utf8.decode(clear)) as Map).cast<String, dynamic>();
+  }
+
+  /// Any sealed row, opened with the context its writer used (the forget).
+  @override
+  Future<Map<String, dynamic>> openRow({
+    required String notebookId,
+    required String table,
+    required String rowId,
+    required String fieldSet,
+    required List<int> envelope,
+  }) async {
+    final user = await _user();
+    await _notebookKey(notebookId);
+    final clear = await _keys.decrypt(
+      envelope: envelope,
+      context: _context(user, notebookId, table, rowId, fieldSet),
+    );
+    return (jsonDecode(utf8.decode(clear)) as Map).cast<String, dynamic>();
+  }
+
+  /// [payload] sealed again for the same row (a fresh nonce).
+  @override
+  Future<({String keyId, List<int> envelope})> sealRow({
+    required String notebookId,
+    required String table,
+    required String rowId,
+    required String fieldSet,
+    required Map<String, dynamic> payload,
+  }) async {
+    final user = await _user();
+    final keyId = await _notebookKey(notebookId);
+    final envelope = await _keys.encrypt(
+      keyId: keyId,
+      plaintext: utf8.encode(jsonEncode(payload)),
+      context: _context(user, notebookId, table, rowId, fieldSet),
+    );
+    return (keyId: keyId.toString(), envelope: envelope);
   }
 
   @override

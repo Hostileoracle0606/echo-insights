@@ -36,8 +36,9 @@ class _ForgetEntityScreenState extends ConsumerState<ForgetEntityScreen> {
   // Set once the forget is done and its erase is running (R35).
   String? _eraseJob;
 
-  Future<ForgetPreview> _load() =>
-      ref.read(memoryControlServiceProvider).previewForget(widget.entityId);
+  Future<ForgetPreview> _load() => ref
+      .read(journalProvider.notifier)
+      .previewForget(widget.entityId, name: widget.name);
 
   Future<void> _forget() async {
     final erase = _eraseTranscripts;

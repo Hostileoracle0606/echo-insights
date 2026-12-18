@@ -5,7 +5,9 @@ import '../env.dart';
 import '../services/account_auth_service.dart';
 import '../services/account_deletion_service.dart';
 import '../services/deletion_pending_store.dart';
+import '../services/card_brief_sealing.dart' show byteaFromJson;
 import '../services/conversation_state_service.dart';
+import '../services/sealed_forget_service.dart';
 import '../services/extract_graph_service.dart';
 import '../services/fresh_access_token.dart';
 import '../services/memory_control_service.dart';
@@ -112,6 +114,46 @@ final notebookRuntimeServiceProvider = Provider<NotebookRuntimeService>((ref) {
   return NotebookRuntimeService(
     baseUrl: Env.notebookRuntimeUrl,
     accessTokenProvider: () => _accessToken(client),
+  );
+});
+
+/// Forget on ciphertext (MVP): opens, redacts, reseals and uploads the sealed
+/// rows that name a forgotten person. Reads only rows the caller owns (RLS).
+final sealedForgetProvider = Provider<SealedForgetService>((ref) {
+  final client = ref.watch(supabaseClientProvider);
+  final cards = ref.watch(cardBriefSealerProvider);
+  return SealedForgetService(
+    readRows: (table, columns) async {
+      final out = <Map<String, dynamic>>[];
+      const page = 500;
+      for (var from = 0;; from += page) {
+        final rows = await client
+            .from(table)
+            .select(columns)
+            .eq('enc_v', 1)
+            .range(from, from + page - 1);
+        out.addAll([for (final r in rows) Map<String, dynamic>.from(r)]);
+        if (rows.length < page) return out;
+      }
+    },
+    rewrite: (rows) =>
+        client.rpc('rewrite_sealed_rows', params: {'p_rows': rows}),
+    codec: ref.watch(graphSealerProvider),
+    checkBrief: (forgotten) async {
+      final row = await client
+          .from('session_briefs')
+          .select('enc_v, payload, audio')
+          .eq('enc_v', 1)
+          .maybeSingle();
+      if (row == null) return null;
+      final opened = await cards.openBrief(Map<String, dynamic>.from(row));
+      final payload = byteaFromJson(row['payload']);
+      if (opened == null || payload == null) return null;
+      return (
+        names: forgotten.jsonNames(opened.brief),
+        hash: SealedForgetService.hashOf(payload),
+      );
+    },
   );
 });
 

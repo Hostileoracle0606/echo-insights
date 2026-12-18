@@ -143,7 +143,7 @@ select is(
 select is(
   (select count(*)::int from pg_trigger t
     where t.tgname = 'enc_guard' and not t.tgisinternal),
-  8, 'the plaintext-refusal guard is on the eight conversation tables (not entities, relations or entity_embeddings: MVP memory stays readable)');
+  9, 'the plaintext-refusal guard is on the nine conversation tables (notebooks, entries, turns, follow-ups, questions, cards, briefs, forget entries, session state), not on entities, relations or entity_embeddings: MVP memory stays readable');
 
 -- ── 2. a plaintext account behaves exactly as before ───────────────────────
 select is(public._t_try($$ insert into public.journal_entries (user_id, notebook_id, text, created_at)
