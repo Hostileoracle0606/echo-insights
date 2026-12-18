@@ -49,6 +49,11 @@ List<String>? _mergeQuestions(List<String>? existing, List<String>? incoming) {
 /// ends and its label are the same. The id says nothing about the name, so it
 /// can sit in the clear on the server without spelling anyone.
 ///
+/// [readableIds] (the MVP's production setting, see [prepareTurnCommit]) makes
+/// an entity's id the slug of its name and a relation's id `source__label__target`,
+/// as before LM-94: memory is readable by the server, and `user_entities`
+/// merges a person across notebooks by that id.
+///
 /// [rules] is what the user removed or forgot (see [SuppressionRules]); those
 /// entities, and every relation touching them, are skipped so a removal never
 /// reappears. The cleaning and the checks that the server's
@@ -76,6 +81,7 @@ List<String>? _mergeQuestions(List<String>? existing, List<String>? incoming) {
   AskedQuestionContent? askedQuestion,
   List<AskedQuestion> askedQuestions = const [],
   String? Function(String slug)? userDescription,
+  bool readableIds = false,
 }) {
   final at = (now ?? DateTime.now()).toUtc();
   final effectiveRules = suppressed.isEmpty
@@ -127,7 +133,7 @@ List<String>? _mergeQuestions(List<String>? existing, List<String>? incoming) {
         questions: _mergeQuestions(existing.questions, e.questions),
       );
     } else {
-      id = newId();
+      id = readableIds && slug.isNotEmpty ? slug : newId();
       bySlug[slug] = id;
       entities[id] = Entity(
         id: id,
@@ -169,7 +175,7 @@ List<String>? _mergeQuestions(List<String>? existing, List<String>? incoming) {
     final existing = existingId == null ? null : relations[existingId];
     final String rid;
     if (existing == null) {
-      rid = newId();
+      rid = readableIds ? '${src}__${r.label}__$tgt' : newId();
       byTriple[tripleKey] = rid;
       relations[rid] = Relation(
         id: rid,

@@ -14,12 +14,23 @@ import '../models/journal_state.dart';
 import '../models/relation.dart';
 import 'card_brief_sealing.dart' show byteaFromJson;
 import 'notebook_commit_service.dart';
+import 'transcript_store.dart' show TurnSealer;
 
-/// LM-94: a notebook's graph rows, sealed on the phone and stored as
-/// ciphertext. The server checks the envelope's shape and size and the
-/// notebook's revision (`commit_notebook`'s `putEncrypted` kind, LM-92); it
-/// never decrypts. This file is the phone's half: seal a merged turn once,
-/// keep the ciphertext until the save is answered, and read a notebook back.
+/// LM-94, trimmed to the MVP (2026-12-18): what the phone seals, and how a
+/// notebook is read back.
+///
+/// **Memory is readable by the server.** The entities and relations a turn
+/// merges are committed in the clear (`commit_notebook`'s `applyTurnSealed`
+/// kind), so `retrieve-memory`, `embed-entities` and `get_user_graph` keep
+/// working. Nothing here seals an entity or a relation any more; the
+/// `entityPayload` / `relationPayload` helpers remain only so a ciphertext row
+/// written by an earlier build still opens.
+///
+/// **Conversation text is sealed**: the journal entry, the follow-up, the
+/// asked question (in the same commit) and each transcript turn
+/// ([sealTurnRow]). The server checks the envelope's shape and size and the
+/// notebook's revision; it never decrypts. This file is the phone's half:
+/// seal once, keep the ciphertext until the save is answered, read back.
 ///
 /// What each ciphertext is bound to (spec 2.4, [RecordContext]). **Whoever
 /// reads these rows later (export, LM-95, LM-97, the migration LM-106) must
@@ -27,17 +38,14 @@ import 'notebook_commit_service.dart';
 ///
 /// | Row | `table` | `rowId` | `fieldSet` | `notebookId` |
 /// |---|---|---|---|---|
-/// | entity | `entities` | entity id | `entity` | the notebook |
-/// | relation | `relations` | relation id | `relation` | the notebook |
 /// | entry | `journal_entries` | entry id | `entry` | the notebook |
 /// | follow-up | `follow_ups` | follow-up id | `follow_up` | the notebook |
 /// | asked question | `asked_questions` | question id | `asked_question` | the notebook |
+/// | transcript turn | `conversation_turns` | turn id | `turn` | the notebook |
 ///
-/// What sits in the clear on the server beside each row: its id (random since
-/// LM-94), the owner, the notebook, the key id, the envelope's exact size, and
-/// the timestamps the RPC keeps (`first_seen`/`last_seen` for an entity,
-/// `created_at` for the others, `asked_at`). Everything else is inside the
-/// payload, including a relation's two ends and an entry's entity ids.
+/// What sits in the clear on the server beside a sealed row: its id, the
+/// owner, the notebook, the key id, the envelope's exact size, and the
+/// timestamps the RPC keeps (`created_at`, `asked_at`, `spoken_at`).
 const entityTable = 'entities';
 const relationTable = 'relations';
 const entryTable = 'journal_entries';
@@ -229,7 +237,7 @@ typedef RevisionReader = Future<int?> Function(String notebookId);
 
 /// Seals a merged turn on the phone and reads a notebook back by opening its
 /// rows. The [KeyManager] holds the keys; nothing here sees key bytes.
-class GraphSealer implements NotebookSealer {
+class GraphSealer implements NotebookSealer, TurnSealer {
   GraphSealer({
     required KeyManager keys,
     required Future<KeyId> Function(String notebookId) notebookKey,
@@ -326,38 +334,22 @@ class GraphSealer implements NotebookSealer {
       entityIds: change.entryEntityIds,
       relationIds: change.entryRelationIds,
     );
+    // MVP (2026-12-18): memory stays readable by the server so retrieval and
+    // get_user_graph keep working. Only conversation text is sealed: the
+    // journal entry, the follow-up and the asked question. The entities and
+    // relations go in the clear, exactly as ApplyTurnChange sends them.
+    final readable = change.toJson();
     final out = <String, dynamic>{
-      'kind': 'putEncrypted',
-      'entries': [
-        {
-          'id': entryId,
-          'keyId': key,
-          'payload': await _seal(keyId, user, notebookId, entryTable, entryId,
-              entryFieldSet, entryPayload(entry)),
-          'createdAt': _iso(at),
-        },
-      ],
-      'entities': [
-        for (final e in change.entities)
-          {
-            'id': e.id,
-            'keyId': key,
-            'payload': await _seal(keyId, user, notebookId, entityTable, e.id,
-                entityFieldSet, entityPayload(e)),
-            'firstSeen': _iso(e.firstSeen),
-            'lastSeen': _iso(e.lastSeen),
-          },
-      ],
-      'relations': [
-        for (final r in change.relations)
-          {
-            'id': r.id,
-            'keyId': key,
-            'payload': await _seal(keyId, user, notebookId, relationTable, r.id,
-                relationFieldSet, relationPayload(r)),
-            'createdAt': _iso(r.createdAt),
-          },
-      ],
+      'kind': 'applyTurnSealed',
+      'entry': {
+        'id': entryId,
+        'keyId': key,
+        'payload': await _seal(keyId, user, notebookId, entryTable, entryId,
+            entryFieldSet, entryPayload(entry)),
+        'createdAt': _iso(at),
+      },
+      'entities': readable['entities'],
+      'relations': readable['relations'],
       if (change.followUp != null)
         'followUps': [
           {
@@ -408,6 +400,46 @@ class GraphSealer implements NotebookSealer {
     final sealed = PutEncryptedChange(out);
     await _pending.write(id, jsonEncode(sealed.toJson()));
     return sealed;
+  }
+
+  /// MVP: a conversation turn's words, sealed under the notebook key. Bound to
+  /// table `conversation_turns`, row id = the turn id, field set `turn`.
+  /// Returns the columns to store beside the plain `speaker`, `spoken_at` and
+  /// `input`: the key id and the envelope as `\x` hex.
+  @override
+  Future<Map<String, dynamic>> sealTurnRow({
+    required String notebookId,
+    required String turnId,
+    required Map<String, dynamic> payload,
+  }) async {
+    final user = await _user();
+    final keyId = await _notebookKey(notebookId);
+    final envelope = await _keys.encrypt(
+      keyId: keyId,
+      plaintext: utf8.encode(jsonEncode(payload)),
+      context: _context(user, notebookId, 'conversation_turns', turnId, 'turn'),
+    );
+    return {
+      'enc_v': 1,
+      'key_id': keyId.toString(),
+      'payload':
+          '\\x${envelope.map((b) => b.toRadixString(16).padLeft(2, '0')).join()}',
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> openTurnRow(
+      String notebookId, Map<String, dynamic> row) async {
+    final user = await _user();
+    await _notebookKey(notebookId);
+    final payload = byteaFromJson(row['payload']);
+    if (payload == null) throw const FormatException('A stored turn has no ciphertext');
+    final clear = await _keys.decrypt(
+      envelope: payload,
+      context: _context(
+          user, notebookId, 'conversation_turns', '${row['turn_id']}', 'turn'),
+    );
+    return (jsonDecode(utf8.decode(clear)) as Map).cast<String, dynamic>();
   }
 
   @override

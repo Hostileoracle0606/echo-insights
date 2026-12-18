@@ -130,6 +130,7 @@ final modelInputSourceProvider = Provider<ModelInputSource>((ref) {
   return SupabaseModelInputs(
     ref.watch(supabaseClientProvider),
     graph: ref.watch(graphSealerProvider),
+    turns: ref.watch(graphSealerProvider),
   );
 });
 
@@ -169,7 +170,10 @@ final cardDrafterProvider = Provider<CardDrafter>((ref) {
 });
 
 final transcriptStoreProvider = Provider<TranscriptStore>((ref) {
-  return SupabaseTranscriptStore(ref.watch(supabaseClientProvider));
+  return SupabaseTranscriptStore(
+    ref.watch(supabaseClientProvider),
+    sealer: ref.watch(graphSealerProvider),
+  );
 });
 
 /// The session brief (LM-40): written by the notebook runtime, read and

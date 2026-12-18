@@ -48,6 +48,26 @@ void main() {
             body = {
               'brief': {'focus': ['the market'], 'openingThread': 'Saturday'},
             };
+          case '/rest/v1/user_entities':
+            // Readable memory (MVP): the server's merged view of the graph.
+            body = [
+              {
+                'id': 'zebulon-quartz',
+                'name': 'Zebulon Quartz',
+                'type': 'person',
+                'description': null,
+                'mentions': 3,
+                'notebook_count': 1,
+              },
+              {
+                'id': 'fernhill-market',
+                'name': 'Fernhill Market',
+                'type': 'place',
+                'description': null,
+                'mentions': 2,
+                'notebook_count': 2,
+              },
+            ];
           default:
             return http.Response('{"message":"unexpected"}', 404,
                 request: request);
@@ -85,11 +105,9 @@ void main() {
     expect(card.candidates.map((e) => e.name),
         unorderedEquals(['Zebulon Quartz', 'Fernhill Market']));
     expect(card.turns.single.text, 'I saw Zebulon Quartz.');
-    // No merged graph on the phone yet (LM-95): nothing is marked new.
-    expect(card.newEntityIds, isEmpty);
-    // The inputs read no entity, relation or follow-up table.
-    expect(paths.where((p) => p.contains('entities')), isEmpty);
-    expect(paths.where((p) => p.contains('follow_ups')), isEmpty);
+    // Memory is readable again (MVP): new means a single notebook, by the
+    // server's merged view.
+    expect(card.newEntityIds, {'zebulon-quartz'});
   });
 
   test('the brief is written from the opened follow-ups and entities', () async {
@@ -101,6 +119,7 @@ void main() {
     expect(brief.topEntities.map((e) => e.name),
         unorderedEquals(['Zebulon Quartz', 'Fernhill Market']));
     expect(brief.previous?.focus, ['the market']);
-    expect(paths.where((p) => p.contains('user_entities')), isEmpty);
+    expect(paths.where((p) => p.contains('follow_ups')), isEmpty,
+        reason: 'follow-ups are ciphertext and are opened on the phone');
   });
 }

@@ -2,6 +2,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/entity.dart';
 import 'notebook_commit_service.dart' show NotebookSealer;
+import 'transcript_store.dart' show TurnSealer, openTurnIfSealed;
 
 /// One conversation turn as the closing card and the brief read it.
 typedef InputTurn = ({String speaker, String text, String? spokenAt});
@@ -143,22 +144,19 @@ InputTurn inputTurnFromRow(Map<String, dynamic> row) => (
     );
 
 class SupabaseModelInputs implements ModelInputSource {
-  /// [graph], when given (LM-94), reads the notebook's entities and follow-ups
-  /// by opening the notebook's ciphertext rows on the phone. Without it the
-  /// plaintext columns are read, as before.
+  /// [graph], when given (LM-94), reads the notebook's rows through the
+  /// phone's opener: the conversation's follow-ups and entries are ciphertext
+  /// and are opened there. MVP (2026-12-18): memory is readable by the server
+  /// again, so which candidates are new and the user's top entities come from
+  /// `user_entities`, as before LM-94.
   ///
-  /// **What the opened path cannot do yet:** `user_entities` merges a
-  /// person's rows across notebooks by the slug that was their id; ids are
-  /// random now, and the phone has no merged graph until LM-95. So with
-  /// [graph] the card's `newEntityIds` is empty (no candidate is marked new)
-  /// and the brief's top entities and question lists come from this notebook
-  /// only, not the user's whole graph. Conversation turns are still read from
-  /// `conversation_turns` as plaintext: sealing turns belongs to the turn
-  /// journal, not to LM-94.
-  SupabaseModelInputs(this._client, {NotebookSealer? graph}) : _graph = graph;
+  SupabaseModelInputs(this._client, {NotebookSealer? graph, TurnSealer? turns})
+      : _graph = graph,
+        _sealedTurns = turns;
 
   final SupabaseClient _client;
   final NotebookSealer? _graph;
+  final TurnSealer? _sealedTurns;
 
   Future<int> _revision(String notebookId) async {
     final row = await _client
@@ -172,13 +170,15 @@ class SupabaseModelInputs implements ModelInputSource {
   Future<List<InputTurn>> _turns(String notebookId) async {
     final rows = await _client
         .from('conversation_turns')
-        .select('speaker, text, spoken_at, context_text')
+        .select('turn_id, speaker, text, spoken_at, context_text, enc_v, payload')
         .eq('notebook_id', notebookId)
         .order('spoken_at', ascending: false)
         .order('turn_id', ascending: false)
         .limit(1000);
-    return recentTurns(
-        [for (final row in rows.reversed) inputTurnFromRow(row)]);
+    return recentTurns([
+      for (final row in rows.reversed)
+        inputTurnFromRow(await openTurnIfSealed(_sealedTurns, notebookId, row)),
+    ]);
   }
 
   static Entity _entity(Map<String, dynamic> row) => Entity(
@@ -227,10 +227,12 @@ class SupabaseModelInputs implements ModelInputSource {
     final revision = await _revision(notebookId);
     final (turns, snapshot) =
         await (_turns(notebookId), graph.readSnapshot(notebookId)).wait;
+    final candidates = _candidates(snapshot?.state.entities.values ?? const []);
     return CardInput(
       revision: revision,
       turns: turns,
-      candidates: _candidates(snapshot?.state.entities.values ?? const []),
+      candidates: candidates,
+      newEntityIds: await _newEntityIds([for (final c in candidates) c.id]),
     );
   }
 
@@ -280,9 +282,13 @@ class SupabaseModelInputs implements ModelInputSource {
       for (final e in byRecent)
         if ((e.questions ?? const []).any((q) => q.trim().isNotEmpty)) e,
     ].take(10).toList();
-    final byMentions = [...entities]
-      ..sort((a, b) => b.mentions.compareTo(a.mentions));
-    final top = byMentions.take(15).toList();
+    // The user's whole graph, not this notebook only (readable memory).
+    final topRows = await _client
+        .from('user_entities')
+        .select('id, name, type, description, mentions')
+        .order('mentions', ascending: false)
+        .limit(15);
+    final top = [for (final row in topRows) _entity(row)];
 
     ({List<String> focus, String openingThread})? previous;
     final brief = stored?['brief'];

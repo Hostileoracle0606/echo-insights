@@ -83,12 +83,14 @@ void main() {
     final outcome = await phone.commit(merged.change);
     expect(outcome, isA<CommitCommitted>());
 
-    // What the store holds: ciphertext only, no name from this turn.
+    // What the store holds: the forgotten name nowhere; the entry's words only
+    // as ciphertext (memory entities and relations are readable, MVP).
     final everything =
         '${phone.server.bodies.join()}${jsonEncode(phone.server.tables)}';
-    for (final secret in ['Zebulon', 'Fernhill', 'Dana', 'works_at', 'knows']) {
-      expect(everything, isNot(contains(secret)), reason: secret);
-    }
+    expect(everything, isNot(contains('Dana')));
+    expect(jsonEncode(phone.server.tables['journal_entries']),
+        isNot(contains('Zebulon')));
+    expect(jsonEncode(phone.server.tables['entities']), contains('Zebulon'));
     final snapshot = (await phone.service.getNotebookSnapshot(notebookId))!;
     expect(snapshot.state.entities.values.map((e) => e.name),
         unorderedEquals(['Zebulon Quartz', 'Fernhill Market']));

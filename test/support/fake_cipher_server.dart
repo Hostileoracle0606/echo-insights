@@ -7,10 +7,15 @@ import 'package:lumen/crypto/lumen_crypto.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// A stand-in for the database's ciphertext store (LM-92 `commit_notebook`,
-/// `putEncrypted` kind): the same checks the server makes, and nothing more.
+/// `applyTurnSealed` kind, MVP): the same checks the server makes, and nothing more.
 /// It checks each envelope's shape and the key id, the row-count cap, the
 /// revision, and the request ledger (by a hash of the exact change). It never
 /// decrypts, and it keeps what it was sent so a test can look for plaintext.
+///
+/// MVP split: entries, follow-ups and asked questions arrive as ciphertext and
+/// are stored with `enc_v` 1; entities and relations arrive readable and are
+/// stored with `enc_v` 0 and their plaintext columns, as the real tables hold
+/// them (the server's search reads these).
 class FakeCipherServer {
   FakeCipherServer({this.revision = 0});
 
@@ -27,6 +32,7 @@ class FakeCipherServer {
     'journal_entries': {},
     'follow_ups': {},
     'asked_questions': {},
+    'conversation_turns': {},
   };
 
   /// Every request body, raw, in order. A test searches these for plaintext.
@@ -88,19 +94,22 @@ class FakeCipherServer {
     if (expected != revision) {
       return {'status': 'conflict', 'currentRevision': revision};
     }
-    if (change['kind'] != 'putEncrypted') {
+    if (change['kind'] != 'applyTurnSealed') {
       return {'status': 'rejected', 'code': 'plaintextRefused'};
     }
     try {
       const lists = {
         'entries': 'journal_entries',
-        'entities': 'entities',
-        'relations': 'relations',
         'followUps': 'follow_ups',
         'askedQuestions': 'asked_questions',
       };
+      // The entry is one object on the wire; the server treats it as a row.
+      final wire = {
+        ...change,
+        'entries': [change['entry']],
+      };
       for (final field in lists.keys) {
-        final list = (change[field] as List?) ?? const [];
+        final list = (wire[field] as List?) ?? const [];
         if (list.length > 50) throw const FormatException('invalidChange: rows');
         for (final raw in list) {
           _checkEnvelope(raw as Map);
@@ -110,7 +119,7 @@ class FakeCipherServer {
         tables['asked_questions']!.remove(id);
       }
       for (final entry in lists.entries) {
-        for (final raw in (change[entry.key] as List?) ?? const []) {
+        for (final raw in (wire[entry.key] as List?) ?? const []) {
           final row = (raw as Map).cast<String, dynamic>();
           tables[entry.value]![row['id'] as String] = {
             'id': row['id'],
@@ -122,12 +131,41 @@ class FakeCipherServer {
           };
         }
       }
+      for (final raw in (change['entities'] as List?) ?? const []) {
+        final e = (raw as Map).cast<String, dynamic>();
+        tables['entities']![e['id'] as String] = {
+          'id': e['id'],
+          'enc_v': 0,
+          'name': e['name'],
+          'type': e['type'],
+          'description': e['description'],
+          'description_source': e['descriptionSource'] ?? 'extracted',
+          'metadata': e['metadata'] ?? {},
+          'mentions': e['mentions'] ?? 1,
+          'first_seen': e['firstSeen'],
+          'last_seen': e['lastSeen'],
+          'questions': e['questions'],
+        };
+      }
+      for (final raw in (change['relations'] as List?) ?? const []) {
+        final r = (raw as Map).cast<String, dynamic>();
+        tables['relations']![r['id'] as String] = {
+          'id': r['id'],
+          'enc_v': 0,
+          'source_id': r['source'],
+          'target_id': r['target'],
+          'label': r['label'],
+          'metadata': r['metadata'] ?? {},
+          'created_at': r['createdAt'],
+          'superseded_at': r['supersededAt'],
+        };
+      }
     } on FormatException {
       return {'status': 'rejected', 'code': 'invalidChange'};
     }
     revision += 1;
     final result = {
-      'kind': 'putEncrypted',
+      'kind': 'applyTurnSealed',
       'status': 'committed',
       'requestId': request,
       'revision': revision,
@@ -147,6 +185,26 @@ class FakeCipherServer {
         return http.Response('bad gateway', 502, request: request);
       }
       return http.Response(jsonEncode(result), 200,
+          request: request, headers: {'content-type': 'application/json'});
+    }
+    if (path.endsWith('/rest/v1/conversation_turns')) {
+      if (request.method == 'POST') {
+        // The turn journal's table, written straight (owner insert policy).
+        final decoded = jsonDecode(request.body);
+        for (final raw in decoded is List ? decoded : [decoded]) {
+          final row = (raw as Map).cast<String, dynamic>();
+          // The CHECKs of LM-92: a ciphertext row carries no text.
+          if (row['enc_v'] == 1 && row['text'] != '') {
+            return http.Response('{"code":"23514"}', 400, request: request);
+          }
+          tables['conversation_turns']!.putIfAbsent(row['turn_id'] as String, () => row);
+        }
+        return http.Response('', 201, request: request);
+      }
+      // The store asks for the newest first.
+      final rows = tables['conversation_turns']!.values.toList()
+        ..sort((a, b) => '${b['spoken_at']}'.compareTo('${a['spoken_at']}'));
+      return http.Response(jsonEncode(rows), 200,
           request: request, headers: {'content-type': 'application/json'});
     }
     return http.Response('{}', 404, request: request);

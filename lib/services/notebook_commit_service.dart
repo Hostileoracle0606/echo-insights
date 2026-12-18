@@ -275,8 +275,8 @@ class PutEncryptedChange extends NotebookChange {
   final Map<String, dynamic> json;
 
   factory PutEncryptedChange.fromJson(Map<String, dynamic> json) {
-    if (json['kind'] != 'putEncrypted') {
-      throw const FormatException('Invalid putEncrypted change');
+    if (json['kind'] != 'putEncrypted' && json['kind'] != 'applyTurnSealed') {
+      throw const FormatException('Invalid sealed change');
     }
     return PutEncryptedChange(json);
   }

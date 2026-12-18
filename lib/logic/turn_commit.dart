@@ -43,6 +43,8 @@ GraphPatch? checkpointedPatch(FinalizedTurn turn) {
     rules: SuppressionRules(suppressed: suppressed, forgotten: forgotten),
     askedQuestions: askedQuestions,
     userDescription: userDescription,
+    // MVP: memory is readable on the server and merges across notebooks by id.
+    readableIds: true,
   );
   return (
     prepared: PreparedTurnCommit(

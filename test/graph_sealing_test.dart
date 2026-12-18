@@ -41,52 +41,57 @@ const _turnText = 'I met Zebulon Quartz at Fernhill Market on Saturday.';
 
 void main() {
   group('what the server holds', () {
-    test('a merged turn reaches the store as ciphertext: no name, no text, no '
-        'relation ends', () async {
+    test('conversation text reaches the store as ciphertext; memory stays '
+        'readable (MVP)', () async {
       final phone = await SealedPhone.create();
-      final merged = merge(JournalState.empty(), _turnText, _patch);
+      final merged = merge(JournalState.empty(), _turnText, _patch,
+          readableIds: true,
+          followUp: const FollowUpContent(
+              question: 'Does Zebulon still sell honey?',
+              reason: 'asked about the stall',
+              targetEntityIds: []),
+          askedQuestion: const AskedQuestionContent(
+              question: 'Did you taste the honey?', targetEntityIds: []));
       final outcome = await phone.commit(merged.change);
 
       expect(outcome, isA<CommitCommitted>());
       expect((outcome as CommitCommitted).revision, 1);
 
-      // Everything the server was sent, and everything it holds.
-      final everything =
-          '${phone.server.bodies.join()}${jsonEncode(phone.server.tables)}';
+      // The journal entry, follow-up and asked question: nothing readable
+      // anywhere on the wire or in the rows.
+      final conversation = '${phone.server.bodies.join()}'
+          '${jsonEncode(phone.server.tables['journal_entries'])}'
+          '${jsonEncode(phone.server.tables['follow_ups'])}'
+          '${jsonEncode(phone.server.tables['asked_questions'])}';
       for (final secret in [
-        'Zebulon',
-        'Quartz',
-        'Fernhill',
-        'Saturday',
-        'works_at',
-        'stallholder',
-        'honey',
+        'on Saturday',
+        'I met',
+        'asked about the stall',
+        'taste the honey',
       ]) {
-        expect(everything, isNot(contains(secret)), reason: secret);
+        expect(conversation, isNot(contains(secret)), reason: secret);
       }
-      // What it does hold: ids, key ids, envelopes, timestamps.
-      expect(phone.server.tables['entities'], hasLength(2));
-      expect(phone.server.tables['relations'], hasLength(1));
-      expect(phone.server.tables['journal_entries'], hasLength(1));
+      for (final table in ['journal_entries', 'follow_ups', 'asked_questions']) {
+        expect(phone.server.tables[table], hasLength(1));
+        expect(phone.server.tables[table]!.values.single['enc_v'], 1);
+      }
+
+      // Memory: the entities and relations are readable by the server.
+      final entities = phone.server.tables['entities']!.values.toList();
+      expect(entities.map((e) => e['name']),
+          unorderedEquals(['Zebulon Quartz', 'Fernhill Market']));
+      expect(entities.every((e) => e['enc_v'] == 0), isTrue);
       final relation = phone.server.tables['relations']!.values.single;
-      expect(relation.keys.toSet(),
-          {'id', 'enc_v', 'key_id', 'payload', 'createdAt'},
-          reason: 'a relation row names no source, target or label');
-      // The ids are random: none of them spells a name.
-      for (final table in phone.server.tables.values) {
-        for (final id in table.keys) {
-          expect(id.toLowerCase(), isNot(contains('zebulon')));
-          expect(id, matches(RegExp(r'^[0-9a-f-]{36}$')));
-        }
-      }
+      expect(relation['label'], 'works_at');
+      expect({relation['source_id'], relation['target_id']},
+          {'zebulon-quartz', 'fernhill-market'},
+          reason: 'ids are the name slugs again, so user_entities merges by id');
     });
 
     test('every envelope passes the server\'s shape rules and its cap', () async {
       final phone = await SealedPhone.create();
       await phone.commit(merge(JournalState.empty(), _turnText, _patch).change);
       const caps = {
-        'entities': (200 + 2000 + 20 * 500 + 8192) * 4 + 45,
-        'relations': (200 + 2 * 200 + 4096) * 4 + 45,
         'journal_entries': (8000 + 100 * 64) * 4 + 45,
       };
       final keyId = phone.notebookKeys[notebookId].toString();
@@ -104,17 +109,16 @@ void main() {
     test('a row opens only in its own context', () async {
       final phone = await SealedPhone.create();
       await phone.commit(merge(JournalState.empty(), _turnText, _patch).change);
-      final entities = phone.server.tables['entities']!.values.toList();
-      final text = await phone.open('entities', entities.first, 'entity');
-      expect(jsonDecode(text)['name'], anyOf('Zebulon Quartz', 'Fernhill Market'));
+      final entry = phone.server.tables['journal_entries']!.values.single;
+      final text = await phone.open('journal_entries', entry, 'entry');
+      expect(jsonDecode(text)['text'], _turnText);
       // The same ciphertext presented as another row, table or field set.
       expect(
-          () => phone.open('entities', entities.first, 'entity',
-              asId: entities.last['id'] as String),
+          () => phone.open('journal_entries', entry, 'entry', asId: 'other-id'),
           throwsA(isA<KeyManagementException>()));
-      expect(() => phone.open('relations', entities.first, 'relation'),
+      expect(() => phone.open('follow_ups', entry, 'follow_up'),
           throwsA(isA<KeyManagementException>()));
-      expect(() => phone.open('entities', entities.first, 'entry'),
+      expect(() => phone.open('journal_entries', entry, 'asked_question'),
           throwsA(isA<KeyManagementException>()));
     });
   });
@@ -260,8 +264,8 @@ void main() {
       );
       expect(phone.pending.changes.keys,
           [GraphSealer.pendingId(notebookId, 'r')]);
-      // Only ciphertext: the pending record holds no name or text.
-      expect(phone.pending.changes.values.single, isNot(contains('Zebulon')));
+      // The pending record holds no conversation text (memory is readable).
+      expect(phone.pending.changes.values.single, isNot(contains('Saturday')));
     });
 
     test('a conflict drops the sealed bytes; the rebase seals again under the '
