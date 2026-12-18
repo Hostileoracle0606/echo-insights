@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../crypto_ui/key_gate.dart';
 import '../../logic/entity_highlighter.dart';
 import '../../logic/turn_state.dart' show Speaker, TurnInput;
 import '../../models/entity.dart';
@@ -189,8 +190,8 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
     showEntityNoteSheet(context, entityId);
   }
 
-  /// "Who hears you", once per account, before a conversation starts. True
-  /// to go on. Nothing is shown (and nothing waits) once it has been seen, or
+  /// "Who hears you", once per account, then the key check, before a
+  /// conversation starts. True to go on. Nothing is shown (and nothing waits) once it has been seen, or
   /// when the profile read failed: privacy copy never blocks the mic.
   Future<bool> _privacyGate() async {
     // A second tap while the first is still waiting on the read or showing
@@ -198,11 +199,17 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
     if (_gating) return false;
     _gating = true;
     try {
-      if (!await shouldShowPrivacyScreen(ref)) return true;
+      if (await shouldShowPrivacyScreen(ref)) {
+        if (!mounted) return false;
+        // Recorded as soon as it is shown, so closing it still counts as seen.
+        unawaited(ref.read(privacyScreenSeenProvider.notifier).markSeen());
+        if (!await showWhoHearsYou(context, firstTime: true)) return false;
+      }
+      // MVP: no conversation (mic, Talk, Type, Lumen opening a notebook)
+      // until this phone holds the account's keys. A failed check stops it:
+      // nothing may be recorded without a key.
       if (!mounted) return false;
-      // Recorded as soon as it is shown, so closing it still counts as seen.
-      unawaited(ref.read(privacyScreenSeenProvider.notifier).markSeen());
-      return await showWhoHearsYou(context, firstTime: true);
+      return await ensureKeysReady(context, ref);
     } finally {
       _gating = false;
     }

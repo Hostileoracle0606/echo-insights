@@ -5,6 +5,8 @@ import '../crypto/lumen_crypto.dart';
 import '../services/card_brief_sealing.dart';
 import '../services/graph_sealing.dart';
 import '../services/notebook_key_directory.dart';
+import 'auth_provider.dart';
+import 'supabase_provider.dart' show supabaseClientProvider;
 
 /// The device's key manager (LM-90): the Secure Enclave vault and Argon2id.
 /// One per app, so every service seals and opens with the same loaded keys.
@@ -37,7 +39,8 @@ final cardBriefSealerProvider = Provider<CardBriefSealer>((ref) {
   return CardBriefSealer(
     keys: ref.watch(keyManagerProvider),
     notebookKey: ref.watch(notebookKeyDirectoryProvider).notebookKey,
-    userId: () => client.auth.currentUser?.id,
+    userId: () =>
+        ref.read(authProvider).valueOrNull?.id ?? client.auth.currentUser?.id,
     pending: FilePendingSealedStore(),
   );
 });
@@ -49,7 +52,8 @@ final graphSealerProvider = Provider<GraphSealer>((ref) {
   return GraphSealer(
     keys: ref.watch(keyManagerProvider),
     notebookKey: ref.watch(notebookKeyDirectoryProvider).notebookKey,
-    userId: () => client.auth.currentUser?.id,
+    userId: () =>
+        ref.read(authProvider).valueOrNull?.id ?? client.auth.currentUser?.id,
     rows: (table, notebookId) async {
       final rows = await client.from(table).select().eq('notebook_id', notebookId);
       return [for (final row in rows) Map<String, dynamic>.from(row)];
@@ -66,6 +70,7 @@ final graphSealerProvider = Provider<GraphSealer>((ref) {
   );
 });
 
+// The app's client (overridable in tests).
 final _clientProvider = Provider<SupabaseClient>((ref) {
-  return Supabase.instance.client;
+  return ref.watch(supabaseClientProvider);
 });
