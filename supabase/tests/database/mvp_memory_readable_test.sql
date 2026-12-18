@@ -1,5 +1,5 @@
 -- pgTAP tests for the MVP conversation-encryption split (migration
--- 20261218000000): conversation text is ciphertext, memory stays readable.
+-- 20261218000200): conversation text is ciphertext, memory stays readable.
 --   * an encrypted account's applyTurnSealed commit stores the journal entry
 --     and follow-up as ciphertext, with no plaintext copy left behind;
 --   * the entities and relations it commits are readable by get_user_graph;
