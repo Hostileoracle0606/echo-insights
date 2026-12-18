@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../privacy/draft_copy.dart' as draft;
 import '../../privacy/privacy_claims.dart' as claims;
 import '../../theme/lumen_colors.dart';
 import '../../theme/lumen_text.dart';
@@ -84,6 +85,10 @@ class WhoHearsYouScreen extends StatelessWidget {
             const SizedBox(height: 8),
             Text(claims.reachClaim, style: body),
             const SizedBox(height: 20),
+            if (draft.showDraftPrivacyCopy) ...[
+              DraftPrivacyNote(style: body),
+              const SizedBox(height: 20),
+            ],
             _Party(
               keyName: 'google',
               name: 'Google',
@@ -128,6 +133,39 @@ class WhoHearsYouScreen extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The MVP's draft line (see draft_copy.dart): clearly labelled so nobody
+/// mistakes it for approved wording.
+class DraftPrivacyNote extends StatelessWidget {
+  const DraftPrivacyNote({super.key, required this.style});
+
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('draftPrivacyNote'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        border: Border.all(color: style.color ?? Colors.grey),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            draft.draftPrivacyLabel.toUpperCase(),
+            style: style.copyWith(
+                fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0.6),
+          ),
+          const SizedBox(height: 6),
+          Text(draft.draftPrivacyLine, style: style),
+        ],
       ),
     );
   }

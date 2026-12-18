@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumen/logic/turn_state.dart';
 import 'package:lumen/models/journal_state.dart';
+import 'package:lumen/privacy/draft_copy.dart';
 import 'package:lumen/privacy/privacy_claims.dart';
 import 'package:lumen/providers/journal_provider.dart';
 import 'package:lumen/providers/privacy_screen_provider.dart';
@@ -120,6 +121,13 @@ Future<void> _tapMic(WidgetTester tester) async {
 
 void main() {
   group('the screen', () {
+    testWidgets('shows the MVP privacy line, labelled as draft copy', (t) async {
+      await _pumpScreen(t, const WhoHearsYouScreen());
+      expect(find.byKey(const Key('draftPrivacyNote')), findsOneWidget);
+      expect(find.text(draftPrivacyLabel.toUpperCase()), findsOneWidget);
+      expect(find.text(draftPrivacyLine), findsOneWidget);
+    });
+
     testWidgets('names every party, with the "today" Google line', (t) async {
       await _pumpScreen(t, const WhoHearsYouScreen());
       for (final name in [
