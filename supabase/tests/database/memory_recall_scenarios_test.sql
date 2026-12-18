@@ -552,7 +552,7 @@ select * from public._t_isolation('4 auto-forget');
 -- ════════════════════════════════════════════════════════════════════════════
 select public._t_as('a0000000-0000-0000-0000-000000000001');
 set local role authenticated;
-select is(public.remove_entity('work'), '{"removedFrom": 1}'::jsonb, '5a remove: "work" is removed from its one notebook');
+select is(public.remove_entity('work'), '{"removedFrom": 1, "briefDeleted": false}'::jsonb, '5a remove: "work" is removed from its one notebook');
 select ok(not (public._t_graph_ids() @> array['work']), '5a remove: "work" is no longer recalled');
 select is(public._t_graph_ids(), array['city-marathon', 'halvorsen-group', 'lisbon-trip', 'priya-nair', 'priya-raman'],
   '5a remove: everything else is still recalled');

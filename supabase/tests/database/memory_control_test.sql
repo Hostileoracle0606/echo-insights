@@ -179,7 +179,7 @@ select revision from public.notebooks where title = 'N2' \gset pre_n2_
 
 select is(
   public.remove_entity('priya'),
-  '{"removedFrom": 2}'::jsonb,
+  '{"removedFrom": 2, "briefDeleted": false}'::jsonb,
   'remove: reports the number of notebooks it was removed from');
 select is(
   (select count(*)::int from public.entities where id = 'priya' and user_id = '11111111-1111-1111-1111-111111111111'),
