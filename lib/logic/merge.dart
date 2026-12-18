@@ -28,11 +28,16 @@ List<String>? _mergeQuestions(List<String>? existing, List<String>? incoming) {
 /// [suppressed] holds the ids the user removed from memory (LM-29): those
 /// entities, and every relation touching them, are skipped so a removal never
 /// reappears on the device. commit_notebook enforces the same rule.
+///
+/// [known] is the user's memory from earlier sessions (LM-130): an entity the
+/// turn reuses from it is declared in this notebook under the same id with
+/// its known name, type and description.
 ({JournalState next, String entryId, ApplyTurnChange change}) merge(
   JournalState prev,
   String text,
   GraphPatch patch, {
   Set<String> suppressed = const {},
+  Map<String, Entity> known = const {},
 }) {
   final now = DateTime.now().toUtc();
   final entities = Map<String, Entity>.from(prev.entities);
@@ -66,9 +71,13 @@ List<String>? _mergeQuestions(List<String>? existing, List<String>? incoming) {
     } else {
       entities[id] = Entity(
         id: id,
-        name: e.name,
-        type: e.type,
-        description: e.description,
+        name: known[id]?.name ?? e.name,
+        type: e.type != EntityType.other
+            ? e.type
+            : (known[id]?.type ?? e.type),
+        description: e.description?.isNotEmpty == true
+            ? e.description
+            : known[id]?.description,
         metadata: e.metadata ?? {},
         mentions: 1,
         firstSeen: now,
@@ -90,10 +99,12 @@ List<String>? _mergeQuestions(List<String>? existing, List<String>? incoming) {
     // nobody declared, so declare a missing endpoint as a plain entity.
     for (final (id, name) in [(src, r.source), (tgt, r.target)]) {
       if (entities.containsKey(id)) continue;
+      final earlier = known[id];
       entities[id] = Entity(
         id: id,
-        name: name.trim(),
-        type: EntityType.other,
+        name: earlier?.name ?? name.trim(),
+        type: earlier?.type ?? EntityType.other,
+        description: earlier?.description,
         metadata: const {},
         mentions: 1,
         firstSeen: now,

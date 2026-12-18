@@ -1,3 +1,4 @@
+import '../models/entity.dart';
 import '../models/graph_patch.dart';
 import '../models/journal_state.dart';
 import '../services/turn_journal_service.dart';
@@ -23,9 +24,10 @@ GraphPatch? checkpointedPatch(FinalizedTurn turn) {
   required GraphPatch patch,
   required int expectedRevision,
   Set<String> suppressed = const {},
+  Map<String, Entity> known = const {},
 }) {
-  final result =
-      merge_logic.merge(state, turn.transcript, patch, suppressed: suppressed);
+  final result = merge_logic.merge(state, turn.transcript, patch,
+      suppressed: suppressed, known: known);
   return (
     prepared: PreparedTurnCommit(
       expectedRevision: expectedRevision,

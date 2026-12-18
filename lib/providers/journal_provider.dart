@@ -45,6 +45,8 @@ import '../services/memory_control_service.dart';
 import '../services/notebook_commit_service.dart' as commit_service;
 import '../services/notebook_runtime_service.dart';
 import '../services/retrieve_memory_service.dart';
+import '../services/user_graph_service.dart';
+import '../logic/cross_session_memory.dart';
 import '../logic/timing_marks.dart';
 import 'timing_provider.dart';
 import '../services/session_card_service.dart';
@@ -309,6 +311,24 @@ class JournalNotifier extends Notifier<JournalState> {
   final Map<String, _PendingRemoval> _pendingRemovals = {};
   BackgroundFlush? _backgroundFlush;
   Set<String> get suppressedEntityIds => Set.unmodifiable(_suppressed);
+
+  // LM-130: the user's memory from earlier sessions (get_user_graph), read
+  // once per notebook session. Null when there is none or the read failed:
+  // extraction then sees this notebook alone, as before.
+  EarlierMemory? _earlierMemory;
+  String? _earlierMemoryNotebookId;
+
+  Future<EarlierMemory?> _earlierMemoryFor(String notebookId) async {
+    if (_earlierMemoryNotebookId == notebookId) return _earlierMemory;
+    _earlierMemoryNotebookId = notebookId;
+    _earlierMemory = null;
+    try {
+      _earlierMemory = await ref.read(userGraphServiceProvider).load();
+    } catch (_) {
+      _earlierMemory = null;
+    }
+    return _earlierMemory;
+  }
 
   SessionStatus get status => _status;
 
@@ -1070,11 +1090,16 @@ class JournalNotifier extends Notifier<JournalState> {
     final extractStart = _timing.now;
     try {
       await _redactor.ensureLoaded();
+      // This notebook plus the user's earlier sessions, minus anyone removed
+      // or forgotten: what retrieval and the extractor are shown.
+      final earlier = await _earlierMemoryFor(effect.key.notebookId);
+      final view = withEarlierSessions(state, earlier,
+          blocked: {..._suppressed, ..._forgottenThisRun});
       final retrieval =
           await ref.read(retrieveMemoryServiceProvider).retrieveResult(
                 query: _redactor.redact(effect.transcript),
                 notebookId: effect.key.notebookId,
-                state: state,
+                state: view,
               );
       vlog('timing', 'extract retrieve +${clock.elapsedMilliseconds}ms');
       final openFollowUps = state.followUps.where((item) => !item.answered);
@@ -1083,7 +1108,7 @@ class JournalNotifier extends Notifier<JournalState> {
         turnId: effect.key.turnId,
         extractorVersion: extractorVersion,
         text: _redactor.redact(effect.transcript),
-        state: state,
+        state: view,
         mode: 'granular',
         recentConversation: _conversation
             .map((turn) => (role: turn.role, text: _redactor.redact(turn.text)))
@@ -1172,6 +1197,9 @@ class JournalNotifier extends Notifier<JournalState> {
           patch: patch,
           expectedRevision: turn.baseRevision ?? _revision,
           suppressed: _suppressed,
+          known: _earlierMemoryNotebookId == turn.notebookId
+              ? (_earlierMemory?.entities ?? const {})
+              : const {},
         );
         prepared = result.prepared;
         // Persist the exact network envelope before sending it. If the process
@@ -3197,6 +3225,8 @@ class JournalNotifier extends Notifier<JournalState> {
     _sessionStateTurnIds.clear();
     _sessionStateStored = false;
     _activeNotebookId = null;
+    _earlierMemory = null;
+    _earlierMemoryNotebookId = null;
     _restoredNotebookId = null;
     _turnMachine.clearOffRecord();
     _turnMachine.offTheRecord = false;

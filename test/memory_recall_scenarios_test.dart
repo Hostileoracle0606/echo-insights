@@ -39,6 +39,8 @@ import 'package:lumen/services/notebook_runtime_service.dart';
 import 'package:lumen/services/retrieve_memory_service.dart';
 import 'package:lumen/services/session_brief_service.dart';
 import 'package:lumen/services/session_card_service.dart';
+import 'package:lumen/services/user_graph_service.dart';
+import 'package:lumen/logic/cross_session_memory.dart';
 import 'package:lumen/services/supabase_service.dart';
 import 'package:lumen/services/transcript_store.dart';
 import 'package:lumen/services/turn_journal_service.dart';
@@ -154,6 +156,7 @@ class _FakeTurnJournal implements TurnJournalService {
 class _FakeExtractor implements ExtractGraphService {
   final texts = <String>[];
   final recent = <String>[];
+  final states = <JournalState>[];
 
   /// The patch the next call returns (then empty again).
   GraphPatch? next;
@@ -174,6 +177,7 @@ class _FakeExtractor implements ExtractGraphService {
     DateTime? spokenAt,
   }) async {
     texts.add(text);
+    states.add(state);
     recent.addAll(recentConversation.map((t) => t.text));
     final patch = next ?? GraphPatch.empty();
     next = null;
@@ -186,6 +190,7 @@ class _FakeExtractor implements ExtractGraphService {
 
 class _NoMemory implements RetrieveMemoryService {
   final queries = <String>[];
+  final states = <JournalState?>[];
 
   @override
   Future<MemoryRetrieval> retrieveResult({
@@ -197,6 +202,7 @@ class _NoMemory implements RetrieveMemoryService {
     Duration? timeout,
   }) async {
     queries.add(query);
+    states.add(state);
     return MemoryRetrieval.empty;
   }
 
@@ -285,6 +291,22 @@ class _FakeBriefs implements SessionBriefService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// get_user_graph: the user's memory from earlier sessions, or a failure.
+class _FakeUserGraph implements UserGraphService {
+  EarlierMemory? graph;
+  bool fails = false;
+  int loads = 0;
+
+  @override
+  Future<EarlierMemory?> load() async {
+    loads += 1;
+    return fails ? null : graph;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class _FakeMemory implements MemoryControlService {
   final forgotten = <String>[];
   final erased = <bool>[];
@@ -326,6 +348,7 @@ class _Harness {
       notebookCommitServiceProvider.overrideWithValue(commits),
       extractGraphServiceProvider.overrideWithValue(extractor),
       retrieveMemoryServiceProvider.overrideWithValue(retrievals),
+      userGraphServiceProvider.overrideWithValue(userGraph),
       turnJournalServiceProvider.overrideWithValue(_FakeTurnJournal()),
       transcriptStoreProvider.overrideWithValue(transcripts),
       openingTimeoutProvider.overrideWithValue(openingTimeout),
@@ -364,6 +387,7 @@ class _Harness {
   final ForgetRedactor forgotten;
   final extractor = _FakeExtractor();
   final retrievals = _NoMemory();
+  final userGraph = _FakeUserGraph();
   final cards = _FakeCards();
   final briefs = _FakeBriefs();
   final memory = _FakeMemory();
@@ -1053,6 +1077,90 @@ void main() {
       await _settle();
       expect(h.socket.setup['session_resumption'], isEmpty);
       expect(jsonEncode(h.socket.sent).toLowerCase(), isNot(contains('raman')));
+    });
+  });
+
+  group('LM-130: extraction sees the user\'s memory from earlier sessions', () {
+    final earlier = EarlierMemory.fromJson({
+      'entities': [
+        {
+          'id': 'felix-navarro',
+          'name': 'Felix Navarro',
+          'type': 'person',
+          'description': 'Physical therapist at Saint Corin',
+          'mentions': 2,
+          'firstSeen': '2026-11-01T10:00:00Z',
+          'lastSeen': '2026-11-01T10:00:00Z',
+        },
+      ],
+      'relations': <Object>[],
+    });
+
+    test('a session-2 turn mentioning Felix reuses felix-navarro', () async {
+      h = _Harness();
+      h.userGraph.graph = earlier;
+      await h.journal.enterNotebook(_notebookId);
+      await h.startLive();
+      // The extractor was shown Felix Navarro, so it answers with that name.
+      h.extractor.next = GraphPatch.fromJson({
+        'entities': [
+          {'name': 'Felix Navarro', 'type': 'other'},
+          {'name': 'Saint Corin', 'type': 'organization'},
+        ],
+        'relations': [
+          {'source': 'Felix Navarro', 'target': 'Saint Corin', 'label': 'works_at'},
+        ],
+        'supersedes': <String>[],
+      });
+      _userSays(h.socket, 'Felix moved to a new clinic this week.');
+      await _settle();
+
+      expect(h.extractor.states.last.entities.keys, contains('felix-navarro'));
+      expect(h.retrievals.states.last!.entities.keys, contains('felix-navarro'));
+      final ids = h.container.read(journalProvider).entities;
+      expect(ids.keys, contains('felix-navarro'));
+      expect(ids.keys, isNot(contains('felix')));
+      expect(ids['felix-navarro']!.type, EntityType.person,
+          reason: 'declared with its known type, not other');
+      expect(h.userGraph.loads, 1);
+      _userSays(h.socket, 'Felix called again.');
+      await _settle();
+      expect(h.userGraph.loads, 1, reason: 'read once per session');
+    });
+
+    test('a forgotten entity from an earlier session never appears in the request',
+        () async {
+      h = _Harness();
+      h.userGraph.graph = earlier;
+      await h.journal.enterNotebook(_notebookId);
+      h.container.read(forgottenThisRunProvider).add('felix-navarro');
+      await h.startLive();
+      _userSays(h.socket, 'Felix Navarro moved to a new clinic.');
+      await _settle();
+
+      expect(h.extractor.states.last.entities.keys,
+          isNot(contains('felix-navarro')));
+      expect(h.retrievals.states.last!.entities.keys,
+          isNot(contains('felix-navarro')));
+    });
+
+    test('a failing get_user_graph leaves behaviour as it was', () async {
+      h = _Harness();
+      h.userGraph.fails = true;
+      await h.journal.enterNotebook(_notebookId);
+      await h.startLive();
+      h.extractor.next = GraphPatch.fromJson({
+        'entities': [
+          {'name': 'Felix', 'type': 'person'},
+        ],
+        'relations': <Object>[],
+        'supersedes': <String>[],
+      });
+      _userSays(h.socket, 'Felix moved to a new clinic this week.');
+      await _settle();
+
+      expect(h.extractor.states.last.entities, isEmpty);
+      expect(h.container.read(journalProvider).entities.keys, ['felix']);
     });
   });
 }
