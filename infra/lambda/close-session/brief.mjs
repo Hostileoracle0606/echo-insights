@@ -490,6 +490,12 @@ export function createSessionBriefHandler({
     });
     if (saved?.status === "saved") return "ready";
     if (saved?.status === "unchanged") return "unchanged";
+    // The database refused a brief naming a removed or forgotten name: the app
+    // sees the same "unchanged" as before; the log tells them apart.
+    if (saved?.status === "suppressed") {
+      metrics.suppressed = true;
+      return "unchanged";
+    }
     // LM-102: a brief for this revision was stored first and this one differs
     // (a model is not deterministic). Already done, not a failure.
     if (saved?.code === "keyReused") return "unchanged";

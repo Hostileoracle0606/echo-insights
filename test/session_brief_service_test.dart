@@ -217,5 +217,48 @@ void main() {
       ).requestBrief('nb-1');
       expect(calls, ['get_brief_status', 'save_session_brief']);
     });
+
+    test(
+        'a save the database suppressed (a removed or forgotten name) is not an error',
+        () async {
+      final calls = <String>[];
+      await build(
+        (request) async {
+          final body = jsonDecode(request.body) as Map;
+          if (body['speak'] != null) {
+            return http.Response(
+              jsonEncode({
+                'status': 'ready',
+                'audioBase64': 'AQID',
+                'sampleRate': 24000,
+                'openingLine': 'Hi',
+                'sourceRevision': 7,
+              }),
+              200,
+            );
+          }
+          return http.Response(
+            jsonEncode({
+              'status': 'ready',
+              'brief': {
+                'focus': <String>[],
+                'openingThread': '',
+                'openingLine': 'Hi',
+              },
+              'speakToken': 'tkn',
+              'sourceRevision': 7,
+            }),
+            200,
+          );
+        },
+        (fn, [_]) async {
+          calls.add(fn);
+          return fn == 'get_brief_status'
+              ? {'status': 'absent', 'currentRevision': 7}
+              : {'status': 'suppressed'};
+        },
+      ).requestBrief('nb-1');
+      expect(calls, ['get_brief_status', 'save_session_brief']);
+    });
   });
 }

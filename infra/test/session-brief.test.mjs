@@ -395,6 +395,14 @@ test("the save reporting unchanged is passed on", async () => {
   assert.deepEqual(parse(await handle(requestEvent())), { status: "unchanged" });
 });
 
+test("a save the database refuses for a removed or forgotten name is unchanged to the app and logged as suppressed", async () => {
+  const { state, handle } = world({
+    "/rest/v1/rpc/save_session_brief": () => ok({ status: "suppressed" }),
+  });
+  assert.deepEqual(parse(await handle(requestEvent())), { status: "unchanged" });
+  assert.ok(state.logs.some((line) => JSON.parse(line).suppressed === true), "suppressed not logged");
+});
+
 test("a failing save is a 503", async () => {
   const { handle } = world({ "/rest/v1/rpc/save_session_brief": () => status(400) });
   assert.equal((await handle(requestEvent())).statusCode, 503);

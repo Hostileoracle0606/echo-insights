@@ -68,10 +68,14 @@ end;
 $$;
 revoke all on function public.redact_suppressed(uuid, text) from public, anon, authenticated;
 
--- The given name of a person's name slug: skips leading honorifics, particles
--- and stopwords and one-letter initials ("dr-dana-lee" gives "dana"), and
--- gives nothing when fewer than two real tokens remain ("the-dentist",
--- "j-smith"), since one token is the whole name, already stored.
+-- The given name of a person's name slug. Leading honorifics and relationship
+-- or role titles ("dr", "aunt", "pastor") are skipped, and so are leading
+-- stopwords and one-letter initials; a title leaves one token enough ("aunt-
+-- priya" gives "priya"), stopwords and initials do not ("the-dentist" and
+-- "j-smith" give nothing, the whole name being stored already). A particle is
+-- never skipped when it leads: "mac-miller" gives "mac", "al-pacino" gives
+-- "al" (over-redaction is accepted); one after the first real token is just
+-- not the first token.
 create function public._first_given_token(p_slug text)
 returns text
 language plpgsql
@@ -79,19 +83,27 @@ immutable
 set search_path = public, pg_temp
 as $$
 declare
-  c_skip constant text[] := array[
-    'dr', 'mr', 'mrs', 'ms', 'mx', 'miss', 'mister', 'prof', 'professor', 'sir', 'madam', 'dame',
-    'lord', 'lady', 'rev', 'fr', 'sr', 'jr', 'st', 'saint', 'doctor', 'coach', 'captain', 'capt',
-    'the', 'my', 'our', 'a', 'an', 'of', 'and', 'de', 'del', 'della', 'di', 'da', 'do', 'dos', 'du',
-    'van', 'von', 'der', 'den', 'ter', 'la', 'le', 'el', 'al', 'bin', 'ibn', 'mac', 'mc', 'o'];
+  c_title constant text[] := array[
+    'dr', 'mr', 'mrs', 'ms', 'mx', 'miss', 'mister', 'prof', 'professor', 'sir', 'madam', 'madame',
+    'monsieur', 'mme', 'dame', 'lord', 'lady', 'rev', 'reverend', 'fr', 'sr', 'jr', 'st', 'saint',
+    'doctor', 'coach', 'captain', 'capt', 'aunt', 'auntie', 'aunty', 'uncle', 'grandma', 'grandpa',
+    'grandmother', 'grandfather', 'granny', 'nana', 'nanna', 'papa', 'mama', 'mom', 'mum', 'dad',
+    'pastor', 'father', 'mother', 'brother', 'sister', 'judge', 'officer', 'nurse', 'chef', 'rabbi',
+    'imam', 'sheikh', 'cousin', 'detective', 'sergeant', 'sgt', 'senator', 'president', 'mayor'];
+  c_stop constant text[] := array['the', 'my', 'our', 'a', 'an', 'of', 'and'];
   v_toks text[] := array_remove(string_to_array(coalesce(p_slug, ''), '-'), '');
   v_i int := 1;
+  v_titled boolean := false;
 begin
-  while v_i <= coalesce(cardinality(v_toks), 0)
-        and (v_toks[v_i] = any(c_skip) or char_length(v_toks[v_i]) < 2) loop
+  while v_i <= coalesce(cardinality(v_toks), 0) loop
+    if v_toks[v_i] = any(c_title) then
+      v_titled := true;
+    elsif not (v_toks[v_i] = any(c_stop) or char_length(v_toks[v_i]) < 2) then
+      exit;
+    end if;
     v_i := v_i + 1;
   end loop;
-  if cardinality(v_toks) - v_i + 1 < 2 then
+  if cardinality(v_toks) - v_i + 1 < (case when v_titled then 1 else 2 end) then
     return null;
   end if;
   return v_toks[v_i];
@@ -184,6 +196,27 @@ begin
   get diagnostics v_n = row_count;
   return v_n;
 end;
+$$;
+
+-- True when a stored brief names the entity by any of p_slugs: what
+-- _drop_brief_naming would delete, without deleting it.
+create function public._brief_names_entity(p_uid uuid, p_entity_id text, p_slugs text[])
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, extensions, pg_temp
+as $$
+  select exists (
+    select 1 from public.session_briefs b
+    where b.user_id = p_uid
+      and public._forget_mentions(
+        b.brief, '\x00'::bytea,
+        array(select encode(hmac(convert_to(s, 'UTF8'), '\x00'::bytea, 'sha256'), 'hex') from unnest(p_slugs) s),
+        exists (select 1 from unnest(p_slugs) s where public._no_word_gaps(s)),
+        (select coalesce(max(public._slug_words(s)), 1) from unnest(p_slugs) s),
+        p_entity_id)
+  );
 $$;
 
 alter function public.remove_entity(text) rename to _remove_entity_outer;
@@ -382,7 +415,7 @@ begin
   -- be stored after it. The previous
   -- brief stays, and 'unchanged' tells the runtime not to retry.
   if public._json_mentions_suppressed(v_uid, v_brief) then
-    return jsonb_build_object('status', 'unchanged');
+    return jsonb_build_object('status', 'suppressed');
   end if;
 
   -- LM-102: the key is (user, notebook, source revision); what is stored under
@@ -431,9 +464,36 @@ begin
 end;
 $$;
 
+-- The Forget screen's "your briefing will be removed" line: the core's flag
+-- OR the same surfaces and matcher the wrapper deletes by.
+alter function public.forget_entity_preview(text) rename to _forget_entity_preview_outer;
+
+create function public.forget_entity_preview(p_entity_id text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public, extensions, pg_temp
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_result jsonb;
+begin
+  if v_uid is null then
+    raise exception 'not authenticated' using errcode = '42501';
+  end if;
+  v_result := public._forget_entity_preview_outer(p_entity_id);
+  return v_result || jsonb_build_object('briefDeleted',
+    coalesce((v_result ->> 'briefDeleted')::boolean, false)
+    or public._brief_names_entity(v_uid, p_entity_id, public._suppression_surfaces(v_uid, p_entity_id)));
+end;
+$$;
+
 revoke all on function public._first_given_token(text) from public, anon, authenticated;
 revoke all on function public._suppression_surfaces(uuid, text) from public, anon, authenticated;
 revoke all on function public._suppress_surfaces(uuid, text[], text) from public, anon, authenticated;
+revoke all on function public._brief_names_entity(uuid, text, text[]) from public, anon, authenticated;
+revoke all on function public._forget_entity_preview_outer(text) from public, anon, authenticated;
 revoke all on function public._drop_brief_naming(uuid, text, text[]) from public, anon, authenticated;
 revoke all on function public._remove_entity_outer(text) from public, anon, authenticated;
 revoke all on function public._forget_entity_outer(text) from public, anon, authenticated;
@@ -445,6 +505,9 @@ grant execute on function public.forget_entity(text) to authenticated;
 -- One time: a stored brief that redact_suppressed would change is deleted.
 -- Earlier removals have no brief_name_hashes rows, so they are covered by
 -- their id slug only (an older random id or an alias is not).
-delete from public.session_briefs b where public._json_mentions_suppressed(b.user_id, b.brief);
+delete from public.session_briefs b where public._json_mentions_suppressed(b.user_id, b.brief)
+  and exists (select 1 from public.suppression_keys k where k.user_id = b.user_id);
 revoke all on function public.save_session_brief(uuid, bigint, jsonb, text, int) from public, anon;
 grant execute on function public.save_session_brief(uuid, bigint, jsonb, text, int) to authenticated;
+revoke all on function public.forget_entity_preview(text) from public, anon;
+grant execute on function public.forget_entity_preview(text) to authenticated;

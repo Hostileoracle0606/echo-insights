@@ -633,11 +633,11 @@ select is((select count(*)::int from public.user_entities where id = 'priya-rama
 select is(public._t_brief_of(), null, '5b forget: the brief that named her is deleted');
 select is(public.get_session_brief() -> 'returning', 'true'::jsonb, '5b forget: the account is still returning');
 select is(public._t_brief('a1000000-0000-0000-0000-000000000002', 'Hi again. How is Priya Raman''s leg?', 'x', '["Priya Raman"]') ->> 'status',
-  'unchanged', '5b forget: a new brief naming her is refused');
+  'suppressed', '5b forget: a new brief naming her is refused');
 select is(public._t_brief('a1000000-0000-0000-0000-000000000002', 'How is PRIYA RAMAN doing?', 'x', '[]') ->> 'status',
-  'unchanged', '5b forget: in any casing');
+  'suppressed', '5b forget: in any casing');
 select is(public._t_brief('a1000000-0000-0000-0000-000000000002', 'Hi.', 'How is Priya Raman''s training?', '[]') ->> 'status',
-  'unchanged', '5b forget: and in the thread or focus');
+  'suppressed', '5b forget: and in the thread or focus');
 select is(public._t_brief_of(), null, '5b forget: so there is still no brief');
 select is(public._t_brief('a1000000-0000-0000-0000-000000000002', 'Hi. How is Priya Nair''s Lisbon trip?', 'the trip', '["Priya Nair"]') ->> 'status',
   'saved', '5b forget: a brief about Priya Nair is saved');
