@@ -143,7 +143,7 @@ select is(
 select is(
   (select count(*)::int from pg_trigger t
     where t.tgname = 'enc_guard' and not t.tgisinternal),
-  11, 'the plaintext-refusal guard is on all eleven tables');
+  8, 'the plaintext-refusal guard is on the eight conversation tables (not entities, relations or entity_embeddings: MVP memory stays readable)');
 
 -- ── 2. a plaintext account behaves exactly as before ───────────────────────
 select is(public._t_try($$ insert into public.journal_entries (user_id, notebook_id, text, created_at)
@@ -292,10 +292,10 @@ select is(public._t_try($$ insert into public.conversation_turns (notebook_id, t
   '23514', 'a plaintext turn for an encrypted account is refused');
 select is(public._t_try($$ insert into public.entities (id, user_id, notebook_id, name, type, first_seen, last_seen)
     values ('maya', '11111111-1111-1111-1111-111111111111', 'a1111111-0000-0000-0000-000000000001', 'Maya', 'person', now(), now()) $$),
-  '23514', 'a plaintext entity for an encrypted account is refused');
+  'ok', 'MVP: a plaintext entity for an encrypted account is accepted (memory stays server-readable)');
 select is(public._t_try($$ insert into public.relations (id, user_id, notebook_id, source_id, target_id, label)
     values ('r', '11111111-1111-1111-1111-111111111111', 'a1111111-0000-0000-0000-000000000001', 'a', 'b', 'knows') $$),
-  '23514', 'a plaintext relation for an encrypted account is refused');
+  'ok', 'MVP: a plaintext relation for an encrypted account is accepted');
 select is(public._t_try($$ insert into public.follow_ups (user_id, notebook_id, question)
     values ('11111111-1111-1111-1111-111111111111', 'a1111111-0000-0000-0000-000000000001', 'q?') $$),
   '23514', 'a plaintext follow-up for an encrypted account is refused');
@@ -316,7 +316,7 @@ select is(public._t_try($$ delete from public.session_briefs where user_id = '11
 select is(public._t_try($$ insert into public.entity_embeddings (notebook_id, entity_id, user_id, embedding, embedding_model, content_hash)
     values ('a1111111-0000-0000-0000-000000000001', 'maya', '11111111-1111-1111-1111-111111111111',
             array_fill(0.0::real, array[384])::vector, 'm', 'h') $$),
-  '23514', 'a plaintext vector for an encrypted account is refused');
+  'ok', 'MVP: a plaintext vector for an encrypted account is accepted (embed-entities keeps working)');
 
 select is(public._t_try($$ update public.journal_entries set text = 'edited'
     where user_id = '11111111-1111-1111-1111-111111111111' and enc_v = 0 $$),

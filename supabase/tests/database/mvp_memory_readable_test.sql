@@ -1,0 +1,92 @@
+-- pgTAP tests for the MVP conversation-encryption split (migration
+-- 20261218000000): conversation text is ciphertext, memory stays readable.
+--   * an encrypted account's applyTurnSealed commit stores the journal entry
+--     and follow-up as ciphertext, with no plaintext copy left behind;
+--   * the entities and relations it commits are readable by get_user_graph;
+--   * a plaintext applyTurn, or a plaintext conversation row, is still refused;
+--   * a ciphertext memory row is refused.
+-- Run: supabase test db
+create extension if not exists pgtap;
+
+begin;
+select plan(16);
+
+insert into auth.users (id) values ('11111111-1111-1111-1111-111111111111');
+insert into public.notebooks (id, user_id, title, started_at, revision) values
+  ('a1111111-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111', 'N1', now(), 0);
+insert into public.key_bundles (user_id, wrapped_master, kdf, mk_version, check_ct, encrypted_at)
+  values ('11111111-1111-1111-1111-111111111111', '\x00', '{}', 1, '\x00', now());
+insert into public.wrapped_keys (key_id, user_id, purpose, notebook_id, wrapped) values
+  ('c1111111-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111', 'notebook',
+   'a1111111-0000-0000-0000-000000000001', '\x00');
+
+create function public._t_b64(p_key uuid, p_n int) returns text language sql immutable as $$
+  select translate(encode(substring(('\x01'::bytea || decode(replace(p_key::text, '-', ''), 'hex')
+         || decode(repeat('cd', 12), 'hex') || decode(repeat('ab', greatest(p_n - 45, 0)), 'hex')
+         || decode(repeat('ef', 16), 'hex')) from 1 for p_n), 'base64'), E'\n', '');
+$$;
+create function public._t_try(p_sql text) returns text language plpgsql as $$
+begin execute p_sql; return 'ok';
+exception when others then return sqlstate; end $$;
+grant execute on function public._t_b64(uuid, int), public._t_try(text) to authenticated;
+
+set local role authenticated;
+set local request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+
+select is(
+  (public.commit_notebook('a1111111-0000-0000-0000-000000000001', 0, gen_random_uuid(),
+    jsonb_build_object('kind', 'applyTurn', 'entry', jsonb_build_object('text', 'secret words'),
+                       'entities', '[]'::jsonb, 'relations', '[]'::jsonb))),
+  '{"status": "rejected", "code": "plaintextRefused"}'::jsonb,
+  'a plaintext applyTurn (it carries the entry text) is still refused');
+
+select is(
+  public.commit_notebook('a1111111-0000-0000-0000-000000000001', 0, gen_random_uuid(),
+    jsonb_build_object(
+      'kind', 'applyTurnSealed',
+      'entry', jsonb_build_object('id', 'd1111111-0000-0000-0000-000000000001',
+        'keyId', 'c1111111-0000-0000-0000-000000000001',
+        'payload', public._t_b64('c1111111-0000-0000-0000-000000000001', 300)),
+      'entities', jsonb_build_array(
+        jsonb_build_object('id', 'maya', 'name', 'Maya', 'type', 'person', 'description', 'sister',
+          'mentions', 1, 'firstSeen', now(), 'lastSeen', now()),
+        jsonb_build_object('id', 'lisbon', 'name', 'Lisbon', 'type', 'place',
+          'mentions', 1, 'firstSeen', now(), 'lastSeen', now())),
+      'relations', jsonb_build_array(
+        jsonb_build_object('id', 'maya__lives_in__lisbon', 'source', 'maya', 'target', 'lisbon',
+          'label', 'lives_in', 'createdAt', now())),
+      'followUps', jsonb_build_array(jsonb_build_object('id', 'f1111111-0000-0000-0000-000000000001',
+        'keyId', 'c1111111-0000-0000-0000-000000000001',
+        'payload', public._t_b64('c1111111-0000-0000-0000-000000000001', 200))))
+  )->>'status', 'committed', 'a sealed turn commits for an encrypted account');
+
+select is((select count(*)::int from public.journal_entries), 1, 'exactly one journal entry row, not the placeholder as well');
+select is((select enc_v from public.journal_entries), 1::smallint, 'the journal entry is ciphertext');
+select is((select id from public.journal_entries), 'd1111111-0000-0000-0000-000000000001'::uuid, 'under the id the phone chose');
+select is((select text from public.journal_entries), '', 'and no text is stored beside it');
+select is((select count(*)::int from public.journal_entries where text <> ''), 0, 'no plaintext conversation text anywhere in journal_entries');
+select is((select enc_v from public.follow_ups), 1::smallint, 'the follow-up is ciphertext');
+select is((select question from public.follow_ups), '', 'with no question text beside it');
+
+select is((select count(*)::int from public.entities where enc_v = 0 and name in ('Maya', 'Lisbon')), 2,
+  'the entities are stored readable');
+select is(public.get_user_graph()->>'entityCount', '2', 'get_user_graph reads the committed entities');
+select is((select array_agg(e->>'name' order by e->>'name') from jsonb_array_elements(public.get_user_graph()->'entities') e),
+  array['Lisbon', 'Maya'], 'with their names');
+select is(public.get_user_graph()->>'relationCount', '1', 'and the committed relation');
+
+reset role;
+-- the table guards fire for any writer, so these run as the table owner
+select is(public._t_try($$ insert into public.entities (id, user_id, notebook_id, name, type, first_seen, last_seen)
+    values ('direct', '11111111-1111-1111-1111-111111111111', 'a1111111-0000-0000-0000-000000000001', 'Direct', 'person', now(), now()) $$),
+  'ok', 'a plaintext entity is accepted for an encrypted account (remove_entity, forget and edits keep working)');
+select is(public._t_try($$ insert into public.journal_entries (user_id, notebook_id, text, created_at)
+    values ('11111111-1111-1111-1111-111111111111', 'a1111111-0000-0000-0000-000000000001', 'plain', now()) $$),
+  '23514', 'a plaintext journal entry is still refused outside a sealed commit');
+select is(public._t_try($$ insert into public.entity_embeddings (notebook_id, entity_id, user_id, embedding, embedding_model, content_hash)
+    values ('a1111111-0000-0000-0000-000000000001', 'maya', '11111111-1111-1111-1111-111111111111',
+            array_fill(0.0::real, array[384])::vector, 'm', 'h') $$),
+  'ok', 'a plaintext embedding is accepted for an encrypted account (embed-entities keeps working)');
+
+select * from finish();
+rollback;

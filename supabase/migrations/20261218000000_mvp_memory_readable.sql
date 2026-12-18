@@ -1,0 +1,326 @@
+-- MVP conversation encryption (2026-12-18). Conversations (transcripts, journal
+-- entries, cards, briefs, follow-ups, asked questions) stay ciphertext; memory
+-- (entities, relations, facts, embeddings) stays readable by the server so
+-- retrieve-memory, embed-entities and get_user_graph keep working.
+-- Forward migration over LM-92: nothing is dropped. The plaintext entity,
+-- relation and embedding columns, the user_entities/user_relations views and
+-- the embedding tables are untouched; only the guard on those three tables
+-- changes direction.
+
+-- 1. Memory tables are not guarded: an encrypted account may write them in
+--    the clear (the guard only ever refused plaintext).
+drop trigger enc_guard on public.entities;
+drop trigger enc_guard on public.relations;
+drop trigger enc_guard on public.entity_embeddings;
+
+-- No replacement trigger: LM-92's ciphertext RPCs and CHECKs stay as they are
+-- (and keep their tests), but nothing on the phone sends a ciphertext memory
+-- row any more, and an encrypted account's plaintext memory writes pass.
+
+-- 2. The guard on the conversation tables, plus the placeholder-entry switch.
+create or replace function public._enc_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_scope text := tg_argv[0];
+  v_encrypted timestamptz;
+  v_migrated timestamptz;
+  v_key public.wrapped_keys;
+  v_notebook uuid;
+begin
+  if new.enc_v = 0 then
+    if tg_op = 'UPDATE' and old.enc_v = 1 then
+      raise exception 'a ciphertext row cannot be rewritten as plaintext'
+        using errcode = '23514', detail = tg_table_name;
+    end if;
+    select kb.encrypted_at, kb.migrated_at into v_encrypted, v_migrated
+      from public.key_bundles kb where kb.user_id = new.user_id;
+    -- MVP: the plaintext-turn wrapper inserts a placeholder entry and swaps it
+    -- for ciphertext in the same transaction (_commit_apply_turn_sealed).
+    if tg_table_name = 'journal_entries' and tg_op = 'INSERT'
+       and current_setting('lumen.placeholder_entry', true) = 'on' then
+      return new;
+    end if;
+    if v_encrypted is not null and (tg_op = 'INSERT' or v_migrated is not null) then
+      raise exception 'plaintext write refused: this account is encrypted'
+        using errcode = '23514', detail = tg_table_name;
+    end if;
+    return new;
+  end if;
+
+  -- Ciphertext. Nothing to re-check when only other columns changed.
+  if tg_op = 'UPDATE' and old.enc_v = 1
+     and new.key_id is not distinct from old.key_id
+     and new.payload is not distinct from old.payload then
+    return new;
+  end if;
+
+  select * into v_key from public.wrapped_keys wk
+    where wk.key_id = new.key_id and wk.user_id = new.user_id;
+  if not found or v_key.retired_at is not null then
+    raise exception 'ciphertext write refused: unknown or retired key'
+      using errcode = '23514', detail = tg_table_name;
+  end if;
+
+  if v_scope = 'notebook' then
+    v_notebook := new.notebook_id;
+  elsif v_scope = 'notebooks' then
+    v_notebook := new.id;
+  end if;
+
+  if (v_scope in ('notebook', 'notebooks')
+        and (v_key.purpose <> 'notebook' or v_key.notebook_id is distinct from v_notebook))
+     or (v_scope = 'user_data' and v_key.purpose <> 'user_data')
+     or (v_scope = 'suppression' and v_key.purpose <> 'suppression') then
+    raise exception 'ciphertext write refused: key does not fit this row'
+      using errcode = '23514', detail = tg_table_name;
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function public._enc_guard() from public, anon, authenticated;
+
+-- 3. mark_account_migrated no longer waits for memory rows to be ciphertext.
+create or replace function public.mark_account_migrated()
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_uid uuid := public._enc_uid();
+  v_left jsonb;
+  v_at timestamptz;
+begin
+  if not public._account_encrypted(v_uid) then
+    raise exception 'the account is not encrypted' using errcode = '55000';
+  end if;
+
+  select coalesce(jsonb_object_agg(t.name, t.n) filter (where t.n > 0), '{}'::jsonb) into v_left
+    from (
+      select 'notebooks' as name, count(*) as n from public.notebooks where user_id = v_uid and enc_v = 0
+      union all select 'journal_entries', count(*) from public.journal_entries where user_id = v_uid and enc_v = 0
+      union all select 'conversation_turns', count(*) from public.conversation_turns where user_id = v_uid and enc_v = 0
+      union all select 'follow_ups', count(*) from public.follow_ups where user_id = v_uid and enc_v = 0
+      union all select 'asked_questions', count(*) from public.asked_questions where user_id = v_uid and enc_v = 0
+      union all select 'session_cards', count(*) from public.session_cards where user_id = v_uid and enc_v = 0
+      union all select 'session_briefs', count(*) from public.session_briefs where user_id = v_uid and enc_v = 0
+    ) t;
+
+  if v_left <> '{}'::jsonb then
+    return jsonb_build_object('status', 'rejected', 'code', 'plaintextRemains', 'remaining', v_left);
+  end if;
+
+  update public.key_bundles
+     set migrated_at = coalesce(migrated_at, now()), updated_at = now()
+   where user_id = v_uid
+  returning migrated_at into v_at;
+  return jsonb_build_object('status', 'migrated', 'migratedAt', v_at);
+end;
+$$;
+revoke all on function public.mark_account_migrated() from public, anon;
+grant execute on function public.mark_account_migrated() to authenticated;
+
+-- 4. applyTurnSealed: one commit that carries the readable graph and the
+--    sealed conversation text.
+--    { kind: 'applyTurnSealed',
+--      entry:          { id uuid, keyId, payload, createdAt? }       ciphertext
+--      followUps / askedQuestions / deleteAskedQuestionIds           ciphertext
+--      entities / relations                                          readable, as applyTurn }
+--    The readable part goes through the existing _commit_apply_turn chain, so
+--    suppression, forgotten-name redaction and the LM-46 caps still apply. That
+--    chain wants an entry; it gets a placeholder that is deleted before the
+--    commit ends and replaced by the phone's ciphertext entry.
+alter function public._commit_check_caps(jsonb) rename to _commit_check_caps_base;
+
+create function public._commit_check_caps(p_change jsonb)
+returns void
+language plpgsql
+set search_path = public, pg_temp
+as $$
+begin
+  if jsonb_typeof(p_change) = 'object' and p_change->>'kind' = 'applyTurnSealed' then
+    if jsonb_typeof(p_change->'entry') is distinct from 'object' then
+      raise exception 'entry must be an object' using errcode = '22023';
+    end if;
+    perform public._commit_check_caps_enc(jsonb_build_object(
+      'kind', 'putEncrypted',
+      'entries', jsonb_build_array(p_change->'entry'),
+      'followUps', coalesce(nullif(p_change->'followUps', 'null'::jsonb), '[]'::jsonb),
+      'askedQuestions', coalesce(nullif(p_change->'askedQuestions', 'null'::jsonb), '[]'::jsonb),
+      'deleteAskedQuestionIds', coalesce(nullif(p_change->'deleteAskedQuestionIds', 'null'::jsonb), '[]'::jsonb)));
+    perform public._commit_check_caps_base(jsonb_build_object(
+      'kind', 'applyTurn',
+      'entities', coalesce(nullif(p_change->'entities', 'null'::jsonb), '[]'::jsonb),
+      'relations', coalesce(nullif(p_change->'relations', 'null'::jsonb), '[]'::jsonb)));
+    return;
+  end if;
+  perform public._commit_check_caps_base(p_change);
+end;
+$$;
+revoke all on function public._commit_check_caps_base(jsonb) from public, anon, authenticated;
+revoke all on function public._commit_check_caps(jsonb) from public, anon, authenticated;
+
+create function public._commit_apply_turn_sealed(
+  p_notebook_id uuid, p_uid uuid, p_change jsonb
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_enc jsonb := jsonb_build_object(
+    'kind', 'putEncrypted',
+    'entries', jsonb_build_array(p_change->'entry'),
+    'followUps', coalesce(nullif(p_change->'followUps', 'null'::jsonb), '[]'::jsonb),
+    'askedQuestions', coalesce(nullif(p_change->'askedQuestions', 'null'::jsonb), '[]'::jsonb),
+    'deleteAskedQuestionIds', coalesce(nullif(p_change->'deleteAskedQuestionIds', 'null'::jsonb), '[]'::jsonb));
+  v_plain jsonb := jsonb_build_object(
+    'kind', 'applyTurn',
+    'entry', jsonb_build_object('text', '.', 'entityIds', '[]'::jsonb, 'relationIds', '[]'::jsonb),
+    'entities', coalesce(nullif(p_change->'entities', 'null'::jsonb), '[]'::jsonb),
+    'relations', coalesce(nullif(p_change->'relations', 'null'::jsonb), '[]'::jsonb));
+  v_result jsonb;
+  v_placeholder uuid;
+begin
+  perform set_config('lumen.placeholder_entry', 'on', true);
+  v_result := public._commit_apply_turn(p_notebook_id, p_uid, v_plain);
+  perform set_config('lumen.placeholder_entry', 'off', true);
+  v_placeholder := (v_result->'ids'->>'entryId')::uuid;
+  delete from public.journal_entries where id = v_placeholder and enc_v = 0;
+  perform public._commit_put_encrypted(p_notebook_id, p_uid, v_enc);
+  return jsonb_set(v_result, '{ids,entryId}', to_jsonb(p_change->'entry'->>'id'));
+end;
+$$;
+revoke all on function public._commit_apply_turn_sealed(uuid, uuid, jsonb) from public, anon, authenticated;
+
+-- 5. commit_notebook with the new kind.
+-- commit_notebook: same signature, lock, revision check and ledger as before.
+-- Differences: an encrypted account is refused the plaintext kinds; the
+-- ciphertext kind is dispatched; its ledger hash is SHA-256 (over the change
+-- text, so over the exact ciphertext bytes) instead of the plaintext md5.
+create or replace function public.commit_notebook(
+  p_notebook_id uuid,
+  p_expected_revision bigint,
+  p_request_id uuid,
+  p_change jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_notebook record;
+  v_request_hash text;
+  v_existing record;
+  v_kind text;
+  v_result jsonb;
+  v_new_revision bigint;
+  v_entity_count integer;
+  v_hash_input text;
+begin
+  if v_uid is null then
+    return jsonb_build_object('status', 'rejected', 'code', 'notFound');
+  end if;
+
+  -- Lock first: every other check below reads a value that could otherwise
+  -- change out from under a concurrent commit to the same notebook.
+  select * into v_notebook
+    from public.notebooks
+    where id = p_notebook_id and user_id = v_uid
+    for update;
+
+  if not found then
+    return jsonb_build_object('status', 'rejected', 'code', 'notFound');
+  end if;
+
+  v_kind := p_change->>'kind';
+
+  -- LM-92: an encrypted account never takes a plaintext change. Returned as
+  -- data, like every other refusal, so the client does not retry it.
+  if v_kind in ('applyTurn', 'answerFollowUp') and public._account_encrypted(v_uid) then
+    return jsonb_build_object('status', 'rejected', 'code', 'plaintextRefused');
+  end if;
+
+  -- LM-46: size and type caps, before anything is hashed or stored. A
+  -- violation is returned as data (invalidChange), like any other invalid
+  -- change: the client treats a thrown error as an unknown outcome and
+  -- resends the same commit forever.
+  begin
+    perform public._commit_check_caps(p_change);
+  exception when others then
+    return jsonb_build_object('status', 'rejected', 'code', 'invalidChange');
+  end;
+
+  v_hash_input := jsonb_build_object('change', p_change, 'expectedRevision', p_expected_revision)::text;
+  if v_kind in ('putEncrypted', 'applyTurnSealed') then
+    v_request_hash := encode(sha256(convert_to(v_hash_input, 'UTF8')), 'hex');
+  else
+    v_request_hash := md5(v_hash_input);
+  end if;
+
+  select * into v_existing
+    from public.notebook_commit_requests
+    where notebook_id = p_notebook_id and request_id = p_request_id;
+
+  if found then
+    if v_existing.request_hash = v_request_hash then
+      return v_existing.result; -- exact retry: hand back the prior outcome verbatim
+    else
+      return jsonb_build_object('status', 'rejected', 'code', 'requestIdReused');
+    end if;
+  end if;
+
+  if p_expected_revision is distinct from v_notebook.revision then
+    return jsonb_build_object('status', 'conflict', 'currentRevision', v_notebook.revision);
+  end if;
+
+  begin
+    if v_kind = 'applyTurn' then
+      v_result := public._commit_apply_turn(p_notebook_id, v_uid, p_change);
+    elsif v_kind = 'putEncrypted' then
+      v_result := public._commit_put_encrypted(p_notebook_id, v_uid, p_change);
+    elsif v_kind = 'applyTurnSealed' then
+      v_result := public._commit_apply_turn_sealed(p_notebook_id, v_uid, p_change);
+    elsif v_kind = 'answerFollowUp' then
+      v_result := public._commit_answer_follow_up(p_notebook_id, p_change);
+    elsif v_kind = 'clearNotebook' then
+      v_result := public._commit_clear_notebook(p_notebook_id);
+    else
+      raise exception 'invalidChange: unknown kind %', coalesce(v_kind, '<null>');
+    end if;
+  exception
+    when others then
+      if sqlerrm like 'invalidChange:%' then
+        return jsonb_build_object('status', 'rejected', 'code', 'invalidChange');
+      end if;
+      return jsonb_build_object('status', 'rejected', 'code', 'commitFailed');
+  end;
+
+  select count(*) into v_entity_count from public.entities where notebook_id = p_notebook_id;
+
+  update public.notebooks
+    set revision = revision + 1,
+        updated_at = now(),
+        entity_count = v_entity_count
+    where id = p_notebook_id
+    returning revision into v_new_revision;
+
+  v_result := v_result
+    || jsonb_build_object('status', 'committed', 'requestId', p_request_id, 'revision', v_new_revision);
+
+  insert into public.notebook_commit_requests (notebook_id, request_id, request_hash, result)
+    values (p_notebook_id, p_request_id, v_request_hash, v_result - 'suppressedIds');
+
+  return v_result;
+end;
+$$;
+
+revoke all on function public.commit_notebook(uuid, bigint, uuid, jsonb) from public, anon;
+grant execute on function public.commit_notebook(uuid, bigint, uuid, jsonb) to authenticated;

@@ -6,7 +6,23 @@ Items marked **(unverified)** describe vendor features or settings that were not
 
 ## What this does and does not do
 
-This limits access to production data by rule and by logging. It does **not** technically stop an owner of the Supabase project or the AWS account from reading user data. Anyone holding the Supabase owner login, the service-role key or AWS admin can read journals today. Only the end-to-end encryption work in Phase 3 changes that. Until then, do not tell users "we can't read it".
+This limits access to production data by rule and by logging. It does **not** technically stop an owner of the Supabase project or the AWS account from reading user data. Anyone holding the Supabase owner login, the service-role key or AWS admin can read journals today. The Phase 3 encryption work changes that for conversations only: after the MVP split (see "Founder access lock" below) the server cannot read transcripts, entries, cards or briefs, but it can read memory notes. Do not tell users "we can't read it" about memory.
+
+## Founder access lock (MVP conversation encryption, 2026-12-18)
+
+What the server can and cannot read after the MVP split:
+
+- **Cannot read:** conversations. Transcripts, journal entries, follow-up and asked-question text, closing cards and session briefs are encrypted on the phone and stored as ciphertext.
+- **Can read:** memory notes. Entities, relations, memory facts and embeddings are stored readable by the server on purpose, so `retrieve-memory`, `embed-entities` and `get_user_graph` can search them. Memory notes are short facts about people, places and things, derived from conversations (a name, a one-line description, a relation such as "sister of").
+
+So memory notes are readable by anyone with production database access. That is why this lock exists:
+
+1. **Nobody opens production data in the console.** No Table editor, SQL editor, `psql` or script against `entities`, `relations`, `entity_embeddings`, `memory_facts`, `user_entities`, `user_relations` or any other user table. This holds even though the notes are readable. Rule 1 below applies to them in full.
+2. **The only access is the documented admin path:** the break-glass runbook below (a written reason first, the narrowest scope, a time limit, closed and recorded afterwards). There is no other route and no "quick look".
+3. **Every access is logged.** Each break-glass use is an entry in the access log, and the sources in "What is logged, and where" are checked monthly. If dashboard SQL cannot be logged at statement level on the plan in use, the written log is the control, so it must be written.
+4. **Memory notes are never copied out.** Not to staging, tickets, chats, spreadsheets, prompts or logs (rule 4 below).
+
+Privacy copy may say conversations are encrypted on the phone and that access to memory notes is locked and logged. It must not say Lumen cannot read memory notes, and it must not say the operator cannot technically reach them: this lock is a rule plus logging, not a technical barrier (see "Honest limits").
 
 ## Who can reach production data
 
@@ -206,4 +222,4 @@ Update this table in a private note and commit only the dates here if you want t
 - Supabase and AWS are vendors who hold the data as well (databases, backups, logs, Secrets Manager). Their staff and systems can in principle reach it under their own policies; nothing here constrains them. Only Phase 3 encryption would.
 - Backups outlive deletes until they age out of retention.
 - Service-role key and Gemini key rotation limits the window for a leaked key; it does not remove your own access.
-- Technical enforcement (not even the operator can read journals) arrives with the Phase 3 encryption work. Privacy copy must not claim otherwise before then.
+- Technical enforcement (not even the operator can read) covers conversations once the Phase 3 encryption ships. It does not cover memory notes, which stay readable by design in the MVP. Privacy copy must not claim otherwise.
