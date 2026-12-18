@@ -1251,8 +1251,49 @@ void main() {
       _userSays(h.socket, 'A friend ran the marathon last week.');
       await _settle();
       final priya = h.container.read(journalProvider).entities['priya-raman'];
-      expect(priya?.description, isNull);
-      expect(priya?.type, isNot(EntityType.person));
+      expect(priya, isNotNull, reason: 'declared as the plain endpoint');
+      expect(priya!.description, isNull);
+      expect(priya.type, EntityType.other);
+    });
+
+    test('off the record, the earlier graph is neither fetched nor synced',
+        () async {
+      h = _Harness();
+      h.userGraph.graph = earlier;
+      await h.journal.enterNotebook(_notebookId, offTheRecord: true);
+      await h.startLive();
+      _userSays(h.socket, 'Felix Navarro moved to a new clinic.');
+      await _settle();
+      expect(h.userGraph.loads, 0);
+    });
+
+    test('a notebook that is not open never starts a load', () async {
+      h = _Harness();
+      h.userGraph.graph = earlier;
+      await h.journal.enterNotebook(_notebookId);
+      await h.startLive();
+      await _settle();
+      expect(h.userGraph.loads, 1);
+      final cache = h.container.read(earlierMemoryCacheProvider);
+      expect(await h.journal.earlierMemoryForTest('some-other-notebook'), isNull);
+      expect(h.userGraph.loads, 1);
+      expect(cache.peek(_notebookId), isNotNull);
+    });
+
+    test('forgetting someone also blocks the other ids they go by', () async {
+      h = _Harness();
+      h.userGraph.graph = EarlierMemory.fromJson({
+        'entities': [
+          {'id': 'felix-navarro', 'name': 'Felix Navarro', 'type': 'person'},
+          {'id': 'felix-n', 'name': 'Felix N', 'type': 'person'},
+        ],
+        'relations': <Object>[],
+      });
+      await h.journal.enterNotebook(_notebookId);
+      await h.startLive();
+      await _settle();
+      await h.journal.forgetEntity('felix-navarro', name: 'Felix N');
+      expect(h.journal.suppressedEntityIds, containsAll(['felix-navarro', 'felix-n']));
     });
   });
 }

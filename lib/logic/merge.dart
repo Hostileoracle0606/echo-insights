@@ -174,9 +174,11 @@ List<String>? _mergeQuestions(List<String>? existing, List<String>? incoming) {
           type: e.type,
           description: e.description,
           metadata: const {},
-          mentions: 1,
-          firstSeen: now,
-          lastSeen: now,
+          // Declared so the relation has its ends: not a mention, and the
+          // earlier first/last seen stay as they were.
+          mentions: 0,
+          firstSeen: e.firstSeen,
+          lastSeen: e.lastSeen,
         );
         declaredOnlyIds.add(ends[i]);
       }

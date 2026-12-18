@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../logic/cross_session_memory.dart';
+import '../models/entity.dart';
 import '../providers/pseudonym_provider.dart';
 import '../providers/supabase_provider.dart';
 
@@ -40,26 +41,35 @@ class UserGraphService {
 
 /// LM-130: the earlier memory for the open notebook, loaded once per session.
 ///
-/// Only a success is kept. After a failure the next call backs off for
-/// [retryAfter] and then tries again, so a bad connection at session start
-/// does not cost the whole session. A load that finishes after the notebook
-/// changed (or after [clear]) is dropped, never assigned.
+/// Only a success is kept. One deadline ([loadTimeout]) covers the read and
+/// the name-map [sync]; a failure or a timeout backs off for [retryAfter] and
+/// is then retried on a later call. A load that finishes after the notebook
+/// changed or after [clear] is dropped before anything is synced or kept.
 class EarlierMemoryCache {
   EarlierMemoryCache(
     this._load, {
+    this.sync,
     DateTime Function()? now,
     this.retryAfter = const Duration(seconds: 15),
+    this.loadTimeout = const Duration(seconds: 8),
   }) : _now = now ?? DateTime.now;
 
   final Future<EarlierMemory?> Function() _load;
+
+  /// Puts the entities' names into the on-device name map before any request
+  /// can carry them. A failure is a failed load.
+  final Future<void> Function(Iterable<Entity> entities)? sync;
   final DateTime Function() _now;
   final Duration retryAfter;
+  final Duration loadTimeout;
 
   String? _notebookId;
   EarlierMemory? _memory;
   Future<EarlierMemory?>? _loading;
   DateTime? _retryAt;
   int _epoch = 0;
+  int _attempt = 0;
+  int _waitedAttempt = -1;
 
   /// What is held for [notebookId], without loading.
   EarlierMemory? peek(String notebookId) =>
@@ -67,7 +77,7 @@ class EarlierMemoryCache {
 
   /// Starts a load unless one is held, in flight, or backing off; answers the
   /// memory (null when there is none). [blocked] is read when a load lands:
-  /// anyone forgotten or removed meanwhile is left out.
+  /// anyone forgotten or removed meanwhile is left out and never synced.
   Future<EarlierMemory?> start(
     String notebookId, {
     Set<String> Function()? blocked,
@@ -86,22 +96,49 @@ class EarlierMemoryCache {
     final retry = _retryAt;
     if (retry != null && _now().isBefore(retry)) return Future.value(null);
     final epoch = _epoch;
-    return _loading = () async {
-      EarlierMemory? loaded;
-      try {
-        loaded = await _load();
-      } catch (_) {
-        loaded = null;
-      }
-      if (epoch != _epoch) return null;
-      _loading = null;
-      if (loaded == null) {
+    _attempt++;
+    Set<String> blockedNow() => blocked?.call() ?? const {};
+    Future<EarlierMemory?> work() async {
+      final loaded = await _load();
+      if (loaded == null || epoch != _epoch) return null;
+      final usable = loaded.without(blockedNow());
+      await sync?.call(usable.entities.values);
+      return epoch == _epoch ? usable : null;
+    }
+
+    return _loading = work().timeout(loadTimeout).then<EarlierMemory?>(
+      (loaded) {
+        if (epoch != _epoch) return null;
+        _loading = null;
+        if (loaded == null) {
+          _retryAt = _now().add(retryAfter);
+          return null;
+        }
+        _retryAt = null;
+        return _memory = loaded.without(blockedNow());
+      },
+      onError: (Object _) {
+        if (epoch != _epoch) return null;
+        _loading = null;
         _retryAt = _now().add(retryAfter);
         return null;
-      }
-      _retryAt = null;
-      return _memory = loaded.without(blocked?.call() ?? const {});
-    }();
+      },
+    );
+  }
+
+  /// For an extraction turn: what is held, else a load in flight waited for
+  /// at most [wait] and only once per load attempt (a later turn just uses
+  /// whatever has landed), else a new attempt after a back-off.
+  Future<EarlierMemory?> forTurn(
+    String notebookId, {
+    Set<String> Function()? blocked,
+    Duration wait = const Duration(milliseconds: 1500),
+  }) async {
+    final started = start(notebookId, blocked: blocked);
+    if (_loading == null) return started;
+    if (_waitedAttempt == _attempt) return peek(notebookId);
+    _waitedAttempt = _attempt;
+    return started.timeout(wait, onTimeout: () => null);
   }
 
   /// Forgotten or removed: gone from what is held.
@@ -118,12 +155,9 @@ class EarlierMemoryCache {
 }
 
 final earlierMemoryCacheProvider = Provider<EarlierMemoryCache>((ref) {
-  return EarlierMemoryCache(() async {
-    final memory = await ref.read(userGraphServiceProvider).load();
-    if (memory == null) return null;
-    // Their names go into the name map once, before any request carries them
-    // (a failure here is a failed load: nothing earlier is used).
-    await ref.read(pseudonymServiceProvider).syncGraph(memory.entities.values);
-    return memory;
-  });
+  return EarlierMemoryCache(
+    () => ref.read(userGraphServiceProvider).load(),
+    // Their names go into the name map once, before any request carries them.
+    sync: (entities) => ref.read(pseudonymServiceProvider).syncGraph(entities),
+  );
 });

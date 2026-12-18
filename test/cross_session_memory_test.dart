@@ -309,6 +309,32 @@ void main() {
           ['jo-park']);
     });
 
+    test('punctuation is a word break, and Unicode letters are kept', () {
+      expect(ids("Priya's sister called.", [named('priya', 'Priya')]),
+          ['priya']);
+      expect(ids('Priya\u2019s sister called.', [named('priya', 'Priya')]),
+          ['priya']);
+      expect(ids('Zo\u00eb called.', [named('zoe', 'Zo\u00eb')]), ['zoe']);
+      expect(ids('I saw Jos\u00e9 today.', [named('jose', 'Jos\u00e9')]),
+          ['jose']);
+      expect(ids('I saw Jos\u00e9 today.', [named('jos', 'Jos')]), isEmpty,
+          reason: 'an accent is a letter, not something to delete');
+      expect(ids('Mary-Kate came by.', [named('mary-kate', 'Mary-Kate')]),
+          ['mary-kate']);
+      expect(ids('Mary Kate came by.', [named('mary-kate', 'Mary-Kate')]),
+          ['mary-kate']);
+      expect(ids('Priya\u2014she called.', [named('priya', 'Priya')]),
+          ['priya'],
+          reason: 'an em-dash separates words');
+    });
+
+    test('the three-character floor counts letters, not bytes', () {
+      expect(ids('Zo\u00eb called.', [named('zo', 'Zo')]), isEmpty);
+      expect(ids('\u674e\u660e called.', [named('li-ming', '\u674e\u660e')]),
+          isEmpty);
+      expect(ids('Zo\u00eb called.', [named('zoe', 'Zo\u00eb')]), ['zoe']);
+    });
+
     test('one that does not fit is skipped, not the end of the list', () {
       final big = named('big', 'Big Thing', description: List.filled(400, 'word').join(' '));
       final small = named('small', 'Small Thing');
@@ -322,7 +348,14 @@ void main() {
     final austin = EarlierMemory.fromJson({
       'entities': [
         {'id': 'maya', 'name': 'Maya', 'type': 'person'},
-        {'id': 'austin', 'name': 'Austin', 'type': 'place'},
+        {
+          'id': 'austin',
+          'name': 'Austin',
+          'type': 'place',
+          'mentions': 3,
+          'firstSeen': '2026-11-02T00:00:00Z',
+          'lastSeen': '2026-11-02T00:00:00Z',
+        },
       ],
       'relations': [
         {
@@ -354,6 +387,11 @@ void main() {
       expect(declared, containsAll(['maya', 'austin', 'dayton']));
       expect(result.change.entryEntityIds, isNot(contains('austin')),
           reason: 'declared for the relation, not mentioned');
+      final austinRow =
+          result.change.entities.singleWhere((e) => e.id == 'austin');
+      expect(austinRow.mentions, 0, reason: 'not counted as a mention');
+      expect(austinRow.lastSeen, DateTime.utc(2026, 11, 2),
+          reason: 'its earlier last-seen is kept');
     });
 
     test('only Dayton is active across notebooks (user_relations rule)', () {
@@ -434,6 +472,106 @@ void main() {
       expect(cache.peek('nb-1'), isNull);
       expect(cache.peek('nb-2'), isNull);
       await second;
+    });
+
+    test('a load that lands after clear() syncs nothing and keeps nothing',
+        () async {
+      final late = Completer<EarlierMemory?>();
+      final synced = <String>[];
+      final cache = EarlierMemoryCache(
+        () => late.future,
+        sync: (entities) async => synced.addAll(entities.map((e) => e.id)),
+      );
+      final pending = cache.start('nb');
+      cache.clear();
+      late.complete(earlier);
+      expect(await pending, isNull);
+      expect(synced, isEmpty);
+      expect(cache.peek('nb'), isNull);
+    });
+
+    test('after clear() the next start loads again', () async {
+      var calls = 0;
+      final late = Completer<EarlierMemory?>();
+      final cache = EarlierMemoryCache(() {
+        calls++;
+        return calls == 1 ? late.future : Future.value(earlier);
+      });
+      unawaited(cache.start('nb'));
+      cache.clear();
+      expect(await cache.start('nb'), isNotNull);
+      expect(calls, 2);
+      late.complete(null);
+    });
+
+    test('the name map is synced once, in the load, without blocked ids',
+        () async {
+      final synced = <String>[];
+      final cache = EarlierMemoryCache(
+        () async => earlier,
+        sync: (entities) async => synced.addAll(entities.map((e) => e.id)),
+      );
+      await cache.start('nb', blocked: () => {'saint-corin'});
+      await cache.start('nb');
+      expect(synced, ['felix-navarro']);
+    });
+
+    test('a failed sync is a failed load', () async {
+      var clock = DateTime.utc(2026, 12, 1);
+      var calls = 0;
+      final cache = EarlierMemoryCache(
+        () async => earlier,
+        sync: (_) async {
+          calls++;
+          throw StateError('map');
+        },
+        now: () => clock,
+      );
+      expect(await cache.start('nb'), isNull);
+      expect(cache.peek('nb'), isNull);
+      expect(await cache.start('nb'), isNull);
+      expect(calls, 1, reason: 'backing off');
+    });
+
+    test('one deadline covers the load and the sync; a timeout backs off',
+        () async {
+      var clock = DateTime.utc(2026, 12, 1);
+      var loads = 0;
+      final hang = Completer<void>();
+      final cache = EarlierMemoryCache(
+        () async {
+          loads++;
+          return earlier;
+        },
+        sync: (_) => hang.future,
+        loadTimeout: const Duration(milliseconds: 30),
+        now: () => clock,
+        retryAfter: const Duration(seconds: 15),
+      );
+      expect(await cache.start('nb'), isNull);
+      expect(cache.peek('nb'), isNull);
+      expect(await cache.start('nb'), isNull);
+      expect(loads, 1, reason: 'the timeout is a failure: back off');
+      clock = clock.add(const Duration(seconds: 16));
+      await cache.start('nb');
+      expect(loads, 2);
+    });
+
+    test('a turn waits for a load in flight once, then uses what has landed',
+        () async {
+      final hang = Completer<EarlierMemory?>();
+      final cache = EarlierMemoryCache(() => hang.future);
+      const wait = Duration(milliseconds: 150);
+      final first = Stopwatch()..start();
+      expect(await cache.forTurn('nb', wait: wait), isNull);
+      expect(first.elapsedMilliseconds, greaterThanOrEqualTo(120));
+      final second = Stopwatch()..start();
+      expect(await cache.forTurn('nb', wait: wait), isNull);
+      expect(second.elapsedMilliseconds, lessThan(60));
+      hang.complete(earlier);
+      await Future<void>.delayed(Duration.zero);
+      expect((await cache.forTurn('nb', wait: wait))!.entities,
+          contains('felix-navarro'));
     });
 
     test('anyone blocked when it lands is left out; clear and drop work',
