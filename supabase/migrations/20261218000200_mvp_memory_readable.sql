@@ -18,6 +18,26 @@ drop trigger enc_guard on public.entity_embeddings;
 -- row any more, and an encrypted account's plaintext memory writes pass.
 
 -- 2. The guard on the conversation tables, plus the placeholder-entry switch.
+--
+--    THE PLACEHOLDER GUC (a deliberate, narrow bypass). The readable-graph
+--    half of a sealed turn goes through the existing _commit_apply_turn chain
+--    (suppression, forgotten-name redaction, caps), and that chain always
+--    inserts a plaintext journal entry. For an encrypted account this guard
+--    refuses exactly that insert. _commit_apply_turn_sealed (section 4)
+--    therefore sets the transaction-local setting lumen.placeholder_entry to
+--    'on' around that one call, with a fixed one-character placeholder text,
+--    and deletes the placeholder row and switches the setting off before it
+--    returns. What keeps this safe:
+--      * set_config(..., true) is local to the transaction: it cannot outlive
+--        the commit, and a failure rolls the row back with everything else;
+--      * only SECURITY DEFINER code in this file sets it; no API role can run
+--        arbitrary SQL, and PostgREST exposes only functions, not set_config;
+--      * the bypass is limited to INSERT on journal_entries with enc_v = 0
+--        (it opens no other table, no UPDATE, no ciphertext check), and the
+--        text of that row is the constant '.', never user text;
+--      * pgTAP (mvp_memory_readable_test.sql) checks that no placeholder row
+--        is left, that a plaintext insert is still refused right after, and
+--        that a failed sealed commit leaves nothing behind.
 create or replace function public._enc_guard()
 returns trigger
 language plpgsql

@@ -1,15 +1,23 @@
 -- pgTAP tests for the MVP conversation-encryption split (migration
--- 20261218000200): conversation text is ciphertext, memory stays readable.
---   * an encrypted account's applyTurnSealed commit stores the journal entry
---     and follow-up as ciphertext, with no plaintext copy left behind;
---   * the entities and relations it commits are readable by get_user_graph;
---   * a plaintext applyTurn, or a plaintext conversation row, is still refused;
---   * a ciphertext memory row is refused.
--- Run: supabase test db
+-- 20261218000200). Conversation text is ciphertext; memory stays readable.
+--   * applyTurnSealed: one commit stores the entry and follow-up as ciphertext
+--     (no plaintext copy, no placeholder left), the graph readable, the
+--     entry's entity and relation ids readable; a failure anywhere rolls the
+--     whole commit back; a retry returns the first answer; a stale revision
+--     conflicts; the placeholder switch does not outlive the commit;
+--   * a plaintext applyTurn or a plaintext conversation row is still refused,
+--     the placeholder notebook row is allowed, nothing with a title or text is;
+--   * get_user_graph and get_entity_mentions read the committed graph;
+--   * conversation_state is sealed; conversation_plaintext_counts counts only
+--     old plaintext rows;
+--   * rewrite_sealed_rows (Forget) is all-or-nothing and checks what it read;
+--     the server's erase and preview report the sealed rows they cannot read;
+--     auto-forget deletes sealed rows by date.
+-- Run: supabase test db (or in a rolled-back transaction, as the harness does)
 create extension if not exists pgtap;
 
 begin;
-select plan(63);
+select plan(73);
 
 insert into auth.users (id) values ('11111111-1111-1111-1111-111111111111');
 insert into public.notebooks (id, user_id, title, started_at, revision) values
@@ -260,6 +268,85 @@ update public.journal_entries set created_at = now() - interval '40 days';
 select is((public.forget_old_transcripts()->>'turns')::int, 2, 'auto-forget deletes the old sealed turns');
 select is((public.forget_old_transcripts()->>'entries')::int, 0, 'and the sealed entry went with the first run');
 select is((select count(*)::int from public.conversation_turns where turn_id = 'tr3'), 1, 'a recent sealed turn stays');
+
+-- ── applyTurnSealed: failure and atomicity ───────────────────────────────────
+reset role;
+create function public._t_sealed(p_req uuid, p_rev bigint, p_change jsonb) returns jsonb language sql as $f$
+  select public.commit_notebook('a1111111-0000-0000-0000-000000000001', p_rev, p_req, p_change)
+$f$;
+create function public._t_counts() returns jsonb language sql security definer as $f$
+  select jsonb_build_object(
+    'entries', (select count(*) from public.journal_entries where notebook_id = 'a1111111-0000-0000-0000-000000000001'),
+    'entities', (select count(*) from public.entities where notebook_id = 'a1111111-0000-0000-0000-000000000001'),
+    'follow_ups', (select count(*) from public.follow_ups where notebook_id = 'a1111111-0000-0000-0000-000000000001'),
+    'revision', (select revision from public.notebooks where id = 'a1111111-0000-0000-0000-000000000001'))
+$f$;
+grant execute on function public._t_sealed(uuid, bigint, jsonb), public._t_counts() to authenticated;
+create temp table _t_before as select public._t_counts() as c;
+grant select on _t_before to authenticated;
+set local role authenticated;
+set local request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+
+-- a follow-up under a key that is not this notebook's: the entities and the
+-- entry before it in the same commit must not survive
+select is(public._t_sealed(gen_random_uuid(), (select (c->>'revision')::bigint from _t_before),
+    jsonb_build_object('kind', 'applyTurnSealed',
+      'entry', jsonb_build_object('id', gen_random_uuid(), 'keyId', 'c1111111-0000-0000-0000-000000000001',
+        'payload', public._t_b64('c1111111-0000-0000-0000-000000000001', 300)),
+      'entities', jsonb_build_array(jsonb_build_object('id', 'newperson', 'name', 'New Person', 'type', 'person',
+        'mentions', 1, 'firstSeen', now(), 'lastSeen', now())),
+      'relations', '[]'::jsonb,
+      'followUps', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(),
+        'keyId', 'c1111111-0000-0000-0000-000000000002',
+        'payload', public._t_b64('c1111111-0000-0000-0000-000000000002', 200))))),
+  '{"status": "rejected", "code": "invalidChange"}'::jsonb,
+  'a commit whose follow-up key is not this notebook''s is rejected');
+select is(public._t_counts(), (select c from _t_before),
+  'and nothing of it remains: no entry, no placeholder, no entity, no follow-up, same revision');
+
+-- an entity over its cap is rejected before anything is written
+select is(public._t_sealed(gen_random_uuid(), (select (c->>'revision')::bigint from _t_before),
+    jsonb_build_object('kind', 'applyTurnSealed',
+      'entry', jsonb_build_object('id', gen_random_uuid(), 'keyId', 'c1111111-0000-0000-0000-000000000001',
+        'payload', public._t_b64('c1111111-0000-0000-0000-000000000001', 300)),
+      'entities', jsonb_build_array(jsonb_build_object('id', 'x', 'name', repeat('n', 201), 'type', 'person',
+        'mentions', 1, 'firstSeen', now(), 'lastSeen', now())),
+      'relations', '[]'::jsonb)),
+  '{"status": "rejected", "code": "invalidChange"}'::jsonb, 'an entity over its field limit is refused');
+select is(public._t_counts(), (select c from _t_before), 'and changes nothing');
+
+-- a retry of the same request id returns the first answer, once
+create temp table _t_req as select gen_random_uuid() as id,
+  jsonb_build_object('kind', 'applyTurnSealed',
+      'entry', jsonb_build_object('id', gen_random_uuid(), 'keyId', 'c1111111-0000-0000-0000-000000000001',
+        'payload', public._t_b64('c1111111-0000-0000-0000-000000000001', 310)),
+      'entities', jsonb_build_array(jsonb_build_object('id', 'retry', 'name', 'Retry Person', 'type', 'person',
+        'mentions', 1, 'firstSeen', now(), 'lastSeen', now())),
+      'relations', '[]'::jsonb) as change;
+grant select on _t_req to authenticated;
+create temp table _t_first as select public._t_sealed((select id from _t_req),
+  (select (c->>'revision')::bigint from _t_before), (select change from _t_req)) as r;
+grant select on _t_first to authenticated;
+select is((select r->>'status' from _t_first), 'committed', 'a fresh sealed commit is applied');
+select is(public._t_sealed((select id from _t_req), (select (c->>'revision')::bigint from _t_before), (select change from _t_req)),
+  (select r from _t_first), 'its exact retry returns the first answer verbatim');
+select is((select count(*)::int from public.entities where id = 'retry'), 1, 'and applies it once');
+
+-- the same request id with different ciphertext is refused
+select is(public._t_sealed((select id from _t_req), (select (c->>'revision')::bigint from _t_before),
+    jsonb_set((select change from _t_req), '{entry,payload}', to_jsonb(public._t_b64('c1111111-0000-0000-0000-000000000001', 320)))),
+  '{"status": "rejected", "code": "requestIdReused"}'::jsonb, 'a request id reused with other bytes is refused');
+
+-- a stale expected revision conflicts and writes nothing
+select is(public._t_sealed(gen_random_uuid(), -1,
+    jsonb_build_object('kind', 'applyTurnSealed',
+      'entry', jsonb_build_object('id', gen_random_uuid(), 'keyId', 'c1111111-0000-0000-0000-000000000001',
+        'payload', public._t_b64('c1111111-0000-0000-0000-000000000001', 300)),
+      'entities', '[]'::jsonb, 'relations', '[]'::jsonb))->>'status',
+  'conflict', 'a stale expected revision conflicts');
+
+-- the placeholder switch is off again once the commit has returned
+select is(current_setting('lumen.placeholder_entry', true), 'off', 'the placeholder switch is off after a commit');
 
 select * from finish();
 rollback;
