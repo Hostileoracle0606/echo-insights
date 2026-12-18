@@ -739,3 +739,51 @@ $$;
 revoke all on function public._forget_entity_preview_core(text) from public, anon, authenticated;
 revoke all on function public.forget_entity_preview(text) from public, anon;
 grant execute on function public.forget_entity_preview(text) to authenticated;
+
+-- 11. list_backfill_entries hands out entry TEXT for the phone to extract
+--     facts from. A sealed entry has none (and, since 4b, does carry entity
+--     ids), so it would be listed with an empty text. It is skipped instead:
+--     facts for sealed entries are recorded when they are written, not
+--     backfilled from the server. Nothing in the iOS app calls this yet.
+create or replace function public.list_backfill_entries(p_limit int default 20)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_uid uuid := public._memory_fact_uid();
+  v_cursor public.memory_backfill_progress;
+begin
+  select * into v_cursor from public.memory_backfill_progress where user_id = v_uid;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+             'entryId', j.id,
+             'notebookId', j.notebook_id,
+             'text', coalesce(j.context_text, j.text),
+             'spokenAt', j.created_at,
+             'hasFacts', exists (select 1 from public.memory_facts f where f.source_entry_id = j.id),
+             'entities', coalesce((
+               select jsonb_agg(jsonb_build_object('id', e.id, 'name', e.name, 'type', e.type) order by e.id)
+                 from public.entities e
+                where e.notebook_id = j.notebook_id and e.id = any (j.entity_ids)
+             ), '[]'::jsonb)
+           ) order by j.created_at, j.id)
+      from (
+        select je.* from public.journal_entries je
+         where je.user_id = v_uid
+           and je.enc_v = 0
+           and cardinality(coalesce(je.entity_ids, '{}'::text[])) > 0
+           and (v_cursor.user_id is null
+                or (je.created_at, je.id) > (v_cursor.last_created_at, v_cursor.last_entry_id))
+           and not exists (
+             select 1 from public.conversation_turns t
+              where t.notebook_id = je.notebook_id and t.speaker = 'assistant' and t.text = je.text
+           )
+         order by je.created_at, je.id
+         limit least(greatest(coalesce(p_limit, 20), 1), 100)
+      ) j
+  ), '[]'::jsonb);
+end;
+$$;

@@ -17,7 +17,7 @@
 create extension if not exists pgtap;
 
 begin;
-select plan(73);
+select plan(74);
 
 insert into auth.users (id) values ('11111111-1111-1111-1111-111111111111');
 insert into public.notebooks (id, user_id, title, started_at, revision) values
@@ -268,6 +268,9 @@ update public.journal_entries set created_at = now() - interval '40 days';
 select is((public.forget_old_transcripts()->>'turns')::int, 2, 'auto-forget deletes the old sealed turns');
 select is((public.forget_old_transcripts()->>'entries')::int, 0, 'and the sealed entry went with the first run');
 select is((select count(*)::int from public.conversation_turns where turn_id = 'tr3'), 1, 'a recent sealed turn stays');
+
+-- ── the backfill never hands out a sealed entry (it has no text) ─────────────
+select is(public.list_backfill_entries(), '[]'::jsonb, 'list_backfill_entries skips sealed entries');
 
 -- ── applyTurnSealed: failure and atomicity ───────────────────────────────────
 reset role;
