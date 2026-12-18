@@ -9,7 +9,7 @@
 create extension if not exists pgtap;
 
 begin;
-select plan(16);
+select plan(26);
 
 insert into auth.users (id) values ('11111111-1111-1111-1111-111111111111');
 insert into public.notebooks (id, user_id, title, started_at, revision) values
@@ -87,6 +87,47 @@ select is(public._t_try($$ insert into public.entity_embeddings (notebook_id, en
     values ('a1111111-0000-0000-0000-000000000001', 'maya', '11111111-1111-1111-1111-111111111111',
             array_fill(0.0::real, array[384])::vector, 'm', 'h') $$),
   'ok', 'a plaintext embedding is accepted for an encrypted account (embed-entities keeps working)');
+
+-- ── new users: the notebook row the app creates before the first conversation
+reset role;
+select is(public._t_try($$ insert into public.notebooks (id, user_id, title, started_at)
+    values ('a1111111-0000-0000-0000-0000000000f1', '11111111-1111-1111-1111-111111111111', 'Untitled', now()) $$),
+  'ok', 'an encrypted account can create the placeholder notebook row (no first-conversation failure)');
+select is(public._t_try($$ insert into public.notebooks (id, user_id, title, started_at)
+    values (gen_random_uuid(), '11111111-1111-1111-1111-111111111111', 'Trip to Lisbon', now()) $$),
+  '23514', 'but not one with a real title');
+select is(public._t_try($$ insert into public.notebooks (id, user_id, title, summary, started_at)
+    values (gen_random_uuid(), '11111111-1111-1111-1111-111111111111', 'Untitled', 'a summary', now()) $$),
+  '23514', 'nor one with a summary');
+select is(public._t_try($$ insert into public.notebooks (id, user_id, title, started_at, mode_context)
+    values (gen_random_uuid(), '11111111-1111-1111-1111-111111111111', 'Untitled', now(), '{"about":"my sister"}') $$),
+  '23514', 'nor one with mode text');
+select is(public._t_try($$ update public.notebooks set ended_at = now()
+    where id = 'a1111111-0000-0000-0000-0000000000f1' $$),
+  'ok', 'ending the notebook (ended_at) still works');
+select is(public._t_try($$ update public.notebooks set title = 'Lisbon'
+    where id = 'a1111111-0000-0000-0000-0000000000f1' $$),
+  '23514', 'a title cannot be written afterwards');
+
+-- ── which rows are still plaintext (the privacy-claim gate) ────────────────
+set local role authenticated;
+set local request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+select is((select (public.conversation_plaintext_counts()) - 'notebooks'),
+  '{"journal_entries": 0, "conversation_turns": 0, "follow_ups": 0, "asked_questions": 0, "session_cards": 0, "session_briefs": 0}'::jsonb,
+  'a new account has no plaintext conversation rows');
+select is((public.conversation_plaintext_counts()->>'notebooks')::int, 0,
+  'and the placeholder notebooks do not count');
+reset role;
+insert into auth.users (id) values ('33333333-3333-3333-3333-333333333333');
+insert into public.notebooks (id, user_id, title, started_at) values
+  ('a3333333-0000-0000-0000-000000000001', '33333333-3333-3333-3333-333333333333', 'Old trip', now());
+insert into public.journal_entries (user_id, notebook_id, text, created_at) values
+  ('33333333-3333-3333-3333-333333333333', 'a3333333-0000-0000-0000-000000000001', 'old words', now());
+set local role authenticated;
+set local request.jwt.claim.sub = '33333333-3333-3333-3333-333333333333';
+select is((public.conversation_plaintext_counts()->>'journal_entries')::int, 1,
+  'an account with old plaintext rows is told so (counts only)');
+select is((public.conversation_plaintext_counts()->>'notebooks')::int, 1, 'including a titled notebook');
 
 select * from finish();
 rollback;

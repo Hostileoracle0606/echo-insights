@@ -44,6 +44,23 @@ begin
        and current_setting('lumen.placeholder_entry', true) = 'on' then
       return new;
     end if;
+    -- MVP: the app creates a notebook row before the first conversation and
+    -- sets ended_at after it. That row is structure (ids, times, mode), not
+    -- conversation text, so an encrypted account may keep it readable as long
+    -- as the title is the placeholder and there is no summary or mode text.
+    -- Titles and summaries live in the sealed card instead.
+    if tg_table_name = 'notebooks' and v_encrypted is not null
+       and (tg_op = 'INSERT'
+            or new.title is distinct from old.title
+            or new.summary is distinct from old.summary
+            or new.mode_context is distinct from old.mode_context) then
+      if new.title <> 'Untitled' or new.summary is not null
+         or new.mode_context <> '{}'::jsonb then
+        raise exception 'plaintext write refused: this account is encrypted'
+          using errcode = '23514', detail = tg_table_name;
+      end if;
+      return new;
+    end if;
     if v_encrypted is not null and (tg_op = 'INSERT' or v_migrated is not null) then
       raise exception 'plaintext write refused: this account is encrypted'
         using errcode = '23514', detail = tg_table_name;
@@ -102,7 +119,9 @@ begin
 
   select coalesce(jsonb_object_agg(t.name, t.n) filter (where t.n > 0), '{}'::jsonb) into v_left
     from (
-      select 'notebooks' as name, count(*) as n from public.notebooks where user_id = v_uid and enc_v = 0
+      select 'notebooks' as name, count(*) as n from public.notebooks
+         where user_id = v_uid and enc_v = 0
+           and (title <> 'Untitled' or summary is not null or mode_context <> '{}'::jsonb)
       union all select 'journal_entries', count(*) from public.journal_entries where user_id = v_uid and enc_v = 0
       union all select 'conversation_turns', count(*) from public.conversation_turns where user_id = v_uid and enc_v = 0
       union all select 'follow_ups', count(*) from public.follow_ups where user_id = v_uid and enc_v = 0
@@ -324,3 +343,37 @@ $$;
 
 revoke all on function public.commit_notebook(uuid, bigint, uuid, jsonb) from public, anon;
 grant execute on function public.commit_notebook(uuid, bigint, uuid, jsonb) to authenticated;
+
+-- 6. Which of this account's conversation rows are still plaintext (counts
+--    only). The app keeps the privacy claim off until every count is zero and
+--    the account is flagged encrypted (accounts that wrote conversations
+--    before the MVP have old plaintext rows; LM-106, the in-place migration, is
+--    not built). Read-only: unlike mark_account_migrated it changes nothing.
+--    conversation_state is counted from section 9 on.
+create or replace function public.conversation_plaintext_counts()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null then
+    raise exception 'sign in required' using errcode = '28000';
+  end if;
+  return jsonb_build_object(
+    'notebooks', (select count(*) from public.notebooks
+                   where user_id = v_uid and enc_v = 0
+                     and (title <> 'Untitled' or summary is not null or mode_context <> '{}'::jsonb)),
+    'journal_entries', (select count(*) from public.journal_entries where user_id = v_uid and enc_v = 0),
+    'conversation_turns', (select count(*) from public.conversation_turns where user_id = v_uid and enc_v = 0),
+    'follow_ups', (select count(*) from public.follow_ups where user_id = v_uid and enc_v = 0),
+    'asked_questions', (select count(*) from public.asked_questions where user_id = v_uid and enc_v = 0),
+    'session_cards', (select count(*) from public.session_cards where user_id = v_uid and enc_v = 0),
+    'session_briefs', (select count(*) from public.session_briefs where user_id = v_uid and enc_v = 0));
+end;
+$$;
+revoke all on function public.conversation_plaintext_counts() from public, anon;
+grant execute on function public.conversation_plaintext_counts() to authenticated;

@@ -102,6 +102,36 @@ class KeySetupService {
     }
   }
 
+  /// How many conversation rows are still stored in the clear, by table
+  /// (`conversation_plaintext_counts`: counts only, changes nothing).
+  Future<Map<String, int>> plaintextCounts() async {
+    final data = await _rpc('conversation_plaintext_counts');
+    if (data is! Map) {
+      throw const FormatException('Invalid conversation_plaintext_counts');
+    }
+    return {
+      for (final e in data.entries) '${e.key}': (e.value as num).toInt(),
+    };
+  }
+
+  /// Whether the privacy claim "your conversations are encrypted" is true for
+  /// this account right now: this phone holds the keys, the account is flagged
+  /// encrypted, and no conversation row is left in the clear. Anything unknown
+  /// (offline, locked phone) is false: the claim is never shown on a guess.
+  ///
+  /// Accounts that wrote conversations before the MVP have old plaintext rows
+  /// and stay false until those are deleted (see docs/security/admin-access.md,
+  /// "Accounts from before the MVP"); LM-106 (in-place migration) is not built.
+  Future<bool> conversationsEncrypted() async {
+    try {
+      if (await status() != KeyStatus.ready) return false;
+      final counts = await plaintextCounts();
+      return counts.values.every((n) => n == 0);
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// The account's key bundle, for the phrase entry screen; null when none.
   Future<KeyBundle?> fetchBundle() async {
     final row = await _readBundle();

@@ -13,6 +13,16 @@ class _Server {
   Map<String, dynamic>? bundleRow;
   final calls = <String>[];
   final suppressionKeys = <Map<String, dynamic>>[];
+  Map<String, dynamic> plaintext = {
+    'notebooks': 0,
+    'journal_entries': 0,
+    'conversation_turns': 0,
+    'follow_ups': 0,
+    'asked_questions': 0,
+    'session_cards': 0,
+    'session_briefs': 0,
+    'conversation_state': 0,
+  };
 
   Future<Object?> rpc(String fn, [Map<String, dynamic>? p]) async {
     calls.add(fn);
@@ -29,6 +39,8 @@ class _Server {
       case 'put_wrapped_key':
         suppressionKeys.add(p!);
         return {'status': 'saved'};
+      case 'conversation_plaintext_counts':
+        return plaintext;
       case 'enable_account_encryption':
         bundleRow!['encrypted_at'] = '2026-12-18T00:00:00Z';
         return {'status': 'encrypted'};
@@ -122,5 +134,36 @@ void main() {
     final svc = KeySetupService(
         keys: other, rpc: server.rpc, readBundle: server.read, userId: () => _user);
     expect(await svc.status(), KeyStatus.needsRestore);
+  });
+
+  group('the privacy claim (accounts with old plaintext rows)', () {
+    test('on for a new account: keys here, flagged, nothing left in the clear',
+        () async {
+      await service.upload(await keys.createAccountKeys(_user));
+      expect(await service.conversationsEncrypted(), isTrue);
+    });
+
+    test('off for an account that still has old plaintext rows, with counts',
+        () async {
+      await service.upload(await keys.createAccountKeys(_user));
+      server.plaintext = {...server.plaintext, 'journal_entries': 3};
+      expect(await service.conversationsEncrypted(), isFalse);
+      expect((await service.plaintextCounts())['journal_entries'], 3);
+    });
+
+    test('off when the keys are missing, and when the check cannot be made',
+        () async {
+      expect(await service.conversationsEncrypted(), isFalse);
+      await service.upload(await keys.createAccountKeys(_user));
+      final offline = KeySetupService(
+          keys: keys,
+          rpc: (fn, [p]) async => fn == 'conversation_plaintext_counts'
+              ? throw StateError('offline')
+              : server.rpc(fn, p),
+          readBundle: server.read,
+          userId: () => _user);
+      expect(await offline.conversationsEncrypted(), isFalse,
+          reason: 'unknown means no claim');
+    });
   });
 }

@@ -24,6 +24,15 @@ So memory notes are readable by anyone with production database access. That is 
 
 Privacy copy may say conversations are encrypted on the phone and that access to memory notes is locked and logged. It must not say Lumen cannot read memory notes, and it must not say the operator cannot technically reach them: this lock is a rule plus logging, not a technical barrier (see "Honest limits").
 
+### Accounts from before the MVP
+
+An account that wrote conversations before this build has old rows stored in the clear (journal entries, transcript turns, cards, briefs, follow-ups, session state). LM-106 (migrating them in place) is **not built**. The app detects these accounts and keeps the privacy claim off for them:
+
+- The check is `conversation_plaintext_counts()` (counts per table, read-only) plus the key state: this phone holds the keys, `key_bundles.encrypted_at` is set, and every count is zero. Anything unknown counts as "off".
+- New conversations are encrypted as soon as the account has keys (the first-conversation setup flags the account), so the old rows stop growing; they are not rewritten.
+- **To reset an account**, delete the old conversations: in the app, delete each old session (it calls `delete_notebook`, which removes the session's turns, entries, card, state and the keys that sealed it), or delete the account. When the counts reach zero the claim turns on by itself. Memory notes (people, places, facts) built from a deleted session go with it unless another session also backs them.
+- Do not run SQL against the user's tables to "convert" rows by hand; that is rule 1 below.
+
 ## Who can reach production data
 
 Production Supabase project ref: `bjoevzvsdlhlcjywpyfx`.

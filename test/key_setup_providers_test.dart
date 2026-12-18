@@ -96,7 +96,7 @@ ProviderContainer _container(_Backend backend, KeyManager keys) {
   final container = ProviderContainer(overrides: [
     supabaseClientProvider.overrideWithValue(backend.client),
     keyManagerProvider.overrideWithValue(keys),
-    authProvider.overrideWith((ref) => Stream.value(User(
+    authProvider.overrideWith((ref) => Stream.value(const User(
           id: _userId,
           appMetadata: const {},
           userMetadata: const {},

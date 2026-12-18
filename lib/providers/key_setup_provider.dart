@@ -44,3 +44,14 @@ class KeyStatusNotifier extends AsyncNotifier<KeyStatus> {
 
 final keyStatusProvider =
     AsyncNotifierProvider<KeyStatusNotifier, KeyStatus>(KeyStatusNotifier.new);
+
+/// Whether "your conversations are encrypted" may be said for this account
+/// (item 3 and 8): keys here, flagged, and no old plaintext rows. False while
+/// unknown.
+final conversationsEncryptedProvider = FutureProvider<bool>((ref) async {
+  final user = ref.watch(authProvider).valueOrNull;
+  if (user == null) return false;
+  // Re-asked after setup or a restore.
+  ref.watch(keyStatusProvider);
+  return ref.read(keySetupServiceProvider).conversationsEncrypted();
+});
