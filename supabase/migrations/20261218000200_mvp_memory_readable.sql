@@ -166,6 +166,18 @@ begin
     if jsonb_typeof(p_change->'entry') is distinct from 'object' then
       raise exception 'entry must be an object' using errcode = '22023';
     end if;
+    if jsonb_typeof(coalesce(p_change->'entry'->'entityIds', '[]'::jsonb)) <> 'array'
+       or jsonb_typeof(coalesce(p_change->'entry'->'relationIds', '[]'::jsonb)) <> 'array'
+       or jsonb_array_length(coalesce(p_change->'entry'->'entityIds', '[]'::jsonb)) > 100
+       or jsonb_array_length(coalesce(p_change->'entry'->'relationIds', '[]'::jsonb)) > 100
+       or exists (select 1 from jsonb_array_elements(
+              coalesce(p_change->'entry'->'entityIds', '[]'::jsonb)
+              || coalesce(p_change->'entry'->'relationIds', '[]'::jsonb)) e
+            where jsonb_typeof(e) is distinct from 'string'
+               or char_length(e #>> '{}') not between 1 and 200) then
+      raise exception 'entry ids must be at most 100 ids of 1 to 200 characters each'
+        using errcode = '22023';
+    end if;
     perform public._commit_check_caps_enc(jsonb_build_object(
       'kind', 'putEncrypted',
       'entries', jsonb_build_array(p_change->'entry'),
@@ -212,10 +224,38 @@ begin
   v_placeholder := (v_result->'ids'->>'entryId')::uuid;
   delete from public.journal_entries where id = v_placeholder and enc_v = 0;
   perform public._commit_put_encrypted(p_notebook_id, p_uid, v_enc);
+  -- The entry's readable links (4b): only ids that exist in this notebook now
+  -- (suppressed ones are gone), so a dangling id never reaches the row.
+  update public.journal_entries je
+     set entity_ids = coalesce((
+           select array_agg(distinct x) from jsonb_array_elements_text(
+             coalesce(p_change->'entry'->'entityIds', '[]'::jsonb)) x
+            where exists (select 1 from public.entities e
+                           where e.notebook_id = p_notebook_id and e.user_id = p_uid and e.id = x)), '{}'),
+         relation_ids = coalesce((
+           select array_agg(distinct x) from jsonb_array_elements_text(
+             coalesce(p_change->'entry'->'relationIds', '[]'::jsonb)) x
+            where exists (select 1 from public.relations r
+                           where r.notebook_id = p_notebook_id and r.user_id = p_uid and r.id = x)), '{}')
+   where je.id = (p_change->'entry'->>'id')::uuid and je.user_id = p_uid
+     and je.notebook_id = p_notebook_id;
   return jsonb_set(v_result, '{ids,entryId}', to_jsonb(p_change->'entry'->>'id'));
 end;
 $$;
 revoke all on function public._commit_apply_turn_sealed(uuid, uuid, jsonb) from public, anon, authenticated;
+
+-- 4b. Mentions: a sealed journal entry keeps readable entity_ids and
+--     relation_ids (the graph is readable by design), so get_entity_mentions
+--     and retrieve-memory can still say WHEN and in which session an entity
+--     came up. Only the words are sealed: text stays '' (the excerpt of a
+--     sealed entry is empty, and quotes skip it).
+alter table public.journal_entries drop constraint journal_entries_enc_shape;
+alter table public.journal_entries add constraint journal_entries_enc_shape check (
+  (enc_v = 0 and key_id is null and payload is null)
+  or (enc_v = 1 and key_id is not null and payload is not null
+      and public._enc_envelope_ok(payload, public._enc_cap('entry'))
+      and key_id = public._enc_envelope_key(payload)
+      and text = '' and context_text is null));
 
 -- 5. commit_notebook with the new kind.
 -- commit_notebook: same signature, lock, revision check and ledger as before.

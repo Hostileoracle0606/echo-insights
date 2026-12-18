@@ -88,6 +88,19 @@ void main() {
           reason: 'ids are the name slugs again, so user_entities merges by id');
     });
 
+    test('the sealed entry carries readable entity and relation ids, no words',
+        () async {
+      final phone = await SealedPhone.create();
+      final merged = merge(JournalState.empty(), _turnText, _patch,
+          readableIds: true);
+      await phone.commit(merged.change);
+      final sent = jsonDecode(phone.server.bodies.first)['p_change']['entry']
+          as Map<String, dynamic>;
+      expect(sent['entityIds'], unorderedEquals(['zebulon-quartz', 'fernhill-market']));
+      expect(sent['relationIds'], ['zebulon-quartz__works_at__fernhill-market']);
+      expect(jsonEncode(sent), isNot(contains('Saturday')));
+    });
+
     test('every envelope passes the server\'s shape rules and its cap', () async {
       final phone = await SealedPhone.create();
       await phone.commit(merge(JournalState.empty(), _turnText, _patch).change);

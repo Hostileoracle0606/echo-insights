@@ -349,6 +349,11 @@ class GraphSealer implements NotebookSealer, TurnSealer, StateSealer {
         'payload': await _seal(keyId, user, notebookId, entryTable, entryId,
             entryFieldSet, entryPayload(entry)),
         'createdAt': _iso(at),
+        // The graph is readable by design, so the entry's links to it are too
+        // (get_entity_mentions: when and in which session an entity came up).
+        // The words stay inside the payload.
+        'entityIds': change.entryEntityIds,
+        'relationIds': change.entryRelationIds,
       },
       'entities': readable['entities'],
       'relations': readable['relations'],

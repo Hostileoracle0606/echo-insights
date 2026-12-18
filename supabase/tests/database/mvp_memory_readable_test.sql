@@ -9,7 +9,7 @@
 create extension if not exists pgtap;
 
 begin;
-select plan(35);
+select plan(42);
 
 insert into auth.users (id) values ('11111111-1111-1111-1111-111111111111');
 insert into public.notebooks (id, user_id, title, started_at, revision) values
@@ -46,7 +46,9 @@ select is(
       'kind', 'applyTurnSealed',
       'entry', jsonb_build_object('id', 'd1111111-0000-0000-0000-000000000001',
         'keyId', 'c1111111-0000-0000-0000-000000000001',
-        'payload', public._t_b64('c1111111-0000-0000-0000-000000000001', 300)),
+        'payload', public._t_b64('c1111111-0000-0000-0000-000000000001', 300),
+        'entityIds', jsonb_build_array('maya', 'lisbon', 'ghost'),
+        'relationIds', jsonb_build_array('maya__lives_in__lisbon')),
       'entities', jsonb_build_array(
         jsonb_build_object('id', 'maya', 'name', 'Maya', 'type', 'person', 'description', 'sister',
           'mentions', 1, 'firstSeen', now(), 'lastSeen', now()),
@@ -87,6 +89,27 @@ select is(public._t_try($$ insert into public.entity_embeddings (notebook_id, en
     values ('a1111111-0000-0000-0000-000000000001', 'maya', '11111111-1111-1111-1111-111111111111',
             array_fill(0.0::real, array[384])::vector, 'm', 'h') $$),
   'ok', 'a plaintext embedding is accepted for an encrypted account (embed-entities keeps working)');
+
+-- ── mentions: a sealed entry keeps readable links, never words ──────────────
+select is((select entity_ids from public.journal_entries), array['lisbon', 'maya'],
+  'the sealed entry keeps the ids of entities that exist (a made-up id is dropped)');
+select is((select relation_ids from public.journal_entries), array['maya__lives_in__lisbon'],
+  'and its relation ids');
+select is((select text from public.journal_entries), '', 'with no text beside them');
+select is(public.get_entity_mentions('maya')->>'total', '1', 'get_entity_mentions finds the sealed entry for the entity');
+select is(public.get_entity_mentions('maya')->'mentions'->0->>'excerpt', '',
+  'its excerpt is empty (the words are sealed)');
+select is(public.get_entity_mentions('lisbon')->'mentions'->0->>'notebookId', 'a1111111-0000-0000-0000-000000000001',
+  'and says which session it was');
+select is(
+  public.commit_notebook('a1111111-0000-0000-0000-000000000001',
+    (select revision from public.notebooks where id = 'a1111111-0000-0000-0000-000000000001'), gen_random_uuid(),
+    jsonb_build_object('kind', 'applyTurnSealed',
+      'entry', jsonb_build_object('id', gen_random_uuid(), 'keyId', 'c1111111-0000-0000-0000-000000000001',
+        'payload', public._t_b64('c1111111-0000-0000-0000-000000000001', 300),
+        'entityIds', (select jsonb_agg('e' || g) from generate_series(1, 101) g)),
+      'entities', '[]'::jsonb, 'relations', '[]'::jsonb)),
+  '{"status": "rejected", "code": "invalidChange"}'::jsonb, 'more than 100 entry ids is refused');
 
 -- ── new users: the notebook row the app creates before the first conversation
 reset role;
