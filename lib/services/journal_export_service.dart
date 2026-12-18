@@ -17,12 +17,19 @@ class JournalExportService {
   /// The caller's notebook ids, newest first.
   final Future<List<String>> Function() _listNotebookIds;
 
+  /// Puts the words of sealed rows back (LM-97): the phone opens them. Null
+  /// for an account with nothing sealed (tests).
+  final Future<Map<String, dynamic>> Function(Map<String, dynamic> chunk)?
+      _unseal;
+
   const JournalExportService({
     required Future<dynamic> Function(String, Map<String, dynamic>) rpc,
     required Future<List<String>> Function() listNotebookIds,
     this.chunkSize = 10,
+    Future<Map<String, dynamic>> Function(Map<String, dynamic> chunk)? unseal,
   }) : _rpc = rpc,
-       _listNotebookIds = listNotebookIds;
+       _listNotebookIds = listNotebookIds,
+       _unseal = unseal;
 
   final int chunkSize;
 
@@ -43,7 +50,12 @@ class JournalExportService {
         i + chunkSize > ids.length ? ids.length : i + chunkSize,
       );
       final data = await _rpc('export_my_data', {'p_notebook_ids': chunk});
-      final part = JournalExport.fromJson(data as Map<String, dynamic>);
+      final unseal = _unseal;
+      final part = JournalExport.fromJson(
+        unseal == null
+            ? data as Map<String, dynamic>
+            : await unseal(data as Map<String, dynamic>),
+      );
       first ??= part;
       notebooks.addAll(part.notebooks);
       onProgress?.call(notebooks.length.clamp(0, ids.length), ids.length);
