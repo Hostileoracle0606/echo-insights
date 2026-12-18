@@ -77,8 +77,8 @@ Every string has the user's known names replaced by stand-ins on the device
 (the name map, LM-55). `turns` is the conversation, oldest first; `previous`
 is the stored brief (or `null`); `followUps`, `questions` and `topEntities` are
 what v1 reads from `follow_ups`, `entities` and `user_entities`. The runtime
-reads none of those from the database, still runs `redact_forgotten_text` over
-all of it (a forgotten name has left the map), and reads `notebooks` and
+reads none of those from the database, still runs `redact_suppressed_text` over
+all of it (a forgotten or removed name has left the map), and reads `notebooks` and
 `session_briefs` for ownership and the "Repeated and late calls" rules.
 `sourceRevision` (optional) is the notebook revision the app read before the
 transcript; the brief is for the lower of it and the notebook's.
