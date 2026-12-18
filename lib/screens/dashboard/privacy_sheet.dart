@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../providers/export_provider.dart';
+import '../../providers/key_setup_provider.dart';
 import '../../providers/quiet_mode_provider.dart';
 import '../../security/app_lock_provider.dart';
 import '../../theme/lumen_colors.dart';
@@ -235,7 +236,18 @@ class _PrivacySheetState extends ConsumerState<PrivacySheet> {
                 style: small,
               ),
               trailing: Icon(Icons.chevron_right, color: colors.ink),
-              onTap: () => showWhoHearsYou(context),
+              onTap: () async {
+                // The draft line needs keys here, the account flagged
+                // encrypted and no old plaintext rows (draft_copy.dart).
+                var encrypted = false;
+                try {
+                  encrypted =
+                      await ref.read(conversationsEncryptedProvider.future);
+                } catch (_) {}
+                if (!context.mounted) return;
+                await showWhoHearsYou(context,
+                    conversationsEncrypted: encrypted);
+              },
             ),
             ListTile(
               key: const Key('deleteAccountTile'),

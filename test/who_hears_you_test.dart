@@ -121,11 +121,44 @@ Future<void> _tapMic(WidgetTester tester) async {
 
 void main() {
   group('the screen', () {
-    testWidgets('shows the MVP privacy line, labelled as draft copy', (t) async {
-      await _pumpScreen(t, const WhoHearsYouScreen());
+    testWidgets('shows the MVP privacy lines, labelled draft, only for an '
+        'encrypted account', (t) async {
+      await _pumpScreen(t, const WhoHearsYouScreen(conversationsEncrypted: true));
       expect(find.byKey(const Key('draftPrivacyNote')), findsOneWidget);
       expect(find.text(draftPrivacyLabel.toUpperCase()), findsOneWidget);
-      expect(find.text(draftPrivacyLine), findsOneWidget);
+      for (final line in draftPrivacyLines) {
+        expect(find.text(line), findsOneWidget);
+      }
+    });
+
+    testWidgets('no draft line while keys are missing or old plaintext rows '
+        'remain', (t) async {
+      await _pumpScreen(t, const WhoHearsYouScreen());
+      expect(find.byKey(const Key('draftPrivacyNote')), findsNothing);
+    });
+
+    test('the draft is off in a release build until the owner approves it', () {
+      expect(
+          showDraftPrivacyCopy(conversationsEncrypted: true, releaseMode: true),
+          isFalse);
+      expect(
+          showDraftPrivacyCopy(
+              conversationsEncrypted: true, releaseMode: true, approved: true),
+          isTrue);
+      expect(
+          showDraftPrivacyCopy(
+              conversationsEncrypted: false, releaseMode: true, approved: true),
+          isFalse,
+          reason: 'approval never overrides a missing key');
+      expect(ownerApprovedPrivacyCopy, isFalse);
+    });
+
+    test('the draft says what is processed, what is readable and that the live '
+        'voice path is unchanged', () {
+      final all = draftPrivacyLines.join(' ');
+      expect(all, contains('servers and by Google'));
+      expect(all, contains('stored readable'));
+      expect(all, contains('live voice conversation'));
     });
 
     testWidgets('names every party, with the "today" Google line', (t) async {

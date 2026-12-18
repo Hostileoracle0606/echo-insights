@@ -10,11 +10,15 @@ import '../../theme/lumen_text.dart';
 Future<bool> showWhoHearsYou(
   BuildContext context, {
   bool firstTime = false,
+  bool conversationsEncrypted = false,
 }) async {
   final go = await Navigator.of(context).push<bool>(
     MaterialPageRoute(
       fullscreenDialog: true,
-      builder: (_) => WhoHearsYouScreen(firstTime: firstTime),
+      builder: (_) => WhoHearsYouScreen(
+        firstTime: firstTime,
+        conversationsEncrypted: conversationsEncrypted,
+      ),
     ),
   );
   return go ?? false;
@@ -27,12 +31,18 @@ class WhoHearsYouScreen extends StatelessWidget {
   const WhoHearsYouScreen({
     super.key,
     this.firstTime = false,
+    this.conversationsEncrypted = false,
     this.paidTierVerified = claims.paidTierVerified,
     this.supabaseEncryptionVerified = claims.supabaseEncryptionVerified,
     this.shipped = claims.shipped,
   });
 
   final bool firstTime;
+
+  /// This account's keys are here, it is flagged encrypted and no old
+  /// plaintext row is left (see draft_copy.dart): the only time the draft line
+  /// may show.
+  final bool conversationsEncrypted;
   final bool paidTierVerified;
   final bool supabaseEncryptionVerified;
   final Set<claims.PrivacyFeature> shipped;
@@ -85,7 +95,8 @@ class WhoHearsYouScreen extends StatelessWidget {
             const SizedBox(height: 8),
             Text(claims.reachClaim, style: body),
             const SizedBox(height: 20),
-            if (draft.showDraftPrivacyCopy) ...[
+            if (draft.showDraftPrivacyCopy(
+                conversationsEncrypted: conversationsEncrypted)) ...[
               DraftPrivacyNote(style: body),
               const SizedBox(height: 20),
             ],
@@ -163,8 +174,10 @@ class DraftPrivacyNote extends StatelessWidget {
             style: style.copyWith(
                 fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0.6),
           ),
-          const SizedBox(height: 6),
-          Text(draft.draftPrivacyLine, style: style),
+          for (final line in draft.draftPrivacyLines) ...[
+            const SizedBox(height: 6),
+            Text(line, style: style),
+          ],
         ],
       ),
     );

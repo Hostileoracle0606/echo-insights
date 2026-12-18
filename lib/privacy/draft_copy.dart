@@ -1,25 +1,45 @@
+import 'package:flutter/foundation.dart' show kReleaseMode;
+
 /// DRAFT privacy copy for the owner to approve in review (MVP conversation
 /// encryption, 2026-12-18). Not final wording and not yet approved.
 ///
 /// Why this lives in its own file: test/privacy_copy_test.dart bans phrases
 /// such as "can't read" in the shipped claims files on purpose, so a claim of
 /// that strength is only allowed through an explicit review. To approve it:
-/// move the line into `privacy_claims.dart`, add the matching exemption to
-/// that test, and delete this file and [DraftPrivacyNote].
+/// move the lines into `privacy_claims.dart`, add the matching exemption to
+/// that test, set [ownerApprovedPrivacyCopy], and delete [DraftPrivacyNote].
 ///
-/// What the line rests on (see docs/security/admin-access.md, "Founder access
-/// lock"): conversations are sealed on the phone; memory notes stay readable
-/// by the server so Lumen can search them, with access locked by rule and
-/// logged by hand. The "locked and logged" half is procedural, not a technical
-/// barrier, and the existing claims keep saying so.
-library;
+/// What the lines rest on (docs/security/admin-access.md, "Founder access
+/// lock"): conversations are sealed on the phone and stored as ciphertext; each
+/// turn is still processed briefly by our servers and Google to build memory,
+/// cards and briefs (docs/security/ai-processing.md); memory of people, places
+/// and facts is stored readable so search works; access to it is locked by
+/// rule and logged by hand, not stopped technically.
 
-/// Shown until the owner approves or replaces it.
-const bool showDraftPrivacyCopy = true;
+/// Flip to true only when the owner has approved the wording below. Until then
+/// the draft is shown in debug and profile builds and never in a release build.
+const bool ownerApprovedPrivacyCopy = false;
+
+/// Whether the line may be shown. It needs three things: the account's keys are
+/// on this phone, the account is flagged encrypted and no old plaintext row is
+/// left ([conversationsEncrypted], from `KeySetupService.conversationsEncrypted`),
+/// and either the owner approved the copy or this is not a release build.
+bool showDraftPrivacyCopy({
+  required bool conversationsEncrypted,
+  bool releaseMode = kReleaseMode,
+  bool approved = ownerApprovedPrivacyCopy,
+}) =>
+    conversationsEncrypted && (approved || !releaseMode);
 
 const draftPrivacyLabel = 'Draft copy, awaiting owner approval';
 
-const draftPrivacyLine =
-    "Your conversations are encrypted on your phone, so we can't read them. "
-    'Lumen keeps short memory notes on our servers so it can remember you; we '
-    "don't look at them, and access is locked and logged.";
+const draftPrivacyLines = <String>[
+  'Your conversations are stored encrypted, with a key that only your '
+      'devices hold.',
+  'To build memory, cards and briefs, each turn is processed briefly by our '
+      'servers and by Google, with names swapped out first.',
+  'The memory of people, places and facts is stored readable on our servers '
+      'so search works. Access to it is locked and logged.',
+  'The live voice conversation itself goes to Google as before. That has not '
+      'changed.',
+];
