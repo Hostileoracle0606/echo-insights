@@ -452,7 +452,9 @@ SessionBrief _briefAbout(String line, List<String> focus, String thread) =>
       focus: focus,
       openingThread: thread,
       openingLine: line,
-      createdAt: DateTime.utc(2026, 11, 7, 9),
+      // Fresh relative to today: briefs go stale after 21 days, so a fixed
+      // date would make this fixture expire.
+      createdAt: DateTime.now().subtract(const Duration(hours: 1)),
       playedAt: null,
       pcm: Uint8List(24000),
       sampleRate: 24000,
