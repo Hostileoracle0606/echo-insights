@@ -18,6 +18,7 @@ import 'package:lumen/logic/turn_state.dart';
 import 'package:lumen/models/entity.dart';
 import 'package:lumen/models/graph_patch.dart';
 import 'package:lumen/models/journal_state.dart';
+import 'package:lumen/services/conversation_state_service.dart';
 import 'package:lumen/services/notebook_commit_service.dart';
 import 'package:lumen/services/transcript_store.dart';
 
@@ -48,6 +49,7 @@ void main() {
     'big change for the family',
     'feel about',
     'visited Lisbon',
+    'the move to Lisbon',
   ];
 
   Future<SealedPhone> savedConversation() async {
@@ -74,6 +76,11 @@ void main() {
           question: _askedText, targetEntityIds: []),
     );
     await phone.commit(merged.change);
+    await ConversationStateService(phone.server.supabase, sealer: phone.sealer)
+        .save(notebookId, {
+      'openThreads': ['the move to Lisbon'],
+      'note': 'told me she is moving to Lisbon',
+    });
     return phone;
   }
 
@@ -88,6 +95,7 @@ void main() {
         'journal_entries',
         'follow_ups',
         'asked_questions',
+        'conversation_state',
       ])
         table: phone.server.tables[table],
     });
@@ -101,6 +109,7 @@ void main() {
       'journal_entries',
       'follow_ups',
       'asked_questions',
+      'conversation_state',
     ]) {
       expect(phone.server.tables[table], isNotEmpty, reason: table);
       for (final row in phone.server.tables[table]!.values) {
@@ -108,6 +117,20 @@ void main() {
         expect(row['text'] ?? '', '', reason: '$table row carries no text');
       }
     }
+  });
+
+  test('the session state reads back, and a plaintext save is refused',
+      () async {
+    final phone = await savedConversation();
+    final service =
+        ConversationStateService(phone.server.supabase, sealer: phone.sealer);
+    expect((await service.load(notebookId))!['openThreads'],
+        ['the move to Lisbon']);
+    // Without a sealer the plaintext RPC is used, and the server refuses it.
+    await expectLater(
+        ConversationStateService(phone.server.supabase)
+            .save(notebookId, {'note': 'plain'}),
+        throwsA(anything));
   });
 
   test('the guard has teeth: a plaintext transcript store is caught', () async {

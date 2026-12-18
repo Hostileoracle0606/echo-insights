@@ -377,3 +377,132 @@ end;
 $$;
 revoke all on function public.conversation_plaintext_counts() from public, anon;
 grant execute on function public.conversation_plaintext_counts() to authenticated;
+
+-- 9. conversation_state (EC-04 session state) is sealed on the phone.
+--    The state record holds what Lumen carries between turns of one
+--    conversation (topics, open threads), so it is conversation text. A
+--    ciphertext row keeps state = '{}' and carries key_id and payload.
+--    _enc_cap gains two kinds: 'conversation_state' (8 KB of JSON, as the old
+--    cap) and 'forget_rewrite' (a rewritten entry or turn, section 10).
+create or replace function public._enc_cap(p_kind text)
+returns int
+language sql
+immutable
+parallel safe
+set search_path = pg_catalog, pg_temp
+as $$
+  select case p_kind
+    when 'turn'           then 20000 * 4 + 45
+    when 'entry'          then (8000 + 100 * 64) * 4 + 45
+    when 'entity'         then (200 + 2000 + 20 * 500 + 8192) * 4 + 45
+    when 'relation'       then (200 + 2 * 200 + 4096) * 4 + 45
+    when 'follow_up'      then (1000 + 1000 + 50 * 200) * 4 + 45
+    when 'asked_question' then (1000 + 50 * 200) * 4 + 45
+    when 'notebook'       then (1000 + 1000 + 4096 + 64) * 4 + 45
+    when 'brief'          then (10 * 500 + 1000 + 160) * 4 + 45
+    when 'forget_entry'   then 4096 * 4 + 45
+    when 'card'           then 65536 + 45
+    when 'brief_audio'    then 2097152 + 45
+    when 'embedding'      then 2048 + 45
+    when 'conversation_state' then 8192 * 4 + 45
+    when 'forget_rewrite' then 8000 * 4 + 45
+  end;
+$$;
+
+alter table public.conversation_state
+  add column enc_v smallint not null default 0,
+  add column key_id uuid,
+  add column payload bytea;
+alter table public.conversation_state add constraint conversation_state_enc_shape check (
+  (enc_v = 0 and key_id is null and payload is null)
+  or (enc_v = 1 and key_id is not null and payload is not null
+      and public._enc_envelope_ok(payload, public._enc_cap('conversation_state'))
+      and key_id = public._enc_envelope_key(payload)
+      and state = '{}'::jsonb));
+create trigger enc_guard before insert or update on public.conversation_state
+  for each row execute function public._enc_guard('notebook');
+
+create or replace function public.save_conversation_state_enc(
+  p_notebook_id uuid, p_key_id uuid, p_payload bytea
+) returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_uid uuid := public._memory_fact_uid();
+begin
+  perform public._enc_check_payload(p_payload, p_key_id, 'conversation_state', 'state');
+  if not exists (select 1 from public.notebooks n where n.id = p_notebook_id and n.user_id = v_uid) then
+    raise exception 'unknown notebook' using errcode = '22023';
+  end if;
+  if not public._enc_key_ok(v_uid, p_key_id, 'notebook', p_notebook_id) then
+    raise exception 'unknown key' using errcode = '22023';
+  end if;
+  insert into public.conversation_state (notebook_id, user_id, state, updated_at, enc_v, key_id, payload)
+  values (p_notebook_id, v_uid, '{}'::jsonb, now(), 1, p_key_id, p_payload)
+  on conflict (notebook_id) do update
+    set state = '{}'::jsonb, updated_at = excluded.updated_at,
+        enc_v = 1, key_id = excluded.key_id, payload = excluded.payload
+    where public.conversation_state.user_id = v_uid;
+end;
+$$;
+revoke all on function public.save_conversation_state_enc(uuid, uuid, bytea) from public, anon;
+grant execute on function public.save_conversation_state_enc(uuid, uuid, bytea) to authenticated;
+
+-- The plaintext save is refused for an encrypted account (the guard covers a
+-- new row; this covers overwriting an old plaintext row).
+create or replace function public.save_conversation_state(p_notebook_id uuid, p_state jsonb)
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_uid uuid := public._memory_fact_uid();
+begin
+  if public._account_encrypted(v_uid) then
+    raise exception 'plaintext write refused: this account is encrypted'
+      using errcode = '23514', detail = 'conversation_state';
+  end if;
+  if jsonb_typeof(p_state) is distinct from 'object' or pg_column_size(p_state) > 8192 then
+    raise exception 'state must be an object of at most 8 KB' using errcode = '22023';
+  end if;
+  if not exists (select 1 from public.notebooks n where n.id = p_notebook_id and n.user_id = v_uid) then
+    raise exception 'unknown notebook' using errcode = '22023';
+  end if;
+  insert into public.conversation_state (notebook_id, user_id, state, updated_at)
+  values (p_notebook_id, v_uid, p_state, now())
+  on conflict (notebook_id) do update
+    set state = excluded.state, updated_at = excluded.updated_at
+    where public.conversation_state.user_id = v_uid;
+end;
+$$;
+
+-- conversation_plaintext_counts also counts the state rows.
+create or replace function public.conversation_plaintext_counts()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null then
+    raise exception 'sign in required' using errcode = '28000';
+  end if;
+  return jsonb_build_object(
+    'notebooks', (select count(*) from public.notebooks
+                   where user_id = v_uid and enc_v = 0
+                     and (title <> 'Untitled' or summary is not null or mode_context <> '{}'::jsonb)),
+    'journal_entries', (select count(*) from public.journal_entries where user_id = v_uid and enc_v = 0),
+    'conversation_turns', (select count(*) from public.conversation_turns where user_id = v_uid and enc_v = 0),
+    'follow_ups', (select count(*) from public.follow_ups where user_id = v_uid and enc_v = 0),
+    'asked_questions', (select count(*) from public.asked_questions where user_id = v_uid and enc_v = 0),
+    'session_cards', (select count(*) from public.session_cards where user_id = v_uid and enc_v = 0),
+    'session_briefs', (select count(*) from public.session_briefs where user_id = v_uid and enc_v = 0),
+    'conversation_state', (select count(*) from public.conversation_state where user_id = v_uid and enc_v = 0));
+end;
+$$;

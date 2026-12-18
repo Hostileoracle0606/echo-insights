@@ -33,6 +33,7 @@ class FakeCipherServer {
     'follow_ups': {},
     'asked_questions': {},
     'conversation_turns': {},
+    'conversation_state': {},
   };
 
   /// Every request body, raw, in order. A test searches these for plaintext.
@@ -185,6 +186,27 @@ class FakeCipherServer {
         return http.Response('bad gateway', 502, request: request);
       }
       return http.Response(jsonEncode(result), 200,
+          request: request, headers: {'content-type': 'application/json'});
+    }
+    if (path.endsWith('/rpc/save_conversation_state_enc')) {
+      final p = jsonDecode(request.body) as Map<String, dynamic>;
+      tables['conversation_state']![p['p_notebook_id'] as String] = {
+        'notebook_id': p['p_notebook_id'],
+        'enc_v': 1,
+        'state': <String, dynamic>{},
+        'key_id': p['p_key_id'],
+        'payload': p['p_payload'],
+      };
+      return http.Response('null', 200,
+          request: request, headers: {'content-type': 'application/json'});
+    }
+    if (path.endsWith('/rpc/save_conversation_state')) {
+      // The plaintext save: an encrypted account's server refuses it.
+      return http.Response('{"code":"23514"}', 400, request: request);
+    }
+    if (path.endsWith('/rest/v1/conversation_state')) {
+      return http.Response(
+          jsonEncode(tables['conversation_state']!.values.toList()), 200,
           request: request, headers: {'content-type': 'application/json'});
     }
     if (path.endsWith('/rest/v1/conversation_turns')) {

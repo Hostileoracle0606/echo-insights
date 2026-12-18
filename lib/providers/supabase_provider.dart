@@ -79,7 +79,10 @@ final notebookCommitServiceProvider = Provider<NotebookCommitService>((ref) {
 
 final conversationStateServiceProvider =
     Provider<ConversationStateService>((ref) {
-  return ConversationStateService(ref.watch(supabaseClientProvider));
+  return ConversationStateService(
+    ref.watch(supabaseClientProvider),
+    sealer: ref.watch(graphSealerProvider),
+  );
 });
 
 final memoryCorrectionServiceProvider =

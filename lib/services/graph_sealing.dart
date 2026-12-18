@@ -14,6 +14,7 @@ import '../models/journal_state.dart';
 import '../models/relation.dart';
 import 'card_brief_sealing.dart' show byteaFromJson;
 import 'notebook_commit_service.dart';
+import 'conversation_state_service.dart' show StateSealer;
 import 'transcript_store.dart' show TurnSealer;
 
 /// LM-94, trimmed to the MVP (2026-12-18): what the phone seals, and how a
@@ -42,6 +43,7 @@ import 'transcript_store.dart' show TurnSealer;
 /// | follow-up | `follow_ups` | follow-up id | `follow_up` | the notebook |
 /// | asked question | `asked_questions` | question id | `asked_question` | the notebook |
 /// | transcript turn | `conversation_turns` | turn id | `turn` | the notebook |
+/// | session state | `conversation_state` | notebook id | `state` | the notebook |
 ///
 /// What sits in the clear on the server beside a sealed row: its id, the
 /// owner, the notebook, the key id, the envelope's exact size, and the
@@ -237,7 +239,7 @@ typedef RevisionReader = Future<int?> Function(String notebookId);
 
 /// Seals a merged turn on the phone and reads a notebook back by opening its
 /// rows. The [KeyManager] holds the keys; nothing here sees key bytes.
-class GraphSealer implements NotebookSealer, TurnSealer {
+class GraphSealer implements NotebookSealer, TurnSealer, StateSealer {
   GraphSealer({
     required KeyManager keys,
     required Future<KeyId> Function(String notebookId) notebookKey,
@@ -425,6 +427,35 @@ class GraphSealer implements NotebookSealer, TurnSealer {
       'payload':
           '\\x${envelope.map((b) => b.toRadixString(16).padLeft(2, '0')).join()}',
     };
+  }
+
+  /// The session state record, sealed under the notebook key (table
+  /// `conversation_state`, row id = the notebook id, field set `state`).
+  @override
+  Future<({String keyId, List<int> envelope})> sealState(
+      String notebookId, Map<String, dynamic> state) async {
+    final user = await _user();
+    final keyId = await _notebookKey(notebookId);
+    final envelope = await _keys.encrypt(
+      keyId: keyId,
+      plaintext: utf8.encode(jsonEncode(state)),
+      context:
+          _context(user, notebookId, 'conversation_state', notebookId, 'state'),
+    );
+    return (keyId: keyId.toString(), envelope: envelope);
+  }
+
+  @override
+  Future<Map<String, dynamic>> openState(
+      String notebookId, List<int> envelope) async {
+    final user = await _user();
+    await _notebookKey(notebookId);
+    final clear = await _keys.decrypt(
+      envelope: envelope,
+      context:
+          _context(user, notebookId, 'conversation_state', notebookId, 'state'),
+    );
+    return (jsonDecode(utf8.decode(clear)) as Map).cast<String, dynamic>();
   }
 
   @override

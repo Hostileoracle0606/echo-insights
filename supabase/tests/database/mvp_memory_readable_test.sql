@@ -9,7 +9,7 @@
 create extension if not exists pgtap;
 
 begin;
-select plan(26);
+select plan(35);
 
 insert into auth.users (id) values ('11111111-1111-1111-1111-111111111111');
 insert into public.notebooks (id, user_id, title, started_at, revision) values
@@ -128,6 +128,38 @@ set local request.jwt.claim.sub = '33333333-3333-3333-3333-333333333333';
 select is((public.conversation_plaintext_counts()->>'journal_entries')::int, 1,
   'an account with old plaintext rows is told so (counts only)');
 select is((public.conversation_plaintext_counts()->>'notebooks')::int, 1, 'including a titled notebook');
+
+-- ── conversation_state is sealed ────────────────────────────────────────────
+reset role;
+insert into public.notebooks (id, user_id, title, started_at) values
+  ('a1111111-0000-0000-0000-0000000000f2', '11111111-1111-1111-1111-111111111111', 'Untitled', now());
+set local role authenticated;
+set local request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+select throws_ok($$ select public.save_conversation_state('a1111111-0000-0000-0000-0000000000f2', '{"note": "my sister"}') $$,
+  '23514', null, 'a plaintext session state is refused for an encrypted account');
+select lives_ok($$ select public.save_conversation_state_enc('a1111111-0000-0000-0000-0000000000f2',
+    'c1111111-0000-0000-0000-000000000001'::uuid,
+    decode(public._t_b64('c1111111-0000-0000-0000-000000000001', 200), 'base64')) $$,
+  'a sealed session state is saved');
+select is((select enc_v from public.conversation_state where notebook_id = 'a1111111-0000-0000-0000-0000000000f2'), 1::smallint,
+  'as ciphertext');
+select is((select state from public.conversation_state where notebook_id = 'a1111111-0000-0000-0000-0000000000f2'), '{}'::jsonb,
+  'with no state beside it');
+select lives_ok($$ select public.save_conversation_state_enc('a1111111-0000-0000-0000-0000000000f2',
+    'c1111111-0000-0000-0000-000000000001'::uuid,
+    decode(public._t_b64('c1111111-0000-0000-0000-000000000001', 220), 'base64')) $$,
+  'a second save replaces it');
+select throws_ok($$ select public.save_conversation_state_enc('a1111111-0000-0000-0000-0000000000f2',
+    gen_random_uuid(), decode(public._t_b64('c1111111-0000-0000-0000-000000000001', 200), 'base64')) $$,
+  '22023', null, 'a key that is not the sender''s is refused');
+select throws_ok($$ select public.save_conversation_state_enc('a1111111-0000-0000-0000-0000000000f2',
+    'c1111111-0000-0000-0000-000000000001'::uuid, '\x0102'::bytea) $$,
+  '22023', null, 'a malformed envelope is refused');
+select throws_ok($$ select public.save_conversation_state_enc(gen_random_uuid(),
+    'c1111111-0000-0000-0000-000000000001'::uuid,
+    decode(public._t_b64('c1111111-0000-0000-0000-000000000001', 200), 'base64')) $$,
+  '22023', null, 'a notebook that is not the sender''s is refused');
+select is((public.conversation_plaintext_counts()->>'conversation_state')::int, 0, 'sealed state is not counted as plaintext');
 
 select * from finish();
 rollback;

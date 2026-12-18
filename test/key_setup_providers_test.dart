@@ -98,8 +98,8 @@ ProviderContainer _container(_Backend backend, KeyManager keys) {
     keyManagerProvider.overrideWithValue(keys),
     authProvider.overrideWith((ref) => Stream.value(const User(
           id: _userId,
-          appMetadata: const {},
-          userMetadata: const {},
+          appMetadata: {},
+          userMetadata: {},
           aud: 'authenticated',
           createdAt: '2026-12-18T00:00:00Z',
         ))),
