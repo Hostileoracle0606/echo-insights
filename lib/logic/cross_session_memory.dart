@@ -75,6 +75,24 @@ class EarlierMemory {
     return EarlierMemory(entities: entities, relations: relations);
   }
 
+  /// Without [ids] and every relation that touches one of them.
+  EarlierMemory without(Set<String> ids) {
+    if (ids.isEmpty) return this;
+    return EarlierMemory(
+      entities: {
+        for (final e in entities.values)
+          if (!ids.contains(e.id)) e.id: e,
+      },
+      relations: {
+        for (final r in relations.values)
+          if (!ids.contains(r.id) &&
+              !ids.contains(r.source) &&
+              !ids.contains(r.target))
+            r.id: r,
+      },
+    );
+  }
+
   static DateTime? _time(dynamic value) =>
       value is String ? DateTime.tryParse(value) : null;
 }

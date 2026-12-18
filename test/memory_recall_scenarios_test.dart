@@ -175,6 +175,7 @@ class _FakeExtractor implements ExtractGraphService {
     int tokenBudget = defaultExtractionTokenBudget,
     int maxRetries = 2,
     DateTime? spokenAt,
+    Set<String> earlierSessionIds = const {},
   }) async {
     texts.add(text);
     states.add(state);
@@ -349,6 +350,9 @@ class _Harness {
       extractGraphServiceProvider.overrideWithValue(extractor),
       retrieveMemoryServiceProvider.overrideWithValue(retrievals),
       userGraphServiceProvider.overrideWithValue(userGraph),
+      earlierMemoryCacheProvider.overrideWithValue(EarlierMemoryCache(
+          () => userGraph.load(),
+          retryAfter: Duration.zero)),
       turnJournalServiceProvider.overrideWithValue(_FakeTurnJournal()),
       transcriptStoreProvider.overrideWithValue(transcripts),
       openingTimeoutProvider.overrideWithValue(openingTimeout),
@@ -1161,6 +1165,94 @@ void main() {
 
       expect(h.extractor.states.last.entities, isEmpty);
       expect(h.container.read(journalProvider).entities.keys, ['felix']);
+    });
+
+    test('the load starts with the session, before any turn', () async {
+      h = _Harness();
+      h.userGraph.graph = earlier;
+      await h.journal.enterNotebook(_notebookId);
+      await h.startLive();
+      await _settle();
+      expect(h.userGraph.loads, 1);
+      expect(h.extractor.texts, isEmpty);
+      expect(h.container.read(earlierMemoryCacheProvider).peek(_notebookId),
+          isNotNull);
+    });
+
+    test('a failed load is retried on a later turn, not for the whole session',
+        () async {
+      h = _Harness();
+      h.userGraph.fails = true;
+      h.userGraph.graph = earlier;
+      await h.journal.enterNotebook(_notebookId);
+      await h.startLive();
+      _userSays(h.socket, 'Felix Navarro moved to a new clinic.');
+      await _settle();
+      expect(h.extractor.states.last.entities, isEmpty,
+          reason: 'the first turn went without it');
+
+      h.userGraph.fails = false;
+      _userSays(h.socket, 'Felix Navarro called me again today.');
+      await _settle();
+      expect(h.extractor.states.last.entities.keys, contains('felix-navarro'));
+    });
+
+    test('forgetting someone drops them from the held memory', () async {
+      h = _Harness();
+      h.userGraph.graph = EarlierMemory.fromJson({
+        'entities': [
+          {'id': 'felix-navarro', 'name': 'Felix Navarro', 'type': 'person'},
+          {'id': 'saint-corin', 'name': 'Saint Corin', 'type': 'organization'},
+        ],
+        'relations': [
+          {
+            'id': 'felix-navarro__works_at__saint-corin',
+            'source': 'felix-navarro',
+            'target': 'saint-corin',
+            'label': 'works_at'
+          },
+        ],
+      });
+      await h.journal.enterNotebook(_notebookId);
+      await h.startLive();
+      await _settle();
+      await h.journal.forgetEntity('felix-navarro', name: 'Felix Navarro');
+      final held = h.container.read(earlierMemoryCacheProvider).peek(_notebookId)!;
+      expect(held.entities.keys, ['saint-corin']);
+      expect(held.relations, isEmpty);
+    });
+
+    test('what merge may reuse leaves out a name the user forgot', () async {
+      h = _Harness();
+      h.userGraph.graph = EarlierMemory.fromJson({
+        'entities': [
+          {
+            'id': 'priya-raman',
+            'name': 'Priya Raman',
+            'type': 'person',
+            'description': 'Marathon runner',
+          },
+        ],
+        'relations': <Object>[],
+      });
+      await h.journal.enterNotebook(_notebookId);
+      await h.forgotten.ensureLoaded();
+      h.forgotten.add('priya-raman', ['Priya Raman']);
+      await h.startLive();
+      h.extractor.next = GraphPatch.fromJson({
+        'entities': [
+          {'name': 'marathon', 'type': 'event'},
+        ],
+        'relations': [
+          {'source': 'Priya Raman', 'target': 'marathon', 'label': 'ran'},
+        ],
+        'supersedes': <String>[],
+      });
+      _userSays(h.socket, 'A friend ran the marathon last week.');
+      await _settle();
+      final priya = h.container.read(journalProvider).entities['priya-raman'];
+      expect(priya?.description, isNull);
+      expect(priya?.type, isNot(EntityType.person));
     });
   });
 }

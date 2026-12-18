@@ -31,13 +31,16 @@ List<String>? _mergeQuestions(List<String>? existing, List<String>? incoming) {
 ///
 /// [known] is the user's memory from earlier sessions (LM-130): an entity the
 /// turn reuses from it is declared in this notebook under the same id with
-/// its known name, type and description.
+/// its known name, type and description. A relation of [knownRelations] the
+/// patch supersedes is declared here (with its ends) as superseded, so the
+/// correction reaches the server, which resolves a relation across notebooks.
 ({JournalState next, String entryId, ApplyTurnChange change}) merge(
   JournalState prev,
   String text,
   GraphPatch patch, {
   Set<String> suppressed = const {},
   Map<String, Entity> known = const {},
+  Map<String, Relation> knownRelations = const {},
 }) {
   final now = DateTime.now().toUtc();
   final entities = Map<String, Entity>.from(prev.entities);
@@ -49,6 +52,8 @@ List<String>? _mergeQuestions(List<String>? existing, List<String>? incoming) {
   // full set commit_notebook needs to upsert. entryRelationIds alone would
   // miss a relation touched only via patch.supersedes.
   final touchedRelationIds = <String>{};
+  // Entities declared only so a superseded earlier relation has its ends.
+  final declaredOnlyIds = <String>[];
 
   for (final e in patch.entities) {
     if (e.name.isEmpty) continue;
@@ -148,7 +153,46 @@ List<String>? _mergeQuestions(List<String>? existing, List<String>? incoming) {
 
   for (final id in patch.supersedes) {
     final r = relations[id];
-    if (r == null || r.supersededAt != null) continue;
+    if (r == null) {
+      final earlier = knownRelations[id];
+      if (earlier == null ||
+          suppressed.contains(earlier.source) ||
+          suppressed.contains(earlier.target)) {
+        continue;
+      }
+      final ends = [earlier.source, earlier.target];
+      final declared = [
+        for (final end in ends) entities[end] ?? known[end],
+      ];
+      if (declared.any((e) => e == null)) continue;
+      for (var i = 0; i < ends.length; i++) {
+        if (entities.containsKey(ends[i])) continue;
+        final e = declared[i]!;
+        entities[ends[i]] = Entity(
+          id: e.id,
+          name: e.name,
+          type: e.type,
+          description: e.description,
+          metadata: const {},
+          mentions: 1,
+          firstSeen: now,
+          lastSeen: now,
+        );
+        declaredOnlyIds.add(ends[i]);
+      }
+      relations[id] = Relation(
+        id: id,
+        source: earlier.source,
+        target: earlier.target,
+        label: earlier.label,
+        metadata: const {},
+        createdAt: now,
+        supersededAt: now,
+      );
+      touchedRelationIds.add(id);
+      continue;
+    }
+    if (r.supersededAt != null) continue;
     relations[id] = Relation(
       id: r.id,
       source: r.source,
@@ -182,7 +226,10 @@ List<String>? _mergeQuestions(List<String>? existing, List<String>? incoming) {
     entryText: text,
     entryEntityIds: uniqueEntryEntityIds,
     entryRelationIds: uniqueEntryRelationIds,
-    entities: uniqueEntryEntityIds.map((id) => entities[id]!).toList(),
+    entities: [
+      ...uniqueEntryEntityIds,
+      ...declaredOnlyIds.where((id) => !uniqueEntryEntityIds.contains(id)),
+    ].map((id) => entities[id]!).toList(),
     relations: touchedRelationIds.map((id) => relations[id]!).toList(),
   );
 

@@ -312,22 +312,43 @@ class JournalNotifier extends Notifier<JournalState> {
   BackgroundFlush? _backgroundFlush;
   Set<String> get suppressedEntityIds => Set.unmodifiable(_suppressed);
 
-  // LM-130: the user's memory from earlier sessions (get_user_graph), read
-  // once per notebook session. Null when there is none or the read failed:
-  // extraction then sees this notebook alone, as before.
-  EarlierMemory? _earlierMemory;
-  String? _earlierMemoryNotebookId;
+  // LM-130: the user's memory from earlier sessions (get_user_graph), loaded
+  // when the session starts and held for it (EarlierMemoryCache). Null when
+  // there is none or it could not be read: extraction then sees this
+  // notebook alone, as before.
+  EarlierMemoryCache get _earlierCache => ref.read(earlierMemoryCacheProvider);
 
-  Future<EarlierMemory?> _earlierMemoryFor(String notebookId) async {
-    if (_earlierMemoryNotebookId == notebookId) return _earlierMemory;
-    _earlierMemoryNotebookId = notebookId;
-    _earlierMemory = null;
+  Set<String> _blockedIds() => {..._suppressed, ..._forgottenThisRun};
+
+  void _startEarlierLoad(String notebookId) {
     try {
-      _earlierMemory = await ref.read(userGraphServiceProvider).load();
+      unawaited(_earlierCache.start(notebookId, blocked: _blockedIds));
     } catch (_) {
-      _earlierMemory = null;
+      // Fail open.
     }
-    return _earlierMemory;
+  }
+
+  /// The earlier memory for the turn about to be extracted. A load still
+  /// running is waited for only briefly; a failed one is retried after a
+  /// back-off, on a later turn.
+  Future<EarlierMemory?> _earlierMemoryFor(String notebookId) async {
+    try {
+      return await _earlierCache
+          .start(notebookId, blocked: _blockedIds)
+          .timeout(const Duration(milliseconds: 1500), onTimeout: () => null);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// What this turn's merge may reuse from earlier sessions: forgotten and
+  /// removed people left out, names redacted as everywhere else.
+  JournalState _earlierKnown(String notebookId) {
+    final held = _earlierCache.peek(notebookId);
+    if (held == null) return JournalState.empty();
+    return _redactor.redactState(
+      withEarlierSessions(JournalState.empty(), held, blocked: _blockedIds()),
+    );
   }
 
   SessionStatus get status => _status;
@@ -1093,8 +1114,7 @@ class JournalNotifier extends Notifier<JournalState> {
       // This notebook plus the user's earlier sessions, minus anyone removed
       // or forgotten: what retrieval and the extractor are shown.
       final earlier = await _earlierMemoryFor(effect.key.notebookId);
-      final view = withEarlierSessions(state, earlier,
-          blocked: {..._suppressed, ..._forgottenThisRun});
+      final view = withEarlierSessions(state, earlier, blocked: _blockedIds());
       final retrieval =
           await ref.read(retrieveMemoryServiceProvider).retrieveResult(
                 query: _redactor.redact(effect.transcript),
@@ -1116,6 +1136,10 @@ class JournalNotifier extends Notifier<JournalState> {
         retrievedEntityIds: retrieval.entityIds,
         answeringFollowUp: openFollowUps.isEmpty ? null : openFollowUps.last,
         spokenAt: _spokenAt(effect.key.turnId),
+        earlierSessionIds: {
+          for (final id in view.entities.keys)
+            if (!state.entities.containsKey(id)) id,
+        },
       );
       vlog('timing', 'extract model +${clock.elapsedMilliseconds}ms');
       _timing.span('extraction', since: extractStart, fields: {'ok': true});
@@ -1191,15 +1215,15 @@ class JournalNotifier extends Notifier<JournalState> {
         // Prepare once. An unknown-outcome retry must reuse this exact envelope
         // instead of merging again against the already-optimistic local state.
         final before = state;
+        final known = _earlierKnown(turn.notebookId);
         final result = prepareTurnCommit(
           state: state,
           turn: turn,
           patch: patch,
           expectedRevision: turn.baseRevision ?? _revision,
           suppressed: _suppressed,
-          known: _earlierMemoryNotebookId == turn.notebookId
-              ? (_earlierMemory?.entities ?? const {})
-              : const {},
+          known: known.entities,
+          knownRelations: known.relations,
         );
         prepared = result.prepared;
         // Persist the exact network envelope before sending it. If the process
@@ -1491,6 +1515,7 @@ class JournalNotifier extends Notifier<JournalState> {
     _syncBackgroundFlush();
     _forgottenThisRun.add(entityId);
     _suppressed.add(entityId);
+    _earlierCache.drop({entityId, ...slugs});
     // The on-device name map forgets them too (LM-55).
     unawaited(ref.read(pseudonymServiceProvider).forget(entityId));
     // What Lumen shared may hold their real name (LM-57): all of it goes.
@@ -1547,6 +1572,7 @@ class JournalNotifier extends Notifier<JournalState> {
     try {
       await pending.service.removeEntity(entityId);
       _forgottenThisRun.add(entityId);
+      _earlierCache.drop({entityId});
       unawaited(ref.read(pseudonymServiceProvider).forget(entityId));
       _forgetSharedLog();
       pending.done.complete(RemovalOutcome.removed);
@@ -1800,6 +1826,7 @@ class JournalNotifier extends Notifier<JournalState> {
     final snapshot = await commitService.getNotebookSnapshot(notebookId);
     vlog('timing', 'open: snapshot +${clock.elapsedMilliseconds}ms');
     _activeNotebookId = notebookId;
+    _startEarlierLoad(notebookId);
     _greetingRows.clear();
     _recordedGreetings.clear();
     _history
@@ -3225,8 +3252,7 @@ class JournalNotifier extends Notifier<JournalState> {
     _sessionStateTurnIds.clear();
     _sessionStateStored = false;
     _activeNotebookId = null;
-    _earlierMemory = null;
-    _earlierMemoryNotebookId = null;
+    _earlierCache.clear();
     _restoredNotebookId = null;
     _turnMachine.clearOffRecord();
     _turnMachine.offTheRecord = false;

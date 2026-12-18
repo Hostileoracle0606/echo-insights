@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../audio/audio_output.dart';
+import '../services/user_graph_service.dart';
 import '../security/app_lock.dart' show AppLockStatus;
 import '../security/app_lock_provider.dart';
 import '../services/live_credentials.dart';
@@ -41,6 +42,7 @@ final accountLocalCleanupProvider = Provider<Future<void> Function()>((ref) {
     ref.read(catchUpProvider.notifier).signedOut();
     ref.read(openingPrepProvider).clear();
     ref.read(forgottenThisRunProvider).clear();
+    ref.read(earlierMemoryCacheProvider).clear();
     await Future.wait<void>([
       Future.sync(
           () => ref.read(forgetRedactorProvider).clear(requireDiskWipe: true)),

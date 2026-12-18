@@ -101,9 +101,14 @@ ExtractionContext compileExtractionContext({
 }) {
   final normalizedTranscript = normalizeName(transcript);
   final exactIds = <String>[];
+  // Whole words only ("Al" is not in "Alan"), and a one-word name needs three
+  // characters: a short name would otherwise match inside everything.
+  final paddedTranscript = ' $normalizedTranscript ';
   for (final entity in state.entities.values) {
     final normalized = normalizeName(entity.name);
-    if (normalized.length >= 2 && normalizedTranscript.contains(normalized)) {
+    final oneWord = !normalized.contains(' ');
+    if (normalized.length >= (oneWord ? 3 : 2) &&
+        paddedTranscript.contains(' $normalized ')) {
       exactIds.add(entity.id);
     }
   }
@@ -146,10 +151,8 @@ ExtractionContext compileExtractionContext({
       final entity = state.entities[id];
       if (entity == null || entities.any((item) => item.id == id)) continue;
       entities.add(entity);
-      if (!fits()) {
-        entities.removeLast();
-        break;
-      }
+      // One that does not fit is skipped: a smaller one behind it may.
+      if (!fits()) entities.removeLast();
     }
 
     final keptIds = entities.map((entity) => entity.id).toSet();

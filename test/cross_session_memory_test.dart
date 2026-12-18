@@ -10,6 +10,7 @@ import 'package:lumen/logic/forget_redaction.dart';
 import 'package:lumen/logic/merge.dart';
 import 'package:lumen/models/entity.dart';
 import 'package:lumen/models/graph_patch.dart';
+import 'package:lumen/services/pseudonym_worker.dart';
 import 'package:lumen/models/journal_state.dart';
 import 'package:lumen/services/extract_graph_service.dart';
 import 'package:lumen/services/extraction_context.dart';
@@ -269,4 +270,234 @@ void main() {
       expect((body['context'] as Map)['entities'], isEmpty);
     });
   });
+
+  group('extraction context matching', () {
+    Entity named(String id, String name, {String? description}) => Entity(
+          id: id,
+          name: name,
+          type: EntityType.person,
+          description: description,
+          metadata: const {},
+          mentions: 1,
+          firstSeen: DateTime.utc(2026),
+          lastSeen: DateTime.utc(2026),
+        );
+    JournalState holding(List<Entity> list) => JournalState.empty()
+        .copyWith(entities: {for (final e in list) e.id: e});
+    List<String> ids(String transcript, List<Entity> list,
+            {List<String> retrieved = const [], int budget = 1800}) =>
+        compileExtractionContext(
+          transcript: transcript,
+          state: holding(list),
+          retrievedEntityIds: retrieved,
+          recentTurns: const [],
+          budget: budget,
+        ).entities.map((e) => e.id).toList();
+
+    test('a name inside a longer word is not a match', () {
+      expect(ids('Alan came by.', [named('al', 'Al'), named('sam', 'Sam')]),
+          isEmpty);
+      expect(ids('Samantha came by.', [named('sam', 'Sam')]), isEmpty);
+      expect(ids('Sam came by, and so did Maya Ortiz.',
+              [named('sam', 'Sam'), named('maya-ortiz', 'Maya Ortiz')]),
+          ['sam', 'maya-ortiz']);
+    });
+
+    test('a one-word name needs three characters', () {
+      expect(ids('Al came by.', [named('al', 'Al')]), isEmpty);
+      expect(ids('Jo Park came by.', [named('jo-park', 'Jo Park')]),
+          ['jo-park']);
+    });
+
+    test('one that does not fit is skipped, not the end of the list', () {
+      final big = named('big', 'Big Thing', description: List.filled(400, 'word').join(' '));
+      final small = named('small', 'Small Thing');
+      final result = ids('Hello there friend.', [big, small],
+          retrieved: ['big', 'small'], budget: 120);
+      expect(result, ['small']);
+    });
+  });
+
+  group('merge supersedes a relation from an earlier session', () {
+    final austin = EarlierMemory.fromJson({
+      'entities': [
+        {'id': 'maya', 'name': 'Maya', 'type': 'person'},
+        {'id': 'austin', 'name': 'Austin', 'type': 'place'},
+      ],
+      'relations': [
+        {
+          'id': 'maya__lives_in__austin',
+          'source': 'maya',
+          'target': 'austin',
+          'label': 'lives_in'
+        },
+      ],
+    });
+    final move = GraphPatch.fromJson({
+      'entities': [
+        {'name': 'Maya', 'type': 'person'},
+        {'name': 'Dayton', 'type': 'place'},
+      ],
+      'relations': [
+        {'source': 'Maya', 'target': 'Dayton', 'label': 'lives_in'},
+      ],
+      'supersedes': ['maya__lives_in__austin'],
+    });
+
+    test('the superseded relation and its ends are in the commit', () {
+      final result = merge(JournalState.empty(), 'Maya moved to Dayton.', move,
+          known: austin.entities, knownRelations: austin.relations);
+      final byId = {for (final r in result.change.relations) r.id: r};
+      expect(byId['maya__lives_in__austin']!.supersededAt, isNotNull);
+      expect(byId['maya__lives_in__dayton']!.supersededAt, isNull);
+      final declared = result.change.entities.map((e) => e.id).toSet();
+      expect(declared, containsAll(['maya', 'austin', 'dayton']));
+      expect(result.change.entryEntityIds, isNot(contains('austin')),
+          reason: 'declared for the relation, not mentioned');
+    });
+
+    test('only Dayton is active across notebooks (user_relations rule)', () {
+      final monday = DateTime.utc(2026, 11, 2);
+      // Monday's notebook: the earlier row, unsuperseded.
+      final rows = <({String id, DateTime created, DateTime? superseded})>[
+        (id: 'maya__lives_in__austin', created: monday, superseded: null),
+      ];
+      final result = merge(JournalState.empty(), 'Maya moved to Dayton.', move,
+          known: austin.entities, knownRelations: austin.relations);
+      for (final r in result.change.relations) {
+        rows.add((id: r.id, created: r.createdAt, superseded: r.supersededAt));
+      }
+      // active: latest unsuperseded created_at > latest superseded_at.
+      bool active(String id) {
+        final mine = rows.where((r) => r.id == id);
+        final live = mine.where((r) => r.superseded == null).map((r) => r.created);
+        final dead = mine.where((r) => r.superseded != null).map((r) => r.superseded!);
+        if (live.isEmpty) return false;
+        final latestLive = live.reduce((a, b) => a.isAfter(b) ? a : b);
+        return dead.isEmpty ||
+            latestLive.isAfter(dead.reduce((a, b) => a.isAfter(b) ? a : b));
+      }
+
+      expect(active('maya__lives_in__austin'), isFalse);
+      expect(active('maya__lives_in__dayton'), isTrue);
+    });
+
+    test('without the known relation the supersede is dropped, as before', () {
+      final result = merge(JournalState.empty(), 'Maya moved to Dayton.', move,
+          known: austin.entities);
+      expect(result.change.relations.map((r) => r.id),
+          ['maya__lives_in__dayton']);
+    });
+
+    test('a relation to someone the user removed is not declared', () {
+      final result = merge(JournalState.empty(), 'Maya moved to Dayton.', move,
+          suppressed: {'austin'},
+          known: austin.entities,
+          knownRelations: austin.relations);
+      expect(result.change.relations.map((r) => r.id),
+          ['maya__lives_in__dayton']);
+    });
+  });
+
+  group('EarlierMemoryCache', () {
+    test('keeps only a success; a failure is retried after the back-off',
+        () async {
+      var clock = DateTime.utc(2026, 12, 1);
+      var calls = 0;
+      var fail = true;
+      final cache = EarlierMemoryCache(() async {
+        calls++;
+        return fail ? null : earlier;
+      }, now: () => clock, retryAfter: const Duration(seconds: 15));
+
+      expect(await cache.start('nb'), isNull);
+      expect(calls, 1);
+      clock = clock.add(const Duration(seconds: 5));
+      expect(await cache.start('nb'), isNull);
+      expect(calls, 1, reason: 'still backing off');
+      clock = clock.add(const Duration(seconds: 11));
+      fail = false;
+      expect(await cache.start('nb'), isNotNull);
+      expect(calls, 2);
+      expect(await cache.start('nb'), isNotNull);
+      expect(calls, 2, reason: 'a success is kept for the session');
+    });
+
+    test('a load that lands after the notebook changed is not assigned',
+        () async {
+      final late = Completer<EarlierMemory?>();
+      final cache = EarlierMemoryCache(() => late.future);
+      final first = cache.start('nb-1');
+      final second = cache.start('nb-2');
+      late.complete(earlier);
+      expect(await first, isNull);
+      expect(cache.peek('nb-1'), isNull);
+      expect(cache.peek('nb-2'), isNull);
+      await second;
+    });
+
+    test('anyone blocked when it lands is left out; clear and drop work',
+        () async {
+      final cache = EarlierMemoryCache(() async => earlier);
+      final held = await cache.start('nb', blocked: () => {'saint-corin'});
+      expect(held!.entities.keys, ['felix-navarro']);
+      cache.drop({'felix-navarro'});
+      expect(cache.peek('nb')!.entities, isEmpty);
+      cache.clear();
+      expect(cache.peek('nb'), isNull);
+    });
+  });
+
+  group('name map sync', () {
+    test('earlier-session entities are not synced again each turn', () async {
+      final host = _CountingHost();
+      final service = ExtractGraphService(
+        baseUrl: 'https://runtime.example.com',
+        accessTokenProvider: () async => 'token',
+        pseudonyms: testPseudonyms(host: host),
+        client: MockClient((_) async => http.Response(
+            jsonEncode({
+              'patch': {
+                'entities': <Object>[],
+                'relations': <Object>[],
+                'supersedes': <Object>[],
+              },
+            }),
+            200)),
+      );
+      final state = withEarlierSessions(JournalState.empty(), earlier);
+      Future<void> turn(String id, {Set<String> ids = const {}}) =>
+          service.extract(
+            notebookId: '8e03b8f4-4f20-4df3-8398-d854adc32b14',
+            turnId: id,
+            extractorVersion: 'v',
+            text: 'Felix Navarro invited me to dinner.',
+            state: state,
+            mode: 'granular',
+            maxRetries: 0,
+            earlierSessionIds: ids,
+          );
+      await turn('t1', ids: {'felix-navarro', 'saint-corin'});
+      expect(host.syncedNames, isNot(contains('Felix Navarro')),
+          reason: 'they were synced when loaded, not per turn');
+      await turn('t2');
+      expect(host.syncedNames, contains('Felix Navarro'),
+          reason: 'without the marker they are an ordinary graph');
+    });
+  });
+}
+
+class _CountingHost implements PseudonymHost {
+  final _inner = InlinePseudonymHost();
+  final syncedNames = <String>[];
+
+  @override
+  Future<R> run<R>(PseudonymJob<R> job) {
+    if (job.runtimeType.toString() == '_SyncEntitiesJob') {
+      syncedNames.addAll([
+        for (final e in (job as dynamic).entities as List) (e as Entity).name,
+      ]);
+    }
+    return _inner.run(job);
+  }
 }
