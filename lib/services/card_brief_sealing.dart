@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../crypto/lumen_crypto.dart';
+import 'key_errors.dart';
 
 /// LM-93: the closing card and the session brief are sealed on the phone with
 /// the key module and saved as ciphertext (`save_session_card_enc`,
@@ -221,7 +222,7 @@ class CardBriefSealer {
       // phone has not been unlocked since restart (the caller waits and
       // retries); false means this phone holds no key for the user.
       if (!await _keys.unlock(user)) {
-        throw StateError('This phone holds no key for the account');
+        throw const KeysMissingException();
       }
     }
     return user;

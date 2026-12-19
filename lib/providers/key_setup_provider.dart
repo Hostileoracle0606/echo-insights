@@ -33,12 +33,18 @@ class KeyStatusNotifier extends AsyncNotifier<KeyStatus> {
     return ref.read(keySetupServiceProvider).status();
   }
 
-  /// Asks again after setup or a restore.
-  Future<KeyStatus> refresh() async {
+  /// Asks again after setup or a restore. A failed check is returned as null
+  /// (never thrown) and is not kept: the next ask runs the check again.
+  Future<KeyStatus?> refresh() async {
     state = const AsyncLoading();
-    state = await AsyncValue.guard(
+    final next = await AsyncValue.guard(
         () => ref.read(keySetupServiceProvider).status());
-    return state.requireValue;
+    if (next.hasError) {
+      ref.invalidate(keyStatusProvider);
+      return null;
+    }
+    state = next;
+    return next.requireValue;
   }
 }
 
@@ -54,4 +60,20 @@ final conversationsEncryptedProvider = FutureProvider<bool>((ref) async {
   // Re-asked after setup or a restore.
   ref.watch(keyStatusProvider);
   return ref.read(keySetupServiceProvider).conversationsEncrypted();
+});
+
+/// Locks the key manager and forgets the notebook keys when the signed-in user
+/// changes or signs out (review A4), so one account's keys never serve another.
+/// Watched once from the app root.
+final keyLifecycleProvider = Provider<void>((ref) {
+  final keys = ref.watch(keyManagerProvider);
+  final directory = ref.watch(notebookKeyDirectoryProvider);
+  ref.listen(authProvider, (previous, next) {
+    final before = previous?.valueOrNull?.id;
+    final after = next.valueOrNull?.id;
+    if (before != null && before != after) {
+      keys.lock();
+      directory.clear();
+    }
+  });
 });

@@ -41,6 +41,16 @@ class NotebookKeyDirectory {
   final _loaded = <String, KeyId>{};
   final _inFlight = <String, Future<KeyId>>{};
 
+  /// Forgets every notebook key found so far (sign-out or a different account:
+  /// the key manager is locked at the same time, so nothing stale is reused).
+  void clear() {
+    _loaded.clear();
+    _inFlight.clear();
+  }
+
+  /// How many notebook keys are remembered (tests).
+  int get cachedCount => _loaded.length;
+
   /// The key that seals [notebookId]'s card, loaded into the manager.
   Future<KeyId> notebookKey(String notebookId) {
     final known = _loaded[notebookId];

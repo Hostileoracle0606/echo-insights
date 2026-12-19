@@ -17,6 +17,7 @@ import 'package:lumen/models/session_brief.dart';
 import 'package:lumen/providers/journal_provider.dart';
 import 'package:lumen/providers/opening_prep_provider.dart';
 import 'package:lumen/providers/supabase_provider.dart';
+import 'package:lumen/services/key_errors.dart';
 import 'package:lumen/services/sealed_forget_service.dart';
 import 'support/no_sealed_rows.dart';
 import 'package:lumen/services/memory_control_service.dart';
@@ -69,9 +70,13 @@ JournalState _serverState() => JournalState(
 class _FakeCommits implements NotebookCommitService {
   int snapshots = 0;
 
+  /// An old sealed notebook opened on a phone that has no key for it.
+  bool noKey = false;
+
   @override
   Future<NotebookSnapshot?> getNotebookSnapshot(String notebookId) async {
     snapshots += 1;
+    if (noKey) throw const KeysMissingException();
     return NotebookSnapshot(
       notebookId: notebookId,
       revision: 3,
@@ -81,6 +86,12 @@ class _FakeCommits implements NotebookCommitService {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeCommitsThrowing extends _FakeCommits {
+  @override
+  Future<NotebookSnapshot?> getNotebookSnapshot(String notebookId) async =>
+      throw Exception('offline');
 }
 
 class _FakeMemory implements MemoryControlService {
@@ -266,6 +277,40 @@ void main() {
       await h.journal.forgetEntity('priya');
       expect(h.prep.current?.brief, isNull);
     });
+  });
+
+  test('a notebook that needs a key this phone does not have asks for the '
+      'phrase instead of saying "check your connection"', () async {
+    final h = _Harness();
+    h.commits.noKey = true;
+    final result = await h.journal.enterNotebook(_notebookId);
+    expect(result.succeeded, isFalse);
+    expect(result.needsKeys, isTrue);
+    expect(result.message, isNot(contains('connection')));
+
+    // After the phrase restores this phone, the same notebook opens.
+    h.commits.noKey = false;
+    expect((await h.journal.enterNotebook(_notebookId)).succeeded, isTrue);
+  });
+
+  test('a network failure still says check your connection', () async {
+    final h = _Harness();
+    h.commits.snapshots = 0;
+    // (A generic failure is not a missing key.)
+    final failing = _FakeCommitsThrowing();
+    final h2 = ProviderContainer(overrides: [
+      notebookCommitServiceProvider.overrideWithValue(failing),
+      memoryControlServiceProvider.overrideWithValue(_FakeMemory()),
+      sealedForgetProvider.overrideWithValue(noSealedRows()),
+      turnJournalServiceProvider.overrideWithValue(_FakeTurnJournal()),
+      transcriptStoreProvider.overrideWithValue(_FakeTranscripts()),
+      openingPrepProvider.overrideWithValue(h.prep),
+    ]);
+    addTearDown(h2.dispose);
+    final result =
+        await h2.read(journalProvider.notifier).enterNotebook(_notebookId);
+    expect(result.needsKeys, isFalse);
+    expect(result.message, contains('connection'));
   });
 
   test('remove hides the entity at once and sends after the undo window', () {

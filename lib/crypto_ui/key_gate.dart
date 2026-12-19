@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../crypto/lumen_crypto.dart' show KeyFailure, KeyManagementException;
 import '../providers/auth_provider.dart';
 import '../providers/key_manager_provider.dart';
 import '../providers/key_setup_provider.dart';
@@ -10,6 +11,103 @@ import 'recovery_entry_screen.dart';
 import 'recovery_setup_controller.dart';
 import 'recovery_setup_screen.dart';
 
+/// "Can't check your keys": shown when the key check could not be made
+/// (offline, a phone not unlocked since restart). Nothing is recorded without a
+/// key, so the conversation does not start; the next try asks again.
+const keyCheckFailedMessage = "Can't check your keys, try again";
+
+/// The status, asked again if the last ask failed. Null when it cannot be
+/// made right now. A phone not yet unlocked since restart is waited for a
+/// moment before giving up.
+Future<KeyStatus?> _status(WidgetRef ref) async {
+  for (var attempt = 0; attempt < 3; attempt++) {
+    if (ref.read(keyStatusProvider).hasError) ref.invalidate(keyStatusProvider);
+    try {
+      return await ref.read(keyStatusProvider.future);
+    } catch (error) {
+      ref.invalidate(keyStatusProvider);
+      final locked = error is KeyManagementException &&
+          error.failure == KeyFailure.deviceLocked;
+      if (!locked || attempt == 2) return null;
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+    }
+  }
+  return null;
+}
+
+void _say(BuildContext context, String message) {
+  if (!context.mounted) return;
+  ScaffoldMessenger.maybeOf(context)
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
+}
+
+/// The phrase entry screen for a phone that has no key for this account.
+/// True once this phone is restored.
+Future<bool> _restore(BuildContext context, WidgetRef ref) async {
+  final user = ref.read(authProvider).valueOrNull;
+  if (user == null || !context.mounted) return false;
+  final controller = RecoveryEntryController(
+    keyManager: ref.read(keyManagerProvider),
+    userId: user.id,
+    fetchBundle: ref.read(keySetupServiceProvider).fetchBundle,
+  );
+  final done = await Navigator.of(context).push<bool>(MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => RecoveryEntryScreen(controller: controller),
+      )) ??
+      false;
+  controller.dispose();
+  if (!done) return false;
+  return await ref.read(keyStatusProvider.notifier).refresh() ==
+      KeyStatus.ready;
+}
+
+/// On a new phone, opening the app or a notebook asks for the recovery phrase
+/// at once instead of failing later with "check your connection". Does
+/// nothing when this phone has the keys, when there is no account yet (that is
+/// for [ensureKeysReady]), or when the check cannot be made.
+Future<void> restoreIfNeeded(BuildContext context, WidgetRef ref) async {
+  if (ref.read(authProvider).valueOrNull == null) return;
+  final status = await _status(ref);
+  if (status != KeyStatus.needsRestore || !context.mounted) return;
+  await _restore(context, ref);
+}
+
+/// Asks for the phrase when a signed-in user's phone has no key (dashboard).
+class KeyRestorePrompt extends ConsumerStatefulWidget {
+  const KeyRestorePrompt({super.key});
+
+  @override
+  ConsumerState<KeyRestorePrompt> createState() => _KeyRestorePromptState();
+}
+
+class _KeyRestorePromptState extends ConsumerState<KeyRestorePrompt> {
+  String? _asked;
+
+  void _check() {
+    final user = ref.read(authProvider).valueOrNull;
+    if (user == null || _asked == user.id) return;
+    _asked = user.id;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) restoreIfNeeded(context, ref);
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _check();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // A sign-in after the app started is asked too.
+    ref.listen(authProvider, (_, __) => _check());
+    return const SizedBox.shrink();
+  }
+}
+
 /// Blocks a conversation until this phone holds the account's keys and the
 /// account is flagged encrypted (MVP). True to go on.
 ///
@@ -18,48 +116,35 @@ import 'recovery_setup_screen.dart';
 ///   flagged.
 /// - A bundle on the server this phone cannot open (new phone, reinstall): the
 ///   phrase entry screen. LM-89: the phrase is how a new phone gets the key.
-/// - Anything unknown (offline, phone still locked): false, so nothing is
-///   recorded without a key. The caller says "try again".
+/// - Anything unknown (offline, phone still locked): false with
+///   [keyCheckFailedMessage], so nothing is recorded without a key, and the
+///   next try asks again.
 Future<bool> ensureKeysReady(BuildContext context, WidgetRef ref) async {
-  final KeyStatus status;
-  try {
-    status = await ref.read(keyStatusProvider.future);
-  } catch (_) {
+  final status = await _status(ref);
+  if (!context.mounted) return false;
+  if (status == null) {
+    _say(context, keyCheckFailedMessage);
     return false;
   }
   if (status == KeyStatus.ready) return true;
   if (!context.mounted) return false;
+  if (status == KeyStatus.needsRestore) return _restore(context, ref);
+
   final user = ref.read(authProvider).valueOrNull;
   if (user == null) return false;
-  final service = ref.read(keySetupServiceProvider);
-  final keys = ref.read(keyManagerProvider);
-  final bool done;
-  if (status == KeyStatus.needsSetup) {
-    final controller = RecoverySetupController(
-      keyManager: keys,
-      userId: user.id,
-      onComplete: service.upload,
-    );
-    done = await Navigator.of(context).push<bool>(MaterialPageRoute(
-          fullscreenDialog: true,
-          builder: (_) => RecoverySetupScreen(controller: controller),
-        )) ??
-        false;
-    controller.dispose();
-  } else {
-    final controller = RecoveryEntryController(
-      keyManager: keys,
-      userId: user.id,
-      fetchBundle: service.fetchBundle,
-    );
-    done = await Navigator.of(context).push<bool>(MaterialPageRoute(
-          fullscreenDialog: true,
-          builder: (_) => RecoveryEntryScreen(controller: controller),
-        )) ??
-        false;
-    controller.dispose();
-  }
+  final controller = RecoverySetupController(
+    keyManager: ref.read(keyManagerProvider),
+    userId: user.id,
+    onComplete: ref.read(keySetupServiceProvider).upload,
+  );
+  final done = await Navigator.of(context).push<bool>(MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => RecoverySetupScreen(controller: controller),
+      )) ??
+      false;
+  controller.dispose();
   if (!done) return false;
-  return await ref.read(keyStatusProvider.notifier).refresh() ==
-      KeyStatus.ready;
+  final after = await ref.read(keyStatusProvider.notifier).refresh();
+  if (after == null && context.mounted) _say(context, keyCheckFailedMessage);
+  return after == KeyStatus.ready;
 }

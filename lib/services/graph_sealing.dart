@@ -13,6 +13,7 @@ import '../models/journal_entry.dart';
 import '../models/journal_state.dart';
 import '../models/relation.dart';
 import 'card_brief_sealing.dart' show byteaFromJson;
+import 'key_errors.dart';
 import 'notebook_commit_service.dart';
 import 'conversation_state_service.dart' show StateSealer;
 import 'sealed_forget_service.dart' show RowCodec;
@@ -273,7 +274,7 @@ class GraphSealer
       // Throws [KeyManagementException] while the phone has not been unlocked
       // since restart (the caller waits and retries).
       if (!await _keys.unlock(user)) {
-        throw StateError('This phone holds no key for the account');
+        throw const KeysMissingException();
       }
     }
     return user;
@@ -571,7 +572,9 @@ class GraphSealer
   Future<NotebookSnapshot?> readSnapshot(String notebookId) async {
     final revision = await _revision(notebookId);
     if (revision == null) return null;
-    final (entities, relations, entries, followUps, asked) = await (
+    // A list, not a record: a record's .wait wraps the first error in a
+    // ParallelWaitError, and callers need to see KeysMissingException itself.
+    final results = await Future.wait<Object>([
       _read(entityTable, entityFieldSet, notebookId, entityFromPayload,
           _entityColumns),
       _read(relationTable, relationFieldSet, notebookId, relationFromPayload,
@@ -582,7 +585,12 @@ class GraphSealer
           _followUpColumns),
       _read(askedQuestionTable, askedQuestionFieldSet, notebookId,
           askedQuestionFromPayload, _askedColumns),
-    ).wait;
+    ]);
+    final entities = results[0] as List<Entity>;
+    final relations = results[1] as List<Relation>;
+    final entries = results[2] as List<JournalEntry>;
+    final followUps = results[3] as List<FollowUp>;
+    final asked = results[4] as List<AskedQuestion>;
     entries.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     followUps.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     asked.sort((a, b) => b.askedAt.compareTo(a.askedAt));

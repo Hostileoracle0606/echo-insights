@@ -136,6 +136,53 @@ void main() {
     expect(await svc.status(), KeyStatus.needsRestore);
   });
 
+  group('a phone whose key store is not readable', () {
+    test('a lost wrapping key (restored or wiped phone) needs the phrase',
+        () async {
+      final account = await keys.createAccountKeys(_user);
+      await service.upload(account);
+      final vault = InMemoryDeviceKeyVault();
+      final phone = FakeKeyManager(vault: vault);
+      final restored = KeySetupService(
+          keys: phone, rpc: server.rpc, readBundle: server.read, userId: () => _user);
+      await phone.restoreFromPhrase(
+          userId: _user, phrase: account.phrase, bundle: (await service.fetchBundle())!);
+      phone.lock();
+      vault.wrappingKeyLost = true;
+      expect(await restored.status(), KeyStatus.needsRestore);
+    });
+
+    test('a lost wrapping key with no bundle on the server starts setup',
+        () async {
+      final vault = InMemoryDeviceKeyVault();
+      final phone = FakeKeyManager(vault: vault);
+      await phone.createAccountKeys(_user);
+      phone.lock();
+      vault.wrappingKeyLost = true;
+      final svc = KeySetupService(
+          keys: phone, rpc: server.rpc, readBundle: server.read, userId: () => _user);
+      expect(await svc.status(), KeyStatus.needsSetup);
+    });
+
+    test('a phone not yet unlocked since restart is told to wait, not restored',
+        () async {
+      final account = await keys.createAccountKeys(_user);
+      await service.upload(account);
+      final vault = InMemoryDeviceKeyVault();
+      final phone = FakeKeyManager(vault: vault);
+      await phone.restoreFromPhrase(
+          userId: _user, phrase: account.phrase, bundle: (await service.fetchBundle())!);
+      phone.lock();
+      vault.lockedBeforeFirstUnlock = true;
+      final svc = KeySetupService(
+          keys: phone, rpc: server.rpc, readBundle: server.read, userId: () => _user);
+      await expectLater(
+          svc.status(),
+          throwsA(isA<KeyManagementException>()
+              .having((e) => e.failure, 'failure', KeyFailure.deviceLocked)));
+    });
+  });
+
   group('the privacy claim (accounts with old plaintext rows)', () {
     test('on for a new account: keys here, flagged, nothing left in the clear',
         () async {

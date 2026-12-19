@@ -131,6 +131,8 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
     }
   }
 
+  bool _askedForKeys = false;
+
   void _scheduleNotebookEntry() {
     final id = widget.notebookId;
     if (id == null) return;
@@ -139,6 +141,10 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
     // Provider state cannot be mutated during initState/build. The provider
     // owns the whole transition so loading and optional startup cannot race.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || widget.notebookId != id) return;
+      // A new phone with no key: ask for the recovery phrase before the
+      // sealed notebook is read, not after it fails.
+      await restoreIfNeeded(context, ref);
       if (!mounted || widget.notebookId != id) return;
       final notifier = ref.read(journalProvider.notifier);
       // Anything that starts a conversation gets the same first-time screen
@@ -155,6 +161,14 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
         beforeOpening: firstTime,
       );
       if (!mounted || widget.notebookId != id) return;
+      if (result.needsKeys && !_askedForKeys) {
+        // The check said the keys were here but a row still needed one
+        // (restore not done, or another account's keys): ask once, then retry.
+        _askedForKeys = true;
+        await restoreIfNeeded(context, ref);
+        if (mounted && widget.notebookId == id) _scheduleNotebookEntry();
+        return;
+      }
       if (result.succeeded) {
         if ((autoStart || compose) && await firstTime() && mounted) {
           await _keepGoing(compose: compose);

@@ -14,6 +14,7 @@ import 'package:lumen/models/graph_patch.dart';
 import 'package:lumen/models/journal_state.dart';
 import 'package:lumen/services/card_brief_sealing.dart' show byteaFromJson;
 import 'package:lumen/services/graph_sealing.dart';
+import 'package:lumen/services/key_errors.dart';
 import 'package:lumen/services/notebook_commit_service.dart';
 
 import 'support/fake_cipher_server.dart';
@@ -224,6 +225,21 @@ void main() {
       expect(maya.mentions, 3);
       expect(snapshot.revision, 4);
     });
+  });
+
+  test('a phone with no key for the account says so with a typed error, not a '
+      'connection failure', () async {
+    final phone = await SealedPhone.create();
+    await phone.commit(merge(JournalState.empty(), _turnText, _patch).change);
+    final newPhone = GraphSealer(
+      keys: FakeKeyManager(),
+      notebookKey: (_) async => throw StateError('unused'),
+      userId: () => userId,
+      rows: phone.server.rows,
+      revision: (_) async => 1,
+    );
+    await expectLater(
+        newPhone.readSnapshot(notebookId), throwsA(isA<KeysMissingException>()));
   });
 
   group('retries and idempotency (LM-102 pattern, as LM-93 did)', () {

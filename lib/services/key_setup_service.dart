@@ -54,7 +54,16 @@ class KeySetupService {
   Future<KeyStatus> status() async {
     final user = _user();
     final row = await _readBundle();
-    final unlocked = await _keys.unlock(user);
+    var unlocked = false;
+    try {
+      unlocked = await _keys.unlock(user);
+    } on KeyManagementException catch (e) {
+      // The phone's wrapping key is gone (erased or restored phone): the
+      // blob here is useless, the phrase is the way back. A phone that has
+      // only not been unlocked since restart (deviceLocked) is different: that
+      // is wait-and-retry, so it is rethrown.
+      if (e.failure != KeyFailure.deviceKeyLost) rethrow;
+    }
     if (row == null) return KeyStatus.needsSetup;
     if (!unlocked) return KeyStatus.needsRestore;
     final bundle = _bundleFromRow(row);

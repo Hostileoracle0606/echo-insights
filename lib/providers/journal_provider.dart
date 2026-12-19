@@ -41,6 +41,7 @@ import '../models/session_brief.dart';
 import '../models/session_card.dart';
 import '../models/upsert_activity.dart';
 import '../services/gemini_live_client.dart';
+import '../services/key_errors.dart';
 import '../services/memory_control_service.dart';
 import '../services/sealed_forget_service.dart';
 import '../services/notebook_commit_service.dart' as commit_service;
@@ -70,13 +71,26 @@ enum JoiningPhase { none, joining, failed }
 
 class NotebookTransitionResult {
   const NotebookTransitionResult._(this.succeeded,
-      [this.message, this.nothingSaved = false]);
+      [this.message, this.nothingSaved = false, this.needsKeys = false]);
 
   const NotebookTransitionResult.success({bool nothingSaved = false})
       : this._(true, null, nothingSaved);
 
   const NotebookTransitionResult.failure(String message)
       : this._(false, message);
+
+  /// The notebook is sealed and this phone has no key for the account: the
+  /// recovery phrase is needed, not a better connection.
+  const NotebookTransitionResult.needsKeys()
+      : this._(false, needsKeysMessage, false, true);
+
+  /// Shown when [needsKeys] is not handled by opening the phrase screen.
+  static const needsKeysMessage =
+      'This notebook is sealed and this phone does not have your key yet. '
+      'Enter your recovery phrase to open it.';
+
+  /// True for [NotebookTransitionResult.needsKeys].
+  final bool needsKeys;
 
   final bool succeeded;
   final String? message;
@@ -1810,6 +1824,9 @@ class JournalNotifier extends Notifier<JournalState> {
     // The snapshot and the saved conversation are independent reads, so they
     // share one round trip's wait. _loadHistory never throws.
     final history = _loadHistory(notebookId);
+    // If the snapshot throws first, a later failure of this read must not
+    // surface as an unhandled error.
+    unawaited(history.then((_) {}, onError: (_) {}));
     final snapshot = await commitService.getNotebookSnapshot(notebookId);
     vlog('timing', 'open: snapshot +${clock.elapsedMilliseconds}ms');
     _activeNotebookId = notebookId;
@@ -1846,6 +1863,9 @@ class JournalNotifier extends Notifier<JournalState> {
       vlog('session', 'loaded ${turns.length} saved turns');
       _warmSwap(_recentTexts(turns));
       return turns;
+    } on KeysMissingException {
+      // Not "unavailable": the phrase is needed (enterNotebook asks for it).
+      rethrow;
     } catch (error) {
       vlog('session', 'saved transcript unavailable: $error');
       return const [];
@@ -1890,6 +1910,9 @@ class JournalNotifier extends Notifier<JournalState> {
       if (opening) {
         try {
           await _loadNotebookUnlocked(notebookId);
+        } on KeysMissingException {
+          vlog('session', 'open notebook: this phone has no key');
+          return const NotebookTransitionResult.needsKeys();
         } catch (error, stack) {
           vlog('session', 'open notebook failed: $error');
           debugPrintStack(stackTrace: stack);
