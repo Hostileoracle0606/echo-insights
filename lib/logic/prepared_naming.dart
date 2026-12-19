@@ -27,5 +27,19 @@ bool preparedNamesForgotten(ApplyTurnChange change, ForgottenText forgotten) {
               text(followUp.reason) ||
               ids(followUp.targetEntityIds))) ||
       (asked != null && (text(asked.question) || ids(asked.targetEntityIds))) ||
-      change.entities.any((e) => forgotten.hasSavedSlug(e.id) || text(e.name));
+      // Memory (the map the server reads) is redacted for every forgotten
+      // name, one word or more: an entity or relation made from her, or one
+      // whose description, notes or questions name her, must not go out.
+      change.entities.any((e) =>
+          forgotten.hasSlug(e.id) ||
+          forgotten.names(e.name) ||
+          (e.description != null && forgotten.names(e.description!)) ||
+          forgotten.jsonNames(e.metadata) ||
+          (e.questions ?? const []).any(forgotten.names)) ||
+      change.relations.any((r) =>
+          forgotten.hasSlug(r.id) ||
+          forgotten.hasSlug(r.source) ||
+          forgotten.hasSlug(r.target) ||
+          r.id.split('__').any(forgotten.hasSlug) ||
+          forgotten.jsonNames(r.metadata));
 }

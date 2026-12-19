@@ -5,6 +5,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumen/logic/forget_redaction.dart';
+import 'package:lumen/models/entity.dart';
+import 'package:lumen/models/relation.dart';
 import 'package:lumen/logic/turn_state.dart';
 import 'package:lumen/logic/prepared_naming.dart';
 import 'package:lumen/services/forget_drops.dart';
@@ -230,4 +232,147 @@ void main() {
       expect(prepared.keys, ['a']);
     });
   });
+
+  group('a commit that would still name her after the first redaction', () {
+    final maya = Entity(
+      id: 'maya-chen',
+      name: 'Maya Chen',
+      type: EntityType.person,
+      description: 'My sister Maya Chen.',
+      metadata: const {'note': 'Maya Chen moved'},
+      mentions: 1,
+      firstSeen: DateTime.utc(2026, 12, 18),
+      lastSeen: DateTime.utc(2026, 12, 18),
+      questions: const ['Does Maya Chen like it?'],
+    );
+    final lisbon = Entity(
+      id: 'lisbon',
+      name: 'Lisbon',
+      type: EntityType.place,
+      description: 'Where Maya Chen moved.',
+      metadata: const {},
+      mentions: 1,
+      firstSeen: DateTime.utc(2026, 12, 18),
+      lastSeen: DateTime.utc(2026, 12, 18),
+    );
+    PreparedTurnCommit full() => PreparedTurnCommit(
+          expectedRevision: 1,
+          entryId: 'e',
+          change: ApplyTurnChange(
+            entryText: 'Maya Chen moved to Lisbon.',
+            entryEntityIds: const ['maya-chen', 'lisbon'],
+            entryRelationIds: const ['maya-chen__lives_in__lisbon', 'lisbon__near__sintra'],
+            entities: [maya, lisbon],
+            relations: [
+              Relation(
+                  id: 'maya-chen__lives_in__lisbon',
+                  source: 'maya-chen',
+                  target: 'lisbon',
+                  label: 'lives_in',
+                  metadata: const {},
+                  createdAt: DateTime.utc(2026, 12, 18)),
+              Relation(
+                  id: 'lisbon__near__sintra',
+                  source: 'lisbon',
+                  target: 'sintra',
+                  label: 'near',
+                  metadata: const {'about': 'Maya Chen visited'},
+                  createdAt: DateTime.utc(2026, 12, 18)),
+            ],
+            followUp: const FollowUpContent(
+                question: 'How is Maya Chen?', reason: '', targetEntityIds: ['maya-chen']),
+            askedQuestion: const AskedQuestionContent(
+                question: 'Is she happy?', targetEntityIds: ['maya-chen']),
+          ),
+        );
+
+    test('redactedForForget leaves nothing that names her: entities, relations, '
+        'descriptions, metadata, questions, links, follow-up and question',
+        () {
+      final before = full();
+      expect(preparedNamesForgotten(before.change, forgotten), isTrue);
+      final after = redactedForForget(before, forgotten);
+      expect(preparedNamesForgotten(after.change, forgotten), isFalse);
+      final c = after.change;
+      expect(c.entities.map((e) => e.id), ['lisbon'], reason: 'her entity is gone');
+      expect(c.entities.single.description, isNot(contains('Maya')));
+      expect(c.relations.map((r) => r.id), ['lisbon__near__sintra'],
+          reason: 'her relation is gone, the other stays');
+      expect(c.relations.single.metadata['about'], isNot(contains('Maya')));
+      expect(c.entryEntityIds, ['lisbon']);
+      expect(c.entryRelationIds, ['lisbon__near__sintra']);
+      expect(c.followUp, isNull);
+      expect(c.askedQuestion, isNull);
+      expect(c.entryText, 'someone moved to Lisbon.');
+    });
+
+    test('the gate lets a clean commit through untouched and refuses an '
+        'unredacted one', () {
+      final clean = _prepared('Weather.');
+      expect(identical(gatePrepared(clean, forgotten), clean), isTrue);
+      final gated = gatePrepared(full(), forgotten);
+      expect(preparedNamesForgotten(gated.change, forgotten), isFalse);
+    });
+
+    test('offline: a new entity and relation for her do not go out, and every '
+        'commit in memory is redacted even when the journal write fails on the '
+        'first', () async {
+      final a = _turn('a', 'nb', 'Maya Chen moved to Lisbon.');
+      final b = _turn('b', 'nb', 'Maya Chen again.');
+      final failing = _FailingJournal(dir, failFor: 'a');
+      await failing.persistTurn(a);
+      await failing.persistTurn(b);
+      final prepared = {'a': full(), 'b': full()};
+      await expectLater(
+          reconcilePreparedForForget(
+            prepared: prepared,
+            pendingTurns: [a, b],
+            forgotten: forgotten,
+            hasPending: (nb, req) async => false,
+            journal: failing,
+            reloadSnapshot: () async => false,
+          ),
+          throwsA(isA<ForgetPendingException>()),
+          reason: 'a journal write failure only logs');
+      for (final id in ['a', 'b']) {
+        expect(preparedNamesForgotten(prepared[id]!.change, forgotten), isFalse,
+            reason: 'commit $id in memory is what is sent');
+      }
+      expect(failing.attempts, containsAll(['a', 'b']),
+          reason: 'the second was still tried after the first failed');
+    });
+
+    test('the network-free step alone (a quiesce timeout) redacts them all',
+        () async {
+      final a = _turn('a', 'nb', 'Maya Chen moved to Lisbon.');
+      await journal.persistTurn(a);
+      final prepared = {'a': full()};
+      await redactPreparedNaming(
+        prepared: prepared,
+        pendingTurns: [a],
+        forgotten: forgotten,
+        hasPending: (nb, req) async => false,
+        journal: journal,
+      );
+      expect(preparedNamesForgotten(prepared['a']!.change, forgotten), isFalse);
+    });
+  });
+}
+
+class _FailingJournal extends TurnJournalService {
+  _FailingJournal(Directory dir, {required this.failFor})
+      : super(directoryProvider: () async => dir);
+
+  final String failFor;
+  final attempts = <String>[];
+
+  @override
+  Future<void> persistPreparedCommit({
+    required FinalizedTurn turn,
+    required PreparedTurnCommit preparedCommit,
+  }) async {
+    attempts.add(turn.turnId);
+    if (turn.turnId == failFor) throw const FileSystemException('disk full');
+    return super.persistPreparedCommit(turn: turn, preparedCommit: preparedCommit);
+  }
 }

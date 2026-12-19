@@ -1212,8 +1212,18 @@ class JournalNotifier extends Notifier<JournalState> {
   /// Whether [turn]'s commit already has sealed bytes waiting for an answer
   /// (its first attempt had an unknown outcome). Its retry replays exactly
   /// those bytes, so it is neither held nor re-prepared.
-  Future<bool> _hasPendingSealed(FinalizedTurn turn) =>
-      ref.read(sealedHasPendingProvider)(turn.notebookId, turn.commitRequestId);
+  ///
+  /// If that cannot be told (no sealer here, a read that failed) the answer is
+  /// "no": the commit is then checked by the send-time gate like any other,
+  /// which is the safe direction.
+  Future<bool> _hasPendingSealed(FinalizedTurn turn) async {
+    try {
+      return await ref
+          .read(sealedHasPendingProvider)(turn.notebookId, turn.commitRequestId);
+    } catch (_) {
+      return false;
+    }
+  }
 
   /// Holds new commits and waits until none is running and every turn that was
   /// already sent has been answered (an unanswered sealed change would be
@@ -1233,6 +1243,22 @@ class JournalNotifier extends Notifier<JournalState> {
     while (_commitsInFlight > 0 || await unanswered()) {
       if (DateTime.now().isAfter(deadline)) throw const ForgetPendingException();
       await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+  }
+
+  /// The network-free step: every commit still waiting to be sent that names
+  /// her is redacted in memory, the journal copies after. Never throws.
+  Future<void> _redactHeldCommits() async {
+    try {
+      await redactPreparedNaming(
+        prepared: _preparedCommits,
+        pendingTurns: _turnMachine.state.pending,
+        forgotten: _redactor,
+        hasPending: ref.read(sealedHasPendingProvider),
+        journal: ref.read(turnJournalServiceProvider),
+      );
+    } catch (error) {
+      vlog('session', 'held commits not redacted: ${error.runtimeType}');
     }
   }
 
@@ -1302,6 +1328,25 @@ class JournalNotifier extends Notifier<JournalState> {
         vlog('session', 'commit checkpoint failed: $error');
         debugPrintStack(stackTrace: stack);
         return;
+      }
+    }
+
+    // The send-time gate: whatever path this commit took here, it is checked
+    // against the forget list as it is NOW, and never sent naming someone
+    // forgotten. One whose sealed bytes already wait replays them unchanged
+    // (the second Forget pass rewrites what it sent).
+    if (!await _hasPendingSealed(turn)) {
+      final safe = gatePrepared(prepared, _redactor);
+      if (!identical(safe, prepared)) {
+        prepared = safe;
+        _preparedCommits[turn.turnId] = safe;
+        try {
+          await ref
+              .read(turnJournalServiceProvider)
+              .persistPreparedCommit(turn: turn, preparedCommit: safe);
+        } catch (error) {
+          vlog('session', 'redacted commit not saved: ${error.runtimeType}');
+        }
       }
     }
 
@@ -1647,11 +1692,15 @@ class JournalNotifier extends Notifier<JournalState> {
         await sealed.run(sealedRedactor, entityIds: set.ids);
       }
     } on ForgetPendingException {
+      // Quiesce timed out (or the reload failed): whatever is still waiting to
+      // be sent is redacted now, with no network, before the hold lets it go.
+      await _redactHeldCommits();
       rethrow;
     } catch (error) {
       // Nothing more could be done (offline, a refused call). The name stays
       // blocked; the caller says so and offers to finish later.
       vlog('session', 'forget not finished: ${error.runtimeType}');
+      await _redactHeldCommits();
       throw const ForgetPendingException();
     } finally {
       _releaseCommitHold();

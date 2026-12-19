@@ -1,6 +1,7 @@
 import '../logic/conversation_policy.dart' show extractAssistantTurns;
 import '../logic/forget_redaction.dart';
 import '../logic/forgotten_text.dart';
+import 'forget_drops.dart' show gatePrepared;
 import 'key_errors.dart';
 import '../logic/prepared_naming.dart';
 import '../logic/turn_commit.dart';
@@ -318,6 +319,12 @@ class HeadlessTurnFinisher {
       }
 
       while (true) {
+        // The send-time gate: never sent naming someone forgotten, whatever
+        // path this commit took here. A commit whose sealed bytes already wait
+        // replays them unchanged.
+        if (!(await hasPendingSealed?.call(turn.notebookId, turn.commitRequestId) ?? false)) {
+          prepared = gatePrepared(prepared!, forgotten);
+        }
         final outcome = await _commit(
           notebookId: turn.notebookId,
           expectedRevision: prepared!.expectedRevision,
