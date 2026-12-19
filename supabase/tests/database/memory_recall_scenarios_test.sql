@@ -552,7 +552,7 @@ select * from public._t_isolation('4 auto-forget');
 -- ════════════════════════════════════════════════════════════════════════════
 select public._t_as('a0000000-0000-0000-0000-000000000001');
 set local role authenticated;
-select is(public.remove_entity('work'), '{"removedFrom": 1}'::jsonb, '5a remove: "work" is removed from its one notebook');
+select is(public.remove_entity('work'), '{"removedFrom": 1, "briefDeleted": false}'::jsonb, '5a remove: "work" is removed from its one notebook');
 select ok(not (public._t_graph_ids() @> array['work']), '5a remove: "work" is no longer recalled');
 select is(public._t_graph_ids(), array['city-marathon', 'halvorsen-group', 'lisbon-trip', 'priya-nair', 'priya-raman'],
   '5a remove: everything else is still recalled');
@@ -633,11 +633,11 @@ select is((select count(*)::int from public.user_entities where id = 'priya-rama
 select is(public._t_brief_of(), null, '5b forget: the brief that named her is deleted');
 select is(public.get_session_brief() -> 'returning', 'true'::jsonb, '5b forget: the account is still returning');
 select is(public._t_brief('a1000000-0000-0000-0000-000000000002', 'Hi again. How is Priya Raman''s leg?', 'x', '["Priya Raman"]') ->> 'status',
-  'unchanged', '5b forget: a new brief naming her is refused');
+  'suppressed', '5b forget: a new brief naming her is refused');
 select is(public._t_brief('a1000000-0000-0000-0000-000000000002', 'How is PRIYA RAMAN doing?', 'x', '[]') ->> 'status',
-  'unchanged', '5b forget: in any casing');
+  'suppressed', '5b forget: in any casing');
 select is(public._t_brief('a1000000-0000-0000-0000-000000000002', 'Hi.', 'How is Priya Raman''s training?', '[]') ->> 'status',
-  'unchanged', '5b forget: and in the thread or focus');
+  'suppressed', '5b forget: and in the thread or focus');
 select is(public._t_brief_of(), null, '5b forget: so there is still no brief');
 select is(public._t_brief('a1000000-0000-0000-0000-000000000002', 'Hi. How is Priya Nair''s Lisbon trip?', 'the trip', '["Priya Nair"]') ->> 'status',
   'saved', '5b forget: a brief about Priya Nair is saved');

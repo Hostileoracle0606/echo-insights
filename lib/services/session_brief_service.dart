@@ -319,7 +319,8 @@ class SessionBriefService {
 
     // save_session_brief keeps every rule the runtime's save had: caps, a
     // revision that isn't newer is not saved, and a brief naming a forgotten
-    // person is not saved ("unchanged").
+    // person is not saved ("unchanged", or "suppressed" when it names a
+    // removed or forgotten one: the same to the app).
     final saved = await _rpc('save_session_brief', {
       'p_notebook_id': notebookId,
       'p_source_revision': revision,
@@ -329,7 +330,9 @@ class SessionBriefService {
       'p_sample_rate': sampleRate,
     });
     if (saved is Map &&
-        (saved['status'] == 'saved' || saved['status'] == 'unchanged')) {
+        (saved['status'] == 'saved' ||
+            saved['status'] == 'unchanged' ||
+            saved['status'] == 'suppressed')) {
       return;
     }
     // LM-102: a brief for this revision is already stored and this one

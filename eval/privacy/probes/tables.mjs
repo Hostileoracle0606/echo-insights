@@ -7,7 +7,7 @@ export const USER_TABLES = Object.freeze([
   'asked_questions', 'conversation_turns', 'conversation_runtime_sessions',
   'conversation_runtime_inbox', 'notebook_commit_requests', 'entity_embeddings',
   'retrieve_rate_limits', 'entity_suppressions', 'forget_erase_jobs', 'session_briefs',
-  'session_cards', 'suppression_keys',
+  'session_cards', 'suppression_keys', 'brief_name_hashes',
   'memory_facts', 'memory_fact_corrections', 'conversation_state', 'memory_backfill_progress',
   'account_deletion_requests',
 ]);

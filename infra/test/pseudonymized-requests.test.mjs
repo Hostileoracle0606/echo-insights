@@ -173,6 +173,7 @@ function world(overrides = {}) {
           { name: LONG_NAME },
         ]);
       case "/rest/v1/rpc/redact_forgotten_text":
+      case "/rest/v1/rpc/redact_suppressed_text":
         state.redactions.push(body.p_text);
         return ok(state.forgotten.reduce((t, name) => t.replaceAll(name, "someone"), body.p_text));
       case "/rest/v1/rpc/save_session_card":
@@ -708,7 +709,7 @@ test("extract-graph forwards only what the request carried", async () => {
       }
       // The database only redacts (LM-63), with the user's token; nothing
       // else it holds becomes prompt text.
-      if (url.pathname === "/rest/v1/rpc/redact_forgotten_text") {
+      if (url.pathname === "/rest/v1/rpc/redact_forgotten_text" || url.pathname === "/rest/v1/rpc/redact_suppressed_text") {
         return ok(JSON.parse(init.body).p_text);
       }
       // The notebook check.

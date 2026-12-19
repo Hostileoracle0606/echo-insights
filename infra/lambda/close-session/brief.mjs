@@ -17,7 +17,7 @@ import {
   buildBriefMessage,
   writeSessionBriefFunction,
 } from "./brief-prompts.mjs";
-import { redactTexts, redactTurns } from "./redact.mjs";
+import { briefRedaction, redactTexts } from "./redact.mjs";
 import { effectiveRevision, parseBriefRequest, readBody } from "./client-input.mjs";
 import {
   nameSet,
@@ -71,7 +71,7 @@ const strings = (value) =>
   Array.isArray(value) ? value.filter((item) => typeof item === "string") : [];
 
 /**
- * The app's lists with every forgotten name redacted, in one call with the
+ * The brief's input lists with every forgotten or removed name redacted, in one call with the
  * transcript (see redactTexts). Same shapes back.
  */
 async function redactAppInput(db, request) {
@@ -91,7 +91,7 @@ async function redactAppInput(db, request) {
     focus: request.previous.focus.map(take),
     openingThread: take(request.previous.openingThread),
   };
-  const out = await redactTexts(db, texts);
+  const out = await redactTexts(db, texts, briefRedaction);
   return {
     turns: request.turns.map((turn, index) => ({ ...turn, text: out[turnAt[index]] })),
     followUps: followUpAt.map((at) => out[at]),
@@ -423,7 +423,31 @@ export function createSessionBriefHandler({
       throw new Rejection(503, "providerUnavailable");
     }
 
-    const turns = await redactTurns(db, [...newestTurns].reverse());
+    // Everything the model reads goes through one redaction call, as on the
+    // v2 path: the transcript, the lists and the previous brief (which may
+    // predate a Remove or Forget) alike.
+    const followUpQuestions = followUps
+      .map((row) => row?.question)
+      .filter((q) => typeof q === "string" && q.trim());
+    const questions = questionEntities
+      .map((row) => ({ name: row?.name, questions: strings(row?.questions) }))
+      .filter((row) => typeof row.name === "string" && row.questions.length > 0);
+    const entities = topEntities.filter((row) => typeof row?.name === "string");
+    const storedBrief = stored?.brief && typeof stored.brief === "object" ? stored.brief : null;
+    const input = await redactAppInput(db, {
+      turns: [...newestTurns].reverse().map((turn) => ({
+        ...turn,
+        text: typeof turn?.text === "string" ? turn.text : "",
+      })),
+      followUps: followUpQuestions,
+      questions,
+      topEntities: entities,
+      previous: storedBrief && {
+        focus: strings(storedBrief.focus),
+        openingThread: typeof storedBrief.openingThread === "string" ? storedBrief.openingThread : "",
+      },
+    });
+    const turns = input.turns;
     const userTurns = turns.filter(
       (turn) => turn?.speaker === "user" && typeof turn.text === "string" && turn.text.trim(),
     );
@@ -432,17 +456,10 @@ export function createSessionBriefHandler({
     // Nothing the user said means nothing to open with that wouldn't be invented.
     if (userTurns.length === 0) throw new Rejection(422, "nothingToSummarize");
 
-    const followUpQuestions = followUps
-      .map((row) => row?.question)
-      .filter((q) => typeof q === "string" && q.trim());
-    const questions = questionEntities
-      .map((row) => ({ name: row?.name, questions: strings(row?.questions) }))
-      .filter((row) => typeof row.name === "string" && row.questions.length > 0);
-    const entities = topEntities.filter((row) => typeof row?.name === "string");
     metrics.hasPrevious = Boolean(stored?.brief);
-    metrics.followUps = followUpQuestions.length;
-    metrics.entityQuestions = questions.length;
-    metrics.topEntities = entities.length;
+    metrics.followUps = input.followUps.length;
+    metrics.entityQuestions = input.questions.length;
+    metrics.topEntities = input.topEntities.length;
 
     const transcript = buildTranscript(turns);
     metrics.transcriptChars = transcript.text.length;
@@ -453,10 +470,10 @@ export function createSessionBriefHandler({
       startedAt,
       conversationDate: conversationDate(lastSpokenOr(userTurns)),
       transcript,
-      previous: stored?.brief && typeof stored.brief === "object" ? stored.brief : null,
-      followUps: followUpQuestions,
-      questions,
-      topEntities: entities,
+      previous: input.previous,
+      followUps: input.followUps,
+      questions: input.questions,
+      topEntities: input.topEntities,
     });
     const { audioBase64, sampleRate } = await speak({
       metrics,
@@ -473,6 +490,12 @@ export function createSessionBriefHandler({
     });
     if (saved?.status === "saved") return "ready";
     if (saved?.status === "unchanged") return "unchanged";
+    // The database refused a brief naming a removed or forgotten name: the app
+    // sees the same "unchanged" as before; the log tells them apart.
+    if (saved?.status === "suppressed") {
+      metrics.suppressed = true;
+      return "unchanged";
+    }
     // LM-102: a brief for this revision was stored first and this one differs
     // (a model is not deterministic). Already done, not a failure.
     if (saved?.code === "keyReused") return "unchanged";

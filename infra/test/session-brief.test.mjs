@@ -96,9 +96,16 @@ function world(overrides = {}) {
     if (path === "/rest/v1/conversation_turns") {
       return ok([...state.turns].sort((a, b) => b.spoken_at.localeCompare(a.spoken_at)));
     }
-    if (path === "/rest/v1/rpc/redact_forgotten_text") {
+    // The brief's input is redacted for removed AND forgotten names (kinds of
+    // entity_suppressions); redact_forgotten_text alone leaves removed ones.
+    if (path === "/rest/v1/rpc/redact_suppressed_text") {
       state.redactions ??= [];
       state.redactions.push(call);
+      return ok(redactWith([...(state.forgotten ?? []), ...(state.removed ?? [])], call.body.p_text));
+    }
+    if (path === "/rest/v1/rpc/redact_forgotten_text") {
+      state.legacyRedactions ??= [];
+      state.legacyRedactions.push(call);
       return ok(redactWith(state.forgotten ?? [], call.body.p_text));
     }
     if (path === "/rest/v1/follow_ups") return ok(state.followUps);
@@ -388,6 +395,14 @@ test("the save reporting unchanged is passed on", async () => {
   assert.deepEqual(parse(await handle(requestEvent())), { status: "unchanged" });
 });
 
+test("a save the database refuses for a removed or forgotten name is unchanged to the app and logged as suppressed", async () => {
+  const { state, handle } = world({
+    "/rest/v1/rpc/save_session_brief": () => ok({ status: "suppressed" }),
+  });
+  assert.deepEqual(parse(await handle(requestEvent())), { status: "unchanged" });
+  assert.ok(state.logs.some((line) => JSON.parse(line).suppressed === true), "suppressed not logged");
+});
+
 test("a failing save is a 503", async () => {
   const { handle } = world({ "/rest/v1/rpc/save_session_brief": () => status(400) });
   assert.equal((await handle(requestEvent())).statusCode, 503);
@@ -581,10 +596,80 @@ test("the transcript is redacted by one user-token call before the model sees it
 
 test("if redaction fails the model is never called", async () => {
   const { state, handle } = world({
-    "/rest/v1/rpc/redact_forgotten_text": () => status(500),
+    "/rest/v1/rpc/redact_suppressed_text": () => status(500),
   });
   const response = await handle(requestEvent());
   assert.equal(response.statusCode, 503);
   assert.equal(state.providerCalls.length, 0);
   assert.equal(state.saves.length, 0);
+});
+
+// ── Forget and Remove: the brief's input never carries the name ──────────
+
+const modelInput = (state) =>
+  JSON.stringify(textCalls(state).map((call) => call.body.contents));
+
+function deletionWorld({ forgotten = [], removed = [] }) {
+  return world({
+    state: {
+      forgotten,
+      removed,
+      turns: [
+        { turn_id: "t1", speaker: "user", spoken_at: "2026-10-23T20:50:00.000Z", input: "voice",
+          text: "Lunch with Dana Whitfield, she may move to Oslo. Also building Wren Box for Otto." },
+        { turn_id: "t2", speaker: "assistant", spoken_at: "2026-10-23T20:51:00.000Z", input: "voice",
+          text: "How is Dana Whitfield doing? And Wren Box?" },
+        { turn_id: "t3", speaker: "user", spoken_at: "2026-10-23T20:52:00.000Z", input: "voice",
+          text: "Otto's soccer team won on Sunday." },
+      ],
+      followUps: [{ question: "Did Dana Whitfield decide on Oslo?" }, { question: "How is Otto?" }],
+      questionEntities: [
+        { name: "Dana Whitfield", questions: ["Is Dana Whitfield happy?"] },
+        { name: "Otto", questions: ["Who coaches Otto's team?"] },
+      ],
+      topEntities: [
+        { name: "Dana Whitfield", type: "person", mentions: 9 },
+        { name: "Wren Box", type: "project", mentions: 4 },
+        { name: "Otto", type: "person", mentions: 3 },
+      ],
+      storedBrief: {
+        source_notebook_id: otherNotebookId,
+        source_revision: 1,
+        created_at: "2026-10-22T10:00:00.000Z",
+        brief: {
+          focus: ["Dana Whitfield and Oslo", "Wren Box for Otto"],
+          openingThread: "Dana Whitfield is thinking about Oslo.",
+          openingLine: "How is Wren Box going?",
+        },
+      },
+    },
+  });
+}
+
+test("forgotten person: neither the transcript, lists nor previous brief reach the model with the name", async () => {
+  const { state, handle } = deletionWorld({ forgotten: ["Dana Whitfield"] });
+  const response = await handle(requestEvent());
+  assert.equal(response.statusCode, 200);
+  const input = modelInput(state);
+  assert.ok(!input.includes("Dana Whitfield"), "name reached the model");
+  assert.ok(input.includes("Otto"), "an unrelated entity must still appear");
+  assert.ok(input.includes("Wren Box"), "a different, kept project must still appear");
+});
+
+test("removed project: its name never reaches the model, an unrelated entity does", async () => {
+  const { state, handle } = deletionWorld({ removed: ["Wren Box"] });
+  const response = await handle(requestEvent());
+  assert.equal(response.statusCode, 200);
+  const input = modelInput(state);
+  assert.ok(!input.includes("Wren Box"), "removed project reached the model");
+  assert.ok(input.includes("Otto"), "an unrelated entity must still appear");
+  assert.ok(input.includes("Dana Whitfield"), "a kept person must still appear");
+});
+
+test("the brief is written and saved from redacted input in one redaction call", async () => {
+  const { state, handle } = deletionWorld({ forgotten: ["Dana Whitfield"], removed: ["Wren Box"] });
+  await handle(requestEvent());
+  assert.equal(state.redactions.length, 1);
+  assert.equal(state.legacyRedactions, undefined);
+  assert.equal(state.saves.length, 1);
 });

@@ -114,6 +114,7 @@ function leakyFetch(provider) {
       case "/rest/v1/rpc/get_notebook_snapshot":
         return ok(withMarker(fixture.snapshot));
       case "/rest/v1/rpc/redact_forgotten_text":
+      case "/rest/v1/rpc/redact_suppressed_text":
         // Echo the text back, so the v2 paths go on to the model.
         return ok(JSON.parse(init.body).p_text);
       case "/rest/v1/follow_ups":
