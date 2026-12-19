@@ -9,6 +9,7 @@ import 'package:lumen/logic/turn_state.dart';
 import 'package:lumen/models/journal_state.dart';
 import 'package:lumen/privacy/draft_copy.dart';
 import 'package:lumen/privacy/privacy_claims.dart';
+import 'package:lumen/services/key_setup_service.dart' show OldRows;
 import 'package:lumen/providers/journal_provider.dart';
 import 'package:lumen/providers/privacy_screen_provider.dart';
 import 'package:lumen/screens/dashboard/privacy_sheet.dart';
@@ -261,7 +262,9 @@ void main() {
       await _pumpScreen(
           t,
           const WhoHearsYouScreen(
-              sealedAccount: true, conversationsEncrypted: true));
+              sealedAccount: true,
+              conversationsEncrypted: true,
+              oldRows: OldRows.none));
       expect(find.textContaining("isn't encrypted"), findsNothing);
       expect(find.text(supabaseSealedClaim), findsOneWidget);
       expect(supabaseSealedClaim, contains('ciphertext'));
@@ -269,14 +272,29 @@ void main() {
       expect(supabaseSealedClaim, contains('written rule'));
 
       // Sealed account that still has old plaintext rows: says so.
-      await _pumpScreen(t, const WhoHearsYouScreen(sealedAccount: true));
+      await _pumpScreen(
+          t,
+          const WhoHearsYouScreen(
+              sealedAccount: true, oldRows: OldRows.some));
       expect(find.text(supabaseSealedWithOldRowsClaim), findsOneWidget);
       expect(supabaseSealedWithOldRowsClaim, contains('older'));
+
+      // Sealed account, the check could not be made (offline): the sealed line
+      // without any sentence about older rows either way.
+      await _pumpScreen(t, const WhoHearsYouScreen(sealedAccount: true));
+      expect(find.text(supabaseSealedUnknownClaim), findsOneWidget);
+      expect(supabaseSealedUnknownClaim, isNot(contains('older')));
+      expect(supabaseSealedUnknownClaim, contains('from now on'));
+      expect(find.text(supabaseSealedWithOldRowsClaim), findsNothing);
     });
 
     test('the new claims promise a written log, not automatic logging, and use '
         'none of the banned phrases', () {
-      for (final claim in [supabaseSealedClaim, supabaseSealedWithOldRowsClaim]) {
+      for (final claim in [
+        supabaseSealedClaim,
+        supabaseSealedWithOldRowsClaim,
+        supabaseSealedUnknownClaim,
+      ]) {
         expect(claim, isNot(contains('and logged')));
         for (final banned in ["can't read", 'cannot read', 'end-to-end', 'never stored']) {
           expect(claim.toLowerCase(), isNot(contains(banned)));

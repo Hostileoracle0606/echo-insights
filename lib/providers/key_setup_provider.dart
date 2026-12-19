@@ -64,6 +64,15 @@ final conversationsEncryptedProvider = FutureProvider<bool>((ref) async {
   return ref.read(keySetupServiceProvider).conversationsEncrypted();
 });
 
+/// The three-way answer about old plaintext rows (see [OldRows]), for the
+/// wording about what Supabase holds.
+final oldRowsProvider = FutureProvider<OldRows>((ref) async {
+  final user = ref.watch(authProvider).valueOrNull;
+  if (user == null) return OldRows.unknown;
+  ref.watch(keyStatusProvider);
+  return ref.read(keySetupServiceProvider).oldRows();
+});
+
 /// Locks the key manager and forgets the notebook keys when the signed-in user
 /// changes or signs out (review A4), so one account's keys never serve another.
 /// Watched once from the app root.

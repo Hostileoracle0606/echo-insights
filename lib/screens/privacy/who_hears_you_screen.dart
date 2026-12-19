@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../privacy/draft_copy.dart' as draft;
 import '../../privacy/privacy_claims.dart' as claims;
+import '../../services/key_setup_service.dart' show OldRows;
 import '../../theme/lumen_colors.dart';
 import '../../theme/lumen_text.dart';
 
@@ -12,6 +13,7 @@ Future<bool> showWhoHearsYou(
   bool firstTime = false,
   bool conversationsEncrypted = false,
   bool sealedAccount = false,
+  OldRows oldRows = OldRows.unknown,
 }) async {
   final go = await Navigator.of(context).push<bool>(
     MaterialPageRoute(
@@ -20,6 +22,7 @@ Future<bool> showWhoHearsYou(
         firstTime: firstTime,
         conversationsEncrypted: conversationsEncrypted,
         sealedAccount: sealedAccount,
+        oldRows: oldRows,
       ),
     ),
   );
@@ -35,6 +38,7 @@ class WhoHearsYouScreen extends StatelessWidget {
     this.firstTime = false,
     this.conversationsEncrypted = false,
     this.sealedAccount = false,
+    this.oldRows = OldRows.unknown,
     this.paidTierVerified = claims.paidTierVerified,
     this.supabaseEncryptionVerified = claims.supabaseEncryptionVerified,
     this.shipped = claims.shipped,
@@ -50,6 +54,10 @@ class WhoHearsYouScreen extends StatelessWidget {
   /// Keys here and the account flagged encrypted: Forget always replaces the
   /// name in saved words (LM-86), so its line says that, not "you can".
   final bool sealedAccount;
+
+  /// Whether old plaintext rows remain; unknown (the default) says nothing
+  /// either way.
+  final OldRows oldRows;
   final bool paidTierVerified;
   final bool supabaseEncryptionVerified;
   final Set<claims.PrivacyFeature> shipped;
@@ -130,12 +138,14 @@ class WhoHearsYouScreen extends StatelessWidget {
               keyName: 'supabase',
               name: 'Supabase',
               lines: [
-                if (conversationsEncrypted)
+                if (!sealedAccount)
+                  claims.supabaseClaim
+                else if (oldRows == OldRows.none)
                   claims.supabaseSealedClaim
-                else if (sealedAccount)
+                else if (oldRows == OldRows.some)
                   claims.supabaseSealedWithOldRowsClaim
                 else
-                  claims.supabaseClaim,
+                  claims.supabaseSealedUnknownClaim,
                 if (supabaseEncryptionVerified) claims.supabaseEncryptedClaim,
               ],
               style: body,

@@ -10,6 +10,7 @@ import 'forget_redactor_provider.dart';
 import 'journal_provider.dart';
 import 'notebooks_provider.dart';
 import 'opening_prep_provider.dart';
+import 'key_manager_provider.dart' show sealedHasPendingProvider;
 import 'supabase_provider.dart';
 import 'transcript_erase_provider.dart';
 
@@ -97,6 +98,7 @@ final catchUpRunnerFactoryProvider = Provider<CatchUpRunnerFactory>((ref) {
             ),
         redaction: TurnRedaction.of(ref.read(forgetRedactorProvider)),
         saveTranscript: ref.read(transcriptStoreProvider).save,
+        hasPendingSealed: ref.read(sealedHasPendingProvider),
       ).finishNotebook,
       // close() asks get_card_status first; null is a 422/501 answer.
       closeCard: (notebookId) async =>

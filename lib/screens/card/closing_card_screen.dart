@@ -242,7 +242,8 @@ class _ClosingCardScreenState extends ConsumerState<ClosingCardScreen> {
   Future<void> _enterPhraseThenRetry() async {
     unawaited(HapticFeedback.lightImpact());
     final outcome =
-        await restoreIfNeeded(context, ref, scope: widget.notebookId);
+        await restoreIfNeeded(context, ref,
+            scope: widget.notebookId, force: true);
     if (!mounted) return;
     if (outcome == RestoreOutcome.restored ||
         outcome == RestoreOutcome.notNeeded) {

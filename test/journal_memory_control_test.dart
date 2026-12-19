@@ -18,7 +18,7 @@ import 'dart:io';
 
 import 'package:lumen/logic/forget_redaction.dart';
 import 'package:lumen/providers/forget_redactor_provider.dart';
-import 'package:lumen/providers/key_manager_provider.dart' show sealedHasPendingProvider;
+import 'package:lumen/providers/key_manager_provider.dart' show sealedHasPendingProvider, sealedReleasePendingProvider;
 import 'package:lumen/providers/journal_provider.dart';
 import 'package:lumen/providers/opening_prep_provider.dart';
 import 'package:lumen/providers/supabase_provider.dart';
@@ -171,6 +171,13 @@ class _FakeTurnJournal implements TurnJournalService {
       const [];
 
   @override
+  Future<List<String>> listNotebookIdsWithTurns() async => const [];
+
+  @override
+  Future<void> clearPreparedCommit(
+          {required String notebookId, required String turnId}) async {}
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -222,6 +229,7 @@ class _Harness {
       memoryControlServiceProvider.overrideWithValue(memory),
       sealedForgetProvider.overrideWithValue(_sealed),
       sealedHasPendingProvider.overrideWithValue(hasPending),
+      sealedReleasePendingProvider.overrideWithValue((nb, req) async {}),
       turnJournalServiceProvider.overrideWithValue(_FakeTurnJournal()),
       transcriptStoreProvider.overrideWithValue(_FakeTranscripts()),
       openingPrepProvider.overrideWithValue(prep),
@@ -406,6 +414,7 @@ void main() {
       memoryControlServiceProvider.overrideWithValue(_FakeMemory()),
       sealedForgetProvider.overrideWithValue(noSealedRows()),
       sealedHasPendingProvider.overrideWithValue((nb, req) async => false),
+      sealedReleasePendingProvider.overrideWithValue((nb, req) async {}),
       turnJournalServiceProvider.overrideWithValue(_FakeTurnJournal()),
       transcriptStoreProvider.overrideWithValue(_FakeTranscripts()),
       openingPrepProvider.overrideWithValue(h.prep),

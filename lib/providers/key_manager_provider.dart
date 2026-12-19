@@ -83,3 +83,9 @@ final sealedHasPendingProvider =
   final sealer = ref.watch(graphSealerProvider);
   return sealer.hasPending;
 });
+
+/// Drops the sealed bytes of a commit still waiting for its answer (a Forget
+/// does this for other notebooks' turns that name the person).
+final sealedReleasePendingProvider =
+    Provider<Future<void> Function(String notebookId, String requestId)>(
+        (ref) => ref.watch(graphSealerProvider).release);

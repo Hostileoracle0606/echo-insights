@@ -90,6 +90,15 @@ const supabaseSealedWithOldRowsClaim =
     'people with admin access to the database could technically read those '
     'parts. A written rule limits that access.';
 
+/// The same for a sealed account when it is not known whether older rows
+/// remain (offline, or the check failed): nothing is said about older ones.
+const supabaseSealedUnknownClaim =
+    'Supabase stores your journal. Conversations, cards and briefs from now on '
+    'are encrypted on your phone first, so Supabase holds ciphertext it cannot '
+    'open. The map of people, places and facts is stored readable, so the '
+    'people with admin access to the database could technically read that '
+    'part. A written rule limits that access.';
+
 const supabaseEncryptedClaim =
     "Your journal is encrypted on Supabase's servers.";
 

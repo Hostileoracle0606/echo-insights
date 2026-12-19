@@ -308,6 +308,10 @@ class ForgetRedactor implements ForgottenText {
   bool hasSlug(String slug) =>
       !isEmpty && _key != null && _hashes.containsKey(_hash(slug));
 
+  @override
+  bool hasSavedSlug(String slug) =>
+      !isEmpty && _key != null && (_hashes[_hash(slug)] ?? 0) >= 2;
+
   /// True when entity [id] named [name] is stored under another id on the
   /// server (its name names someone forgotten, and the id spells that name:
   /// made from it, or its words read as text name them). Forgetting Will

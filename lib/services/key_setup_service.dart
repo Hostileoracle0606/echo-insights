@@ -3,6 +3,10 @@ import '../crypto/lumen_crypto.dart';
 import 'card_brief_sealing.dart' show byteaFromJson, byteaLiteral;
 import 'notebook_key_directory.dart' show KeyRpc;
 
+/// Whether old plaintext conversation rows remain: none, some, or not known
+/// (offline, or the check failed). Unknown is never read as either answer.
+enum OldRows { none, some, unknown }
+
 /// Where this account stands before a conversation may start (MVP).
 enum KeyStatus {
   /// This phone holds the account's keys and the server has flagged the
@@ -138,6 +142,19 @@ class KeySetupService {
       return counts.values.every((n) => n == 0);
     } catch (_) {
       return false;
+    }
+  }
+
+  /// Old plaintext rows, three ways: [OldRows.none] when counts are all zero,
+  /// [OldRows.some] when any is not, [OldRows.unknown] when the keys are not
+  /// ready here or the check could not be made.
+  Future<OldRows> oldRows() async {
+    try {
+      if (await status() != KeyStatus.ready) return OldRows.unknown;
+      final counts = await plaintextCounts();
+      return counts.values.every((n) => n == 0) ? OldRows.none : OldRows.some;
+    } catch (_) {
+      return OldRows.unknown;
     }
   }
 

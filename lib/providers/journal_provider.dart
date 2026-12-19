@@ -21,7 +21,7 @@ import '../logic/session_topics.dart';
 import '../logic/conversation_policy.dart';
 import '../logic/echo_gate.dart';
 import '../logic/forget_redaction.dart';
-import '../logic/prepared_naming.dart';
+import '../services/forget_drops.dart';
 import '../logic/live_session_guard.dart';
 import '../logic/live_signal_gate.dart';
 import '../logic/opening_choice.dart';
@@ -60,7 +60,7 @@ import 'pseudonym_provider.dart';
 import 'shared_log_provider.dart';
 import '../services/model_inputs.dart' show transcriptSendChars;
 import 'quiet_mode_provider.dart';
-import 'key_manager_provider.dart' show sealedHasPendingProvider;
+import 'key_manager_provider.dart' show sealedHasPendingProvider, sealedReleasePendingProvider;
 import 'supabase_provider.dart';
 import 'voice_services_provider.dart';
 
@@ -1248,25 +1248,6 @@ class JournalNotifier extends Notifier<JournalState> {
     }
   }
 
-  /// A commit prepared but not yet sent that names the person anywhere is
-  /// dropped, together with its copy in the turn journal, so it is prepared
-  /// again under the armed redactor. One already sent (sealed bytes waiting)
-  /// is left: it replays identical bytes and the second pass rewrites it.
-  Future<void> _dropPreparedNaming() async {
-    for (final entry in _preparedCommits.entries.toList()) {
-      final turn = _turnMachine.state.pending
-          .where((t) => t.turnId == entry.key)
-          .firstOrNull;
-      if (turn == null || await _hasPendingSealed(turn)) continue;
-      if (!preparedNamesForgotten(entry.value.change, _redactor)) continue;
-      _preparedCommits.remove(entry.key);
-      await ref.read(turnJournalServiceProvider).clearPreparedCommit(
-            notebookId: turn.notebookId,
-            turnId: turn.turnId,
-          );
-    }
-  }
-
   Future<void> _runCommit(FinalizedTurn turn) async {
     final hold = _commitHold;
     // A turn that already has a sealed change waiting is not held: its retry
@@ -1630,6 +1611,7 @@ class JournalNotifier extends Notifier<JournalState> {
     final sealedRedactor = SealedForgetService.redactorFor(entityId, names);
     final sealed = ref.read(sealedForgetProvider);
     final wasLive = _status == SessionStatus.live;
+    var droppedPrepared = false;
     ForgetPreview done;
     try {
       if (sealedRedactor != null) {
@@ -1638,7 +1620,22 @@ class JournalNotifier extends Notifier<JournalState> {
         // commits not yet sent have their entry text redacted.
         if (wasLive) await pauseMic();
         await _quiesceCommits();
-        await _dropPreparedNaming();
+        droppedPrepared = (await dropPreparedNaming(
+          prepared: _preparedCommits,
+          pendingTurns: _turnMachine.state.pending,
+          forgotten: _redactor,
+          hasPending: ref.read(sealedHasPendingProvider),
+          journal: ref.read(turnJournalServiceProvider),
+        )).isNotEmpty;
+        // Other notebooks' turns waiting for an answer that name her would be
+        // replayed, name and all, by a later catch-up.
+        await clearOtherNotebookPending(
+          journal: ref.read(turnJournalServiceProvider),
+          activeNotebookId: _activeNotebookId,
+          forgotten: _redactor,
+          hasPending: ref.read(sealedHasPendingProvider),
+          release: ref.read(sealedReleasePendingProvider),
+        );
         await sealed.run(sealedRedactor, entityIds: set.ids);
       }
       done = await ref
@@ -1661,6 +1658,11 @@ class JournalNotifier extends Notifier<JournalState> {
       if (wasLive && _status == SessionStatus.paused) {
         unawaited(resumeMic());
       }
+      // Dropped commits had already been merged into what is on screen. The
+      // snapshot is read again (on every path out, including a Forget that
+      // could not finish) so that merge is rolled back; the pending turns are
+      // replayed over it and prepared again under the armed redactor.
+      if (droppedPrepared) await _reloadSnapshot();
     }
     // This phone cleans up below; remember the marker so the check on resume
     // doesn't repeat it.

@@ -198,6 +198,22 @@ void main() {
       expect((await service.plaintextCounts())['journal_entries'], 3);
     });
 
+    test('three answers about old rows: none, some, and unknown', () async {
+      await service.upload(await keys.createAccountKeys(_user));
+      expect(await service.oldRows(), OldRows.none);
+      server.plaintext = {...server.plaintext, 'follow_ups': 1};
+      expect(await service.oldRows(), OldRows.some);
+      final offline = KeySetupService(
+          keys: keys,
+          rpc: (fn, [p]) async => fn == 'conversation_plaintext_counts'
+              ? throw StateError('offline')
+              : server.rpc(fn, p),
+          readBundle: server.read,
+          userId: () => _user);
+      expect(await offline.oldRows(), OldRows.unknown,
+          reason: 'a failed check is not "no old rows" and not "some"');
+    });
+
     test('off when the keys are missing, and when the check cannot be made',
         () async {
       expect(await service.conversationsEncrypted(), isFalse);

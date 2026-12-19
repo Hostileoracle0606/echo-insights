@@ -76,6 +76,29 @@ void main() {
         isFalse);
   });
 
+  group('R34: a one-word forgotten name does not make a commit drop', () {
+    final oneWord = ForgetRedactor()..add('will', ['Will']);
+    test('its name in the words, the question, the ids and the links', () {
+      expect(preparedNamesForgotten(_change(text: 'I will go and see Will.'), oneWord), isFalse);
+      expect(
+          preparedNamesForgotten(
+              _change(
+                  followUp: const FollowUpContent(
+                      question: 'How is Will?', reason: '', targetEntityIds: ['will'])),
+              oneWord),
+          isFalse);
+      expect(preparedNamesForgotten(_change(entityIds: ['will']), oneWord), isFalse);
+      expect(preparedNamesForgotten(_change(relationIds: ['will__knows__lisbon']), oneWord), isFalse);
+    });
+    test('a two-word name still does', () {
+      final both = ForgetRedactor()
+        ..add('will', ['Will'])
+        ..add('will-smith', ['Will Smith']);
+      expect(preparedNamesForgotten(_change(text: 'I met Will Smith.'), both), isTrue);
+      expect(preparedNamesForgotten(_change(entityIds: ['will-smith']), both), isTrue);
+    });
+  });
+
   group('words that are stored (R34)', () {
     test('a name of two or more words is replaced, a one-word name is not',
         () {

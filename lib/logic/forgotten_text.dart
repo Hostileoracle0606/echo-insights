@@ -48,6 +48,10 @@ abstract interface class ForgottenText {
   /// the forgotten list.
   bool hasSlug(String slug);
 
+  /// Like [hasSlug], but only for a forgotten name of two or more words: the
+  /// kind erased from saved words (R34).
+  bool hasSavedSlug(String slug);
+
   /// [state] with the forgotten people gone and their names redacted in every
   /// other text: what may be sent to a model or shown.
   JournalState redactState(JournalState state);
@@ -80,6 +84,9 @@ class NoForgottenText implements ForgottenText {
 
   @override
   bool hasSlug(String slug) => false;
+
+  @override
+  bool hasSavedSlug(String slug) => false;
 
   @override
   JournalState redactState(JournalState state) => state;
@@ -145,6 +152,10 @@ class SimpleForgottenText implements ForgottenText {
   @override
   bool hasSlug(String slug) =>
       _names.any((n) => n.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-') == slug);
+
+  @override
+  bool hasSavedSlug(String slug) =>
+      hasSlug(slug) && slug.split('-').where((w) => w.isNotEmpty).length >= 2;
 
   @override
   JournalState redactState(JournalState state) => state.copyWith(

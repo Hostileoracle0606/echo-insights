@@ -21,7 +21,7 @@ import 'package:lumen/models/journal_entry.dart';
 import 'package:lumen/models/journal_state.dart';
 import 'package:lumen/models/session_brief.dart';
 import 'package:lumen/models/session_card.dart';
-import 'package:lumen/providers/key_manager_provider.dart' show sealedHasPendingProvider;
+import 'package:lumen/providers/key_manager_provider.dart' show sealedHasPendingProvider, sealedReleasePendingProvider;
 import 'package:lumen/providers/journal_provider.dart';
 import 'package:lumen/providers/opening_prep_provider.dart';
 import 'package:lumen/providers/supabase_provider.dart';
@@ -130,6 +130,13 @@ class _FakeCommits implements NotebookCommitService {
 }
 
 class _FakeTurnJournal implements TurnJournalService {
+  @override
+  Future<List<String>> listNotebookIdsWithTurns() async => const [];
+
+  @override
+  Future<void> clearPreparedCommit(
+          {required String notebookId, required String turnId}) async {}
+
   @override
   Future<void> persistTurn(FinalizedTurn turn) async {}
 
@@ -338,6 +345,7 @@ class _Harness {
       memoryControlServiceProvider.overrideWithValue(memory),
       sealedForgetProvider.overrideWithValue(noSealedRows()),
       sealedHasPendingProvider.overrideWithValue((nb, req) async => false),
+      sealedReleasePendingProvider.overrideWithValue((nb, req) async {}),
       forgetRedactorProvider.overrideWithValue(forgotten),
       liveCredentialsProvider.overrideWithValue(credentials),
       audioOutputProvider.overrideWithValue(

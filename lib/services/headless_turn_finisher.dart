@@ -178,6 +178,7 @@ class HeadlessTurnFinisher {
     required ExtractJournalTurnFn extract,
     required TurnRedaction redaction,
     this.saveTranscript,
+    this.hasPendingSealed,
   })  : _journal = journal,
         _commit = commit,
         _loadSnapshot = loadSnapshot,
@@ -192,6 +193,12 @@ class HeadlessTurnFinisher {
   /// context than the live one did (no retrieved entities, no follow-up
   /// being answered). This matters only when the runtime has no cached
   /// result for the turn id.
+  /// Whether a commit's sealed bytes already wait for an answer (the open
+  /// notebook's own check): such a commit replays unchanged, so it is not
+  /// dropped and merged again when it names someone forgotten.
+  final Future<bool> Function(String notebookId, String requestId)?
+      hasPendingSealed;
+
   static const int recentTurns = 16;
 
   /// Refusals of one step of a turn before catch-up stops asking.
@@ -276,7 +283,12 @@ class HeadlessTurnFinisher {
       // A prepared commit that names a forgotten person (it was prepared
       // before they were forgotten) is dropped and merged again, redacted.
       // One whose sealed bytes already wait for an answer replays unchanged.
-      if (prepared != null && preparedNamesForgotten(prepared.change, forgotten)) {
+      final waiting =
+          await hasPendingSealed?.call(turn.notebookId, turn.commitRequestId) ??
+              false;
+      if (!waiting &&
+          prepared != null &&
+          preparedNamesForgotten(prepared.change, forgotten)) {
         await _journal.clearPreparedCommit(
             notebookId: turn.notebookId, turnId: turn.turnId);
         prepared = null;

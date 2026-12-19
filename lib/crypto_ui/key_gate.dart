@@ -102,11 +102,13 @@ Future<bool> _restore(BuildContext context, WidgetRef ref) async {
 ///
 /// [scope] names what asked (a notebook id, or `app`): a cancel is remembered
 /// per account and scope, a change of scope asks afresh, and only one phrase
-/// screen is ever open.
+/// screen is ever open. [force] is for something the user just did on purpose
+/// (Try again, Export): it ignores and clears a remembered cancel.
 Future<RestoreOutcome> restoreIfNeeded(
   BuildContext context,
   WidgetRef ref, {
   String scope = 'app',
+  bool force = false,
 }) async {
   final user = ref.read(authProvider).valueOrNull;
   if (user == null) return RestoreOutcome.notNeeded;
@@ -117,6 +119,7 @@ Future<RestoreOutcome> restoreIfNeeded(
     guard.scope = scope;
     guard.cancelled.clear();
   }
+  if (force) guard.cancelled.remove('${user.id}/$scope');
   if (guard.cancelled.contains('${user.id}/$scope')) {
     return RestoreOutcome.cancelled;
   }

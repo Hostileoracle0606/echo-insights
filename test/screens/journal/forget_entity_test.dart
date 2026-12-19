@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumen/models/entity.dart';
 import 'package:lumen/models/journal_state.dart';
-import 'package:lumen/providers/key_manager_provider.dart' show sealedHasPendingProvider;
+import 'package:lumen/providers/key_manager_provider.dart' show sealedHasPendingProvider, sealedReleasePendingProvider;
 import 'package:lumen/providers/auth_provider.dart';
 import 'package:lumen/providers/journal_provider.dart';
 import 'package:lumen/providers/key_setup_provider.dart';
@@ -116,6 +116,7 @@ Future<({_Journal journal, List<String> rpcs})> _open(
       journalProvider.overrideWith(() => journal),
       sealedForgetProvider.overrideWithValue(noSealedRows()),
       sealedHasPendingProvider.overrideWithValue((nb, req) async => false),
+      sealedReleasePendingProvider.overrideWithValue((nb, req) async {}),
       if (sealed) ...[
         keyStatusProvider.overrideWith(_ReadyKeys.new),
         authProvider.overrideWith((ref) => Stream.value(const User(

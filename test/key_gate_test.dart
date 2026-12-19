@@ -39,6 +39,7 @@ class _Harness {
   bool? gate;
   final outcomes = <RestoreOutcome>[];
   String scope = 'nb-a';
+  bool force = false;
 
   Widget app() => ProviderScope(
         overrides: [
@@ -60,8 +61,8 @@ class _Harness {
                 ),
                 TextButton(
                   key: const Key('restore'),
-                  onPressed: () async =>
-                      outcomes.add(await restoreIfNeeded(context, ref, scope: scope)),
+                  onPressed: () async => outcomes.add(
+                      await restoreIfNeeded(context, ref, scope: scope, force: force)),
                   child: const Text('restore'),
                 ),
               ]);
@@ -168,6 +169,34 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(RecoveryEntryScreen), findsOneWidget);
     await _cancelPhraseScreen(t);
+  });
+
+  testWidgets('an explicit tap (Try again, Export) bypasses a remembered cancel '
+      'and clears it', (t) async {
+    final backend = FakeKeyBackend();
+    await _upload(backend, FakeKeyManager());
+    final h = _Harness(backend, FakeKeyManager());
+    await t.pumpWidget(h.app());
+    await t.pump();
+    await t.tap(find.byKey(const Key('restore')));
+    await t.pumpAndSettle();
+    await _cancelPhraseScreen(t);
+    await t.tap(find.byKey(const Key('restore')));
+    await t.pumpAndSettle();
+    expect(find.byType(RecoveryEntryScreen), findsNothing, reason: 'automatic asks respect the cancel');
+
+    h.force = true;
+    await t.tap(find.byKey(const Key('restore')));
+    await t.pumpAndSettle();
+    expect(find.byType(RecoveryEntryScreen), findsOneWidget,
+        reason: 'the user asked: the phrase screen opens');
+    await _cancelPhraseScreen(t);
+
+    // The cancel from that explicit ask is remembered again for automatic asks.
+    h.force = false;
+    await t.tap(find.byKey(const Key('restore')));
+    await t.pumpAndSettle();
+    expect(find.byType(RecoveryEntryScreen), findsNothing);
   });
 
   testWidgets('two asks at once open one phrase screen', (t) async {

@@ -8,6 +8,7 @@ import '../../providers/export_provider.dart';
 import '../../providers/key_setup_provider.dart';
 import '../../providers/quiet_mode_provider.dart';
 import '../../services/key_errors.dart';
+import '../../services/key_setup_service.dart' show OldRows;
 import '../../security/app_lock_provider.dart';
 import '../../theme/lumen_colors.dart';
 import '../../theme/lumen_text.dart';
@@ -106,7 +107,7 @@ class _PrivacySheetState extends ConsumerState<PrivacySheet> {
       debugPrint('Journal export needs the recovery phrase');
       if (mounted) {
         setState(() => _exportNeedsKeys = true);
-        unawaited(restoreIfNeeded(context, ref, scope: 'export'));
+        unawaited(restoreIfNeeded(context, ref, scope: 'export', force: true));
       }
     } on KeysLockedException {
       if (mounted) setState(() => _exportStatus = KeysLockedException.message);
@@ -264,14 +265,19 @@ class _PrivacySheetState extends ConsumerState<PrivacySheet> {
                 // The draft line needs keys here, the account flagged
                 // encrypted and no old plaintext rows (draft_copy.dart).
                 var encrypted = false;
+                var oldRows = OldRows.unknown;
                 try {
                   encrypted =
                       await ref.read(conversationsEncryptedProvider.future);
                 } catch (_) {}
+                try {
+                  oldRows = await ref.read(oldRowsProvider.future);
+                } catch (_) {}
                 if (!context.mounted) return;
                 await showWhoHearsYou(context,
                     conversationsEncrypted: encrypted,
-                    sealedAccount: ref.read(sealedAccountProvider));
+                    sealedAccount: ref.read(sealedAccountProvider),
+                    oldRows: oldRows);
               },
             ),
             ListTile(

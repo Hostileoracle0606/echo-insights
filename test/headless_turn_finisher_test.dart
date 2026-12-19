@@ -140,6 +140,7 @@ void main() {
   HeadlessTurnFinisher build({
     TurnRedaction redaction = TurnRedaction.none,
     Future<void> Function(String, ConversationTurn)? saveTranscript,
+    Future<bool> Function(String, String)? hasPendingSealed,
   }) =>
       HeadlessTurnFinisher(
         journal: journal,
@@ -148,6 +149,7 @@ void main() {
         extract: extractor.call,
         redaction: redaction,
         saveTranscript: saveTranscript,
+        hasPendingSealed: hasPendingSealed,
       );
 
   setUp(() async {
@@ -311,6 +313,35 @@ void main() {
       final sent = server.applied.single;
       expect((sent['entry'] as Map)['text'], 'I work at Acme with someone.');
       expect(await journal.loadCheckpoints(_notebook), isEmpty);
+    });
+
+    test('one that names a forgotten person but whose sealed bytes already wait '
+        'is sent as it was (a retry replays identical bytes)', () async {
+      final named = _turn(
+        transcript: 'I work at Acme with Maya Chen.',
+        stage: DurableStage.commitPending,
+        extraction: _acme.toJson(),
+        baseRevision: 3,
+      );
+      await journal.forgetNotebook(_notebook);
+      await journal.persistTurn(named);
+      await journal.persistPreparedCommit(
+        turn: named,
+        preparedCommit: PreparedTurnCommit(
+          expectedRevision: 3,
+          change: prepared.change.copyWith(entryText: named.transcript),
+          entryId: 'local-entry',
+        ),
+      );
+      finisher = build(
+        redaction:
+            TurnRedaction.of(ForgetRedactor()..add('maya-chen', ['Maya Chen'])),
+        hasPendingSealed: (nb, req) async => true,
+      );
+      final result = await finisher.finishNotebook(_notebook);
+      expect(result.committedTurnIds, ['turn-1']);
+      expect(server.snapshotLoads, 0, reason: 'not merged again');
+      expect((server.applied.single['entry'] as Map)['text'], named.transcript);
     });
 
     test('sent twice under the same request id makes one commit', () async {
