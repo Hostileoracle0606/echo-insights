@@ -250,6 +250,40 @@ void main() {
       expect(forgetPersonSealedClaim, contains('two or more words'));
     });
 
+    testWidgets('Supabase says what is true for each kind of account', (t) async {
+      // Old account (plaintext rows): the existing line.
+      await _pumpScreen(t, const WhoHearsYouScreen());
+      expect(find.textContaining("isn't encrypted with a key only you hold"),
+          findsOneWidget);
+
+      // Sealed account, no plaintext left: conversations are ciphertext, the
+      // memory graph is readable by us.
+      await _pumpScreen(
+          t,
+          const WhoHearsYouScreen(
+              sealedAccount: true, conversationsEncrypted: true));
+      expect(find.textContaining("isn't encrypted"), findsNothing);
+      expect(find.text(supabaseSealedClaim), findsOneWidget);
+      expect(supabaseSealedClaim, contains('ciphertext'));
+      expect(supabaseSealedClaim, contains('stored readable'));
+      expect(supabaseSealedClaim, contains('written rule'));
+
+      // Sealed account that still has old plaintext rows: says so.
+      await _pumpScreen(t, const WhoHearsYouScreen(sealedAccount: true));
+      expect(find.text(supabaseSealedWithOldRowsClaim), findsOneWidget);
+      expect(supabaseSealedWithOldRowsClaim, contains('older'));
+    });
+
+    test('the new claims promise a written log, not automatic logging, and use '
+        'none of the banned phrases', () {
+      for (final claim in [supabaseSealedClaim, supabaseSealedWithOldRowsClaim]) {
+        expect(claim, isNot(contains('and logged')));
+        for (final banned in ["can't read", 'cannot read', 'end-to-end', 'never stored']) {
+          expect(claim.toLowerCase(), isNot(contains(banned)));
+        }
+      }
+    });
+
     testWidgets('a shipped control shows only its own line', (t) async {
       await _pumpScreen(
         t,

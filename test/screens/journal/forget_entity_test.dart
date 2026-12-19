@@ -217,6 +217,13 @@ void main() {
     expect(opened.journal.forgotten, isEmpty);
   });
 
+  testWidgets('on an old account it still says past conversations keep your '
+      'words', (tester) async {
+    await _open(tester);
+    await _toConfirmation(tester);
+    expect(find.textContaining('keep your words'), findsOneWidget);
+  });
+
   testWidgets('it says Lumen won\'t bring them up, and what stays for the user',
       (tester) async {
     await _open(tester);
@@ -412,6 +419,14 @@ void main() {
       expect(find.byType(SwitchListTile), findsNothing);
       expect(find.textContaining('always replaced'), findsOneWidget);
       expect(find.textContaining('12'), findsWidgets);
+    });
+
+    testWidgets('the paragraph saying past conversations keep your words is '
+        'gone', (tester) async {
+      await _open(tester, sealed: true);
+      await _toConfirmation(tester);
+      expect(find.textContaining('keep your words'), findsNothing);
+      expect(find.textContaining("Lumen won't bring Priya up again"), findsOneWidget);
     });
 
     testWidgets('the confirmation comes before the re-auth, and cancelling '

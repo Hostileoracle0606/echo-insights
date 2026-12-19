@@ -327,8 +327,10 @@ class _ForgetEntityScreenState extends ConsumerState<ForgetEntityScreen> {
         Text(
           "Lumen won't bring $name up again, or add them back if you use "
           'that name later. A nickname or a first name alone can slip '
-          'through. Your past conversations keep your words for you to read; '
-          'Lumen reads them with the name replaced.',
+          'through.'
+          // Sealed accounts always replace the name in saved words, so the
+          // old "your past conversations keep your words" does not apply.
+          '${ref.watch(sealedAccountProvider) ? '' : ' Your past conversations keep your words for you to read; Lumen reads them with the name replaced.'}',
           style: TextStyle(
               fontSize: 13, height: 1.4, color: colors.mutedForeground),
         ),

@@ -69,6 +69,27 @@ const supabaseClaim =
     'people with admin access to the database could technically read it. A '
     'written rule limits that access.';
 
+/// Supabase, for an account whose conversations are sealed on the phone and
+/// that has no old plaintext rows left. Only the conversation text is sealed:
+/// the map of people, places and facts is readable by us so search works.
+const supabaseSealedClaim =
+    'Supabase stores your journal. Your conversations, cards and briefs are '
+    'encrypted on your phone first, so Supabase holds ciphertext it cannot '
+    'open. The map of people, places and facts is stored readable, so the '
+    'people with admin access to the database could technically read that '
+    'part. A written rule limits that access.';
+
+/// The same, for a sealed account that still has older conversations stored
+/// the old way (they are encrypted only once deleted and re-recorded; there is
+/// no in-place conversion yet).
+const supabaseSealedWithOldRowsClaim =
+    'Supabase stores your journal. Conversations, cards and briefs from now on '
+    'are encrypted on your phone first, so Supabase holds ciphertext it cannot '
+    'open. Your older ones are still stored readable until you delete them. '
+    'The map of people, places and facts is stored readable too, so the '
+    'people with admin access to the database could technically read those '
+    'parts. A written rule limits that access.';
+
 const supabaseEncryptedClaim =
     "Your journal is encrypted on Supabase's servers.";
 

@@ -130,7 +130,12 @@ class WhoHearsYouScreen extends StatelessWidget {
               keyName: 'supabase',
               name: 'Supabase',
               lines: [
-                claims.supabaseClaim,
+                if (conversationsEncrypted)
+                  claims.supabaseSealedClaim
+                else if (sealedAccount)
+                  claims.supabaseSealedWithOldRowsClaim
+                else
+                  claims.supabaseClaim,
                 if (supabaseEncryptionVerified) claims.supabaseEncryptedClaim,
               ],
               style: body,
