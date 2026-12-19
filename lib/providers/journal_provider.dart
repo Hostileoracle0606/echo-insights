@@ -45,6 +45,8 @@ import '../services/memory_control_service.dart';
 import '../services/notebook_commit_service.dart' as commit_service;
 import '../services/notebook_runtime_service.dart';
 import '../services/retrieve_memory_service.dart';
+import '../services/user_graph_service.dart';
+import '../logic/cross_session_memory.dart';
 import '../logic/timing_marks.dart';
 import 'timing_provider.dart';
 import '../services/session_card_service.dart';
@@ -309,6 +311,50 @@ class JournalNotifier extends Notifier<JournalState> {
   final Map<String, _PendingRemoval> _pendingRemovals = {};
   BackgroundFlush? _backgroundFlush;
   Set<String> get suppressedEntityIds => Set.unmodifiable(_suppressed);
+
+  // LM-130: the user's memory from earlier sessions (get_user_graph), loaded
+  // when the session starts and held for it (EarlierMemoryCache). Null when
+  // there is none or it could not be read: extraction then sees this
+  // notebook alone, as before.
+  EarlierMemoryCache get _earlierCache => ref.read(earlierMemoryCacheProvider);
+
+  Set<String> _blockedIds() => {..._suppressed, ..._forgottenThisRun};
+
+  void _startEarlierLoad(String notebookId) {
+    // Only for the open notebook, and never off the record.
+    if (notebookId != _activeNotebookId || offTheRecord) return;
+    try {
+      unawaited(_earlierCache.start(notebookId, blocked: _blockedIds));
+    } catch (_) {
+      // Fail open.
+    }
+  }
+
+  /// The earlier memory for the turn about to be extracted. A load still
+  /// running is waited for only briefly; a failed one is retried after a
+  /// back-off, on a later turn.
+  Future<EarlierMemory?> _earlierMemoryFor(String notebookId) async {
+    if (notebookId != _activeNotebookId || offTheRecord) return null;
+    try {
+      return await _earlierCache.forTurn(notebookId, blocked: _blockedIds);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @visibleForTesting
+  Future<EarlierMemory?> earlierMemoryForTest(String notebookId) =>
+      _earlierMemoryFor(notebookId);
+
+  /// What this turn's merge may reuse from earlier sessions: forgotten and
+  /// removed people left out, names redacted as everywhere else.
+  JournalState _earlierKnown(String notebookId) {
+    final held = offTheRecord ? null : _earlierCache.peek(notebookId);
+    if (held == null) return JournalState.empty();
+    return _redactor.redactState(
+      withEarlierSessions(JournalState.empty(), held, blocked: _blockedIds()),
+    );
+  }
 
   SessionStatus get status => _status;
 
@@ -1070,11 +1116,15 @@ class JournalNotifier extends Notifier<JournalState> {
     final extractStart = _timing.now;
     try {
       await _redactor.ensureLoaded();
+      // This notebook plus the user's earlier sessions, minus anyone removed
+      // or forgotten: what retrieval and the extractor are shown.
+      final earlier = await _earlierMemoryFor(effect.key.notebookId);
+      final view = withEarlierSessions(state, earlier, blocked: _blockedIds());
       final retrieval =
           await ref.read(retrieveMemoryServiceProvider).retrieveResult(
                 query: _redactor.redact(effect.transcript),
                 notebookId: effect.key.notebookId,
-                state: state,
+                state: view,
               );
       vlog('timing', 'extract retrieve +${clock.elapsedMilliseconds}ms');
       final openFollowUps = state.followUps.where((item) => !item.answered);
@@ -1083,7 +1133,7 @@ class JournalNotifier extends Notifier<JournalState> {
         turnId: effect.key.turnId,
         extractorVersion: extractorVersion,
         text: _redactor.redact(effect.transcript),
-        state: state,
+        state: view,
         mode: 'granular',
         recentConversation: _conversation
             .map((turn) => (role: turn.role, text: _redactor.redact(turn.text)))
@@ -1091,6 +1141,10 @@ class JournalNotifier extends Notifier<JournalState> {
         retrievedEntityIds: retrieval.entityIds,
         answeringFollowUp: openFollowUps.isEmpty ? null : openFollowUps.last,
         spokenAt: _spokenAt(effect.key.turnId),
+        earlierSessionIds: {
+          for (final id in view.entities.keys)
+            if (!state.entities.containsKey(id)) id,
+        },
       );
       vlog('timing', 'extract model +${clock.elapsedMilliseconds}ms');
       _timing.span('extraction', since: extractStart, fields: {'ok': true});
@@ -1166,12 +1220,15 @@ class JournalNotifier extends Notifier<JournalState> {
         // Prepare once. An unknown-outcome retry must reuse this exact envelope
         // instead of merging again against the already-optimistic local state.
         final before = state;
+        final known = _earlierKnown(turn.notebookId);
         final result = prepareTurnCommit(
           state: state,
           turn: turn,
           patch: patch,
           expectedRevision: turn.baseRevision ?? _revision,
           suppressed: _suppressed,
+          known: known.entities,
+          knownRelations: known.relations,
         );
         prepared = result.prepared;
         // Persist the exact network envelope before sending it. If the process
@@ -1461,8 +1518,13 @@ class JournalNotifier extends Notifier<JournalState> {
       ?..timer.cancel()
       ..done.complete(RemovalOutcome.removed);
     _syncBackgroundFlush();
-    _forgottenThisRun.add(entityId);
-    _suppressed.add(entityId);
+    // Every id they go by is blocked, so a stale copy of an alias cannot
+    // come back through the earlier memory or a merge.
+    final aliasIds = {...slugs, for (final n in names) slugify(n)}
+      ..removeWhere((id) => id.isEmpty);
+    _forgottenThisRun.addAll({entityId, ...aliasIds});
+    _suppressed.addAll({entityId, ...aliasIds});
+    _earlierCache.drop({entityId, ...aliasIds});
     // The on-device name map forgets them too (LM-55).
     unawaited(ref.read(pseudonymServiceProvider).forget(entityId));
     // What Lumen shared may hold their real name (LM-57): all of it goes.
@@ -1519,6 +1581,7 @@ class JournalNotifier extends Notifier<JournalState> {
     try {
       await pending.service.removeEntity(entityId);
       _forgottenThisRun.add(entityId);
+      _earlierCache.drop({entityId});
       unawaited(ref.read(pseudonymServiceProvider).forget(entityId));
       _forgetSharedLog();
       pending.done.complete(RemovalOutcome.removed);
@@ -1865,6 +1928,7 @@ class JournalNotifier extends Notifier<JournalState> {
 
       // Chosen before starting (LM-50): applied before any session can.
       if (offTheRecord) setOffTheRecord(true);
+      _startEarlierLoad(notebookId);
 
       // A new notebook opens with Lumen (greeting and all), unless
       // [beforeOpening] says no; one with an earlier conversation opens
@@ -3197,6 +3261,7 @@ class JournalNotifier extends Notifier<JournalState> {
     _sessionStateTurnIds.clear();
     _sessionStateStored = false;
     _activeNotebookId = null;
+    _earlierCache.clear();
     _restoredNotebookId = null;
     _turnMachine.clearOffRecord();
     _turnMachine.offTheRecord = false;

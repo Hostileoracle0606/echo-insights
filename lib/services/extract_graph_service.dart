@@ -93,6 +93,7 @@ class ExtractGraphService {
     int tokenBudget = defaultExtractionTokenBudget,
     int maxRetries = 2,
     DateTime? spokenAt,
+    Set<String> earlierSessionIds = const {},
   }) async {
     // The answer can come back after the map moved on (a stand-in retired,
     // a person forgotten): it is dropped and the turn asked for once more,
@@ -112,6 +113,7 @@ class ExtractGraphService {
           tokenBudget: tokenBudget,
           maxRetries: maxRetries,
           spokenAt: spokenAt,
+          earlierSessionIds: earlierSessionIds,
         );
       } on PseudonymResultStale {
         if (attempt == 1) rethrow;
@@ -132,6 +134,7 @@ class ExtractGraphService {
     required int tokenBudget,
     required int maxRetries,
     DateTime? spokenAt,
+    Set<String> earlierSessionIds = const {},
   }) async {
     // LM-63: a person forgotten in this run is redacted from the turn, the
     // recent conversation and the graph, here, on every attempt: a retry
@@ -182,7 +185,11 @@ class ExtractGraphService {
       answeringFollowUp: answeringFollowUp,
       budget: tokenBudget,
     );
-    await _pseudonyms.syncGraph(state.entities.values);
+    // Entities from earlier sessions went into the name map once, when they
+    // were loaded: not again every turn.
+    await _pseudonyms.syncGraph(
+      state.entities.values.where((e) => !earlierSessionIds.contains(e.id)),
+    );
     final swapped = await _swapRequest(trimmed, context);
     // Nobody signed in: the map can't swap, so nothing is sent.
     if (swapped == null) throw StateError('A signed-in session is required');
