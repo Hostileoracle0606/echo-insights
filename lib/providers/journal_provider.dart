@@ -22,6 +22,7 @@ import '../logic/conversation_policy.dart';
 import '../logic/echo_gate.dart';
 import '../logic/forget_redaction.dart';
 import '../services/forget_drops.dart';
+export '../services/forget_drops.dart' show ForgetPendingException;
 import '../logic/live_session_guard.dart';
 import '../logic/live_signal_gate.dart';
 import '../logic/opening_choice.dart';
@@ -76,19 +77,6 @@ enum JoiningPhase { none, joining, failed }
 /// Forget see it answered, and the Forget's second pass rewrites what it sent.
 bool shouldHoldCommit({required bool holding, required bool hasPendingSealed}) =>
     holding && !hasPendingSealed;
-
-/// A Forget that could not finish now (offline, or a commit still waiting for
-/// its answer). The person's name is already blocked on this phone; the rest
-/// finishes when the user tries again online.
-class ForgetPendingException implements Exception {
-  const ForgetPendingException();
-
-  static const message =
-      "We've stopped using their name. Finish forgetting when you're online.";
-
-  @override
-  String toString() => 'ForgetPendingException';
-}
 
 class NotebookTransitionResult {
   const NotebookTransitionResult._(this.succeeded,
@@ -1428,8 +1416,13 @@ class JournalNotifier extends Notifier<JournalState> {
   }
 
   Future<void> _reloadSnapshot() async {
+    await _reloadSnapshotChecked();
+  }
+
+  /// Reads the snapshot again. True when it was read and adopted.
+  Future<bool> _reloadSnapshotChecked() async {
     final notebookId = _activeNotebookId;
-    if (notebookId == null) return;
+    if (notebookId == null) return true;
     final started = _timing.now;
     final overlapAtStart = _timing.turnActive;
     var ok = false;
@@ -1437,14 +1430,16 @@ class JournalNotifier extends Notifier<JournalState> {
       final commitService = ref.read(notebookCommitServiceProvider);
       final snapshot = await commitService.getNotebookSnapshot(notebookId);
       ok = true;
-      if (snapshot == null) return;
+      if (snapshot == null) return false;
       _revision = snapshot.revision;
       state = _adoptSnapshot(snapshot);
       // Pending turns now replay over the fresh snapshot in their original
       // order, keeping the request ids they were minted with.
       _dispatchTurn(SnapshotReloaded(revision: snapshot.revision));
+      return true;
     } catch (error) {
       vlog('session', 'snapshot reload failed: $error');
+      return false;
     } finally {
       _timing.span('snapshot_reload', since: started, fields: {
         'ok': ok,
@@ -1611,7 +1606,6 @@ class JournalNotifier extends Notifier<JournalState> {
     final sealedRedactor = SealedForgetService.redactorFor(entityId, names);
     final sealed = ref.read(sealedForgetProvider);
     final wasLive = _status == SessionStatus.live;
-    var droppedPrepared = false;
     ForgetPreview done;
     try {
       if (sealedRedactor != null) {
@@ -1620,13 +1614,19 @@ class JournalNotifier extends Notifier<JournalState> {
         // commits not yet sent have their entry text redacted.
         if (wasLive) await pauseMic();
         await _quiesceCommits();
-        droppedPrepared = (await dropPreparedNaming(
+        // Commits prepared but not sent that name her: the snapshot is read
+        // again first (rolling back their optimistic merge) and only then are
+        // they dropped, all before the hold is released, so a held turn
+        // prepares on the reloaded state. Offline, they are kept, redacted in
+        // place, and the Forget says it could not finish.
+        await reconcilePreparedForForget(
           prepared: _preparedCommits,
           pendingTurns: _turnMachine.state.pending,
           forgotten: _redactor,
           hasPending: ref.read(sealedHasPendingProvider),
           journal: ref.read(turnJournalServiceProvider),
-        )).isNotEmpty;
+          reloadSnapshot: _reloadSnapshotChecked,
+        );
         // Other notebooks' turns waiting for an answer that name her would be
         // replayed, name and all, by a later catch-up.
         await clearOtherNotebookPending(
@@ -1658,11 +1658,6 @@ class JournalNotifier extends Notifier<JournalState> {
       if (wasLive && _status == SessionStatus.paused) {
         unawaited(resumeMic());
       }
-      // Dropped commits had already been merged into what is on screen. The
-      // snapshot is read again (on every path out, including a Forget that
-      // could not finish) so that merge is rolled back; the pending turns are
-      // replayed over it and prepared again under the armed redactor.
-      if (droppedPrepared) await _reloadSnapshot();
     }
     // This phone cleans up below; remember the marker so the check on resume
     // doesn't repeat it.
