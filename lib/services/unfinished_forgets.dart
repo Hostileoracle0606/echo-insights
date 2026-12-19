@@ -76,6 +76,10 @@ class UnfinishedForgetStore {
     await _save(all);
   }
 
+  /// Account deletion: the whole item goes (every account's markers on this
+  /// phone, like the turn journal: the phone is wiped).
+  Future<void> clearAll() => _store.delete();
+
   Future<void> remove(String entityId) async {
     final user = _user();
     final all = await _all();

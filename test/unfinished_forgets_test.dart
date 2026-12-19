@@ -1,9 +1,15 @@
 // Review round 7: a Forget that could not finish is guaranteed to finish later.
 // The marker is durable (it survives an app restart), per account, and is
 // cleared only when the Forget succeeds.
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lumen/providers/journal_provider.dart' show turnJournalServiceProvider;
+import 'package:lumen/providers/supabase_provider.dart' show unfinishedForgetsProvider;
+import 'package:lumen/providers/voice_services_provider.dart'
+    show accountLocalCleanupProvider, deletedAccountCleanupProvider;
 import 'package:lumen/services/forget_drops.dart';
 import 'package:lumen/services/pseudonym_store.dart';
+import 'package:lumen/services/turn_journal_service.dart';
 import 'package:lumen/services/unfinished_forgets.dart';
 
 class _Mem implements PseudonymStore {
@@ -14,6 +20,15 @@ class _Mem implements PseudonymStore {
   Future<void> write(String json) async => value = json;
   @override
   Future<void> delete() async => value = null;
+}
+
+class _Journal implements TurnJournalService {
+  _Journal(this.onForgetAll);
+  final void Function() onForgetAll;
+  @override
+  Future<void> forgetAll() async => onForgetAll();
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void main() {
@@ -57,6 +72,28 @@ void main() {
   test('an unreadable disk is an error, not "nothing to finish"', () async {
     disk.value = '{not json';
     await expectLater(run().list(), throwsA(anything));
+  });
+
+  test('clearAll removes the whole item', () async {
+    await run().add(const UnfinishedForget(entityId: 'a', names: ['A B']));
+    await run().clearAll();
+    expect(disk.value, isNull);
+    expect(await run().list(), isEmpty);
+  });
+
+  test('account deletion clears the unfinished forgets with the local state',
+      () async {
+    await run().add(const UnfinishedForget(entityId: 'a', names: ['A B']));
+    var journalCleared = false;
+    final container = ProviderContainer(overrides: [
+      accountLocalCleanupProvider.overrideWithValue(() async {}),
+      turnJournalServiceProvider.overrideWithValue(_Journal(() => journalCleared = true)),
+      unfinishedForgetsProvider.overrideWithValue(run()),
+    ]);
+    addTearDown(container.dispose);
+    await container.read(deletedAccountCleanupProvider)();
+    expect(journalCleared, isTrue);
+    expect(disk.value, isNull, reason: 'the names are gone with the account');
   });
 
   group('runUnfinishedForgets', () {

@@ -58,6 +58,8 @@ final deletedAccountCleanupProvider = Provider<Future<void> Function()>((ref) {
     await Future.wait<void>([
       cleanup(),
       Future.sync(() => ref.read(turnJournalServiceProvider).forgetAll()),
+      // Forgets that had not finished hold names: they go with the account.
+      Future.sync(() => ref.read(unfinishedForgetsProvider).clearAll()),
     ]);
   };
 });
