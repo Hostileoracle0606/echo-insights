@@ -117,7 +117,9 @@ select throws_ok(
 select is(
   public.save_session_brief('a1111111-0000-0000-0000-000000000002'::uuid, 1::bigint,
     '{"openingLine":"How is Priya Shah?"}'::jsonb, public._t_audio(4), 24000),
-  '{"status":"unchanged"}'::jsonb, 'brief: one naming a forgotten person is not saved');
+  -- 20261218000100 (PR #60): the save guard uses the brief's own matcher and
+  -- reports a refused name as 'suppressed' (the app treats it as unchanged).
+  '{"status":"suppressed"}'::jsonb, 'brief: one naming a forgotten person is not saved');
 select is((select count(*) from public.session_briefs), 0::bigint, 'brief: nothing stored');
 select is(
   public.save_session_brief('a1111111-0000-0000-0000-000000000002'::uuid, 1::bigint,
