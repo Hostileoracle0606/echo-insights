@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../crypto_ui/key_gate.dart';
 import '../../logic/relative_time.dart';
 import '../../logic/timing_marks.dart';
 import '../../models/notebook.dart';
@@ -51,6 +52,8 @@ class DashboardScreen extends ConsumerWidget {
     return Stack(
       children: [
         _page(context, ref),
+        // A new phone with no key asks for the recovery phrase at once.
+        const KeyRestorePrompt(),
         // The one way into privacy: app lock, quiet mode, transcripts, export.
         const Positioned(
           top: 0,

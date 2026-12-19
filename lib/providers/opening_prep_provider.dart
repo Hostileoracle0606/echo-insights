@@ -10,6 +10,7 @@ import '../models/session_brief.dart';
 import '../services/session_brief_service.dart';
 import 'supabase_provider.dart';
 import 'timing_provider.dart';
+import '../services/key_errors.dart';
 
 /// Waits before re-asking for a brief that failed for a reason that can
 /// pass (Gemini's per-minute rate limit, a server error, the network).
@@ -85,6 +86,9 @@ class OpeningPrep {
       await _service.requestBrief(notebookId);
       vlog('session', 'session brief ready for $notebookId');
       if (generation == _briefGeneration) _clearPending();
+    } on KeysMissingException {
+      // Not transient and not worth retrying: this phone needs the phrase.
+      vlog('session', 'session brief needs the recovery phrase for $notebookId');
     } catch (error) {
       final retryable = _retryable(error);
       vlog(

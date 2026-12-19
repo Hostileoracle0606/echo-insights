@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../crypto_ui/key_gate.dart';
 import '../../logic/entity_highlighter.dart';
 import '../../logic/turn_state.dart' show Speaker, TurnInput;
 import '../../models/entity.dart';
@@ -126,9 +127,13 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
     if (oldWidget.notebookId != widget.notebookId ||
         oldWidget.autoStart != widget.autoStart ||
         oldWidget.compose != widget.compose) {
+      // Another notebook is asked about its key afresh.
+      if (oldWidget.notebookId != widget.notebookId) _askedForKeys = false;
       _scheduleNotebookEntry();
     }
   }
+
+  bool _askedForKeys = false;
 
   void _scheduleNotebookEntry() {
     final id = widget.notebookId;
@@ -138,6 +143,10 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
     // Provider state cannot be mutated during initState/build. The provider
     // owns the whole transition so loading and optional startup cannot race.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || widget.notebookId != id) return;
+      // A new phone with no key: ask for the recovery phrase before the
+      // sealed notebook is read, not after it fails.
+      await restoreIfNeeded(context, ref, scope: id);
       if (!mounted || widget.notebookId != id) return;
       final notifier = ref.read(journalProvider.notifier);
       // Anything that starts a conversation gets the same first-time screen
@@ -154,6 +163,20 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
         beforeOpening: firstTime,
       );
       if (!mounted || widget.notebookId != id) return;
+      if (result.needsKeys && !_askedForKeys) {
+        // The check said the keys were here but a row still needed one
+        // (restore not done, or another account's keys): ask once and, if the
+        // phrase is entered, try again. A cancel was remembered for this
+        // notebook, so it falls through to the message below.
+        _askedForKeys = true;
+        final outcome = await restoreIfNeeded(context, ref, scope: id);
+        if (outcome == RestoreOutcome.restored &&
+            mounted &&
+            widget.notebookId == id) {
+          _scheduleNotebookEntry();
+          return;
+        }
+      }
       if (result.succeeded) {
         if ((autoStart || compose) && await firstTime() && mounted) {
           await _keepGoing(compose: compose);
@@ -189,8 +212,8 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
     showEntityNoteSheet(context, entityId);
   }
 
-  /// "Who hears you", once per account, before a conversation starts. True
-  /// to go on. Nothing is shown (and nothing waits) once it has been seen, or
+  /// "Who hears you", once per account, then the key check, before a
+  /// conversation starts. True to go on. Nothing is shown (and nothing waits) once it has been seen, or
   /// when the profile read failed: privacy copy never blocks the mic.
   Future<bool> _privacyGate() async {
     // A second tap while the first is still waiting on the read or showing
@@ -198,11 +221,17 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
     if (_gating) return false;
     _gating = true;
     try {
-      if (!await shouldShowPrivacyScreen(ref)) return true;
+      if (await shouldShowPrivacyScreen(ref)) {
+        if (!mounted) return false;
+        // Recorded as soon as it is shown, so closing it still counts as seen.
+        unawaited(ref.read(privacyScreenSeenProvider.notifier).markSeen());
+        if (!await showWhoHearsYou(context, firstTime: true)) return false;
+      }
+      // MVP: no conversation (mic, Talk, Type, Lumen opening a notebook)
+      // until this phone holds the account's keys. A failed check stops it:
+      // nothing may be recorded without a key.
       if (!mounted) return false;
-      // Recorded as soon as it is shown, so closing it still counts as seen.
-      unawaited(ref.read(privacyScreenSeenProvider.notifier).markSeen());
-      return await showWhoHearsYou(context, firstTime: true);
+      return await ensureKeysReady(context, ref);
     } finally {
       _gating = false;
     }

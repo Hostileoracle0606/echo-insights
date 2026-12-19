@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'providers/auth_provider.dart';
+import 'providers/key_setup_provider.dart';
 import 'providers/voice_services_provider.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/signup_screen.dart';
@@ -65,6 +66,9 @@ class LumenApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
+    // Locks the keys and clears the notebook key cache on sign-out or when the
+    // account changes.
+    ref.watch(keyLifecycleProvider);
     return MaterialApp.router(
       title: 'Lumen',
       debugShowCheckedModeBanner: false,

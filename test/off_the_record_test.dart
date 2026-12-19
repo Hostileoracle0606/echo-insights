@@ -264,6 +264,11 @@ class _FakeFacts implements MemoryFactService {
 
   @override
   Future<List<WorkingFact>> currentFacts(List<String> entityIds) async => current;
+
+  @override
+  Future<List<({String entityId, String attribute, String? unit})>> listFactKeys(
+          List<String> entityIds) async =>
+      const [];
 }
 
 class _NoMemory implements RetrieveMemoryService {
@@ -661,9 +666,16 @@ void main() {
     final call = h.facts.calls.single;
     expect(call.notebookId, _notebookId);
     expect(call.entryId, 'server-entry-1');
+    // LM-94: the entity's id is random; the fact lands on the row with that
+    // name.
+    final goal = h.container
+        .read(journalProvider)
+        .entities
+        .values
+        .singleWhere((e) => e.name == 'savings goal');
     expect(call.facts, [
       {
-        'entityId': 'savings-goal',
+        'entityId': goal.id,
         'attribute': 'amount',
         'valueNum': 8000,
         'unit': 'USD',

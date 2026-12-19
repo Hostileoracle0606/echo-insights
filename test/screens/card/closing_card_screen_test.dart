@@ -26,6 +26,7 @@ import 'package:lumen/security/app_lock.dart';
 import 'package:lumen/security/app_lock_provider.dart';
 import 'package:lumen/services/markdown_export.dart';
 import 'package:lumen/services/memory_control_service.dart';
+import 'package:lumen/services/key_errors.dart';
 import 'package:lumen/services/notebook_commit_service.dart';
 import 'package:lumen/services/session_card_service.dart';
 import 'package:lumen/services/session_deletion_service.dart';
@@ -48,6 +49,7 @@ class _FakeCards implements SessionCardService {
   /// Each close() call runs this; defaults to a pending future.
   Future<SessionCard?> Function()? onClose;
   SessionCard? stored;
+  Object? loadError;
   final closeCompleter = Completer<SessionCard?>();
   int closeCalls = 0;
 
@@ -58,7 +60,11 @@ class _FakeCards implements SessionCardService {
   }
 
   @override
-  Future<SessionCard?> load(String notebookId) async => stored;
+  Future<SessionCard?> load(String notebookId) async {
+    final error = loadError;
+    if (error != null) throw error;
+    return stored;
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -494,6 +500,36 @@ void main() {
       await _frames(tester);
       expect(h.cards.closeCalls, 2);
       expect(find.textContaining(_justTalk.summary), findsOneWidget);
+      await _unmount(tester);
+    });
+  });
+
+  group('a phone without the key', () {
+    testWidgets('says the key is needed, not "couldn\'t write", and Try again '
+        'asks again', (tester) async {
+      var calls = 0;
+      final cards = _FakeCards(onClose: () async {
+        calls += 1;
+        if (calls == 1) throw const KeysMissingException();
+        return _justTalk;
+      });
+      final h = await _pump(tester, cards: cards);
+      expect(find.text(NotebookTransitionResult.needsKeysMessage), findsOneWidget);
+      expect(find.text("Couldn't write your card. Your conversation is saved."),
+          findsNothing);
+      await tester.tap(find.bySemanticsLabel('Try again'));
+      await _frames(tester);
+      expect(h.cards.closeCalls, 2);
+      expect(find.textContaining(_justTalk.summary), findsOneWidget);
+      await _unmount(tester);
+    });
+
+    testWidgets('a stored card that cannot be opened says the same',
+        (tester) async {
+      final cards = _FakeCards(onClose: () async => throw const KeysMissingException())
+        ..loadError = const KeysMissingException();
+      await _pump(tester, cards: cards);
+      expect(find.text(NotebookTransitionResult.needsKeysMessage), findsOneWidget);
       await _unmount(tester);
     });
   });

@@ -285,6 +285,8 @@ Gated on the spike (task_c85a425b). Extend the spike to compare plain tags, tags
 
 Write a design spec first: `docs/superpowers/specs/<date>-zero-access-journal-design.md`. It needs D1 and D2 settled.
 
+**Superseded (2026-11-16):** LM-59 to LM-62 are replaced by LM-84 onwards in `docs/phase3-device-keys-tickets.md`. D1 is settled as no web reading in Phase 3, and D2 as no key escrow. The design is in `docs/superpowers/specs/2026-11-16-zero-access-journal-design.md`. The four tickets below are kept for history only.
+
 ### LM-59: Key management and recovery
 **Area:** Flutter + iOS · **Size:** L · **Depends on:** D1, D2
 

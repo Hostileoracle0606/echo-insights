@@ -21,9 +21,11 @@ import 'package:lumen/models/journal_entry.dart';
 import 'package:lumen/models/journal_state.dart';
 import 'package:lumen/models/session_brief.dart';
 import 'package:lumen/models/session_card.dart';
+import 'package:lumen/providers/key_manager_provider.dart' show sealedHasPendingProvider, sealedReleasePendingProvider;
 import 'package:lumen/providers/journal_provider.dart';
 import 'package:lumen/providers/opening_prep_provider.dart';
 import 'package:lumen/providers/supabase_provider.dart';
+import 'support/no_sealed_rows.dart';
 import 'package:lumen/providers/voice_services_provider.dart';
 import 'package:lumen/services/extract_graph_service.dart';
 import 'package:lumen/services/extraction_context.dart';
@@ -130,6 +132,13 @@ class _FakeCommits implements NotebookCommitService {
 }
 
 class _FakeTurnJournal implements TurnJournalService {
+  @override
+  Future<List<String>> listNotebookIdsWithTurns() async => const [];
+
+  @override
+  Future<void> clearPreparedCommit(
+          {required String notebookId, required String turnId}) async {}
+
   @override
   Future<void> persistTurn(FinalizedTurn turn) async {}
 
@@ -311,9 +320,11 @@ class _FakeUserGraph implements UserGraphService {
 class _FakeMemory implements MemoryControlService {
   final forgotten = <String>[];
   final erased = <bool>[];
+  bool fails = false;
   @override
   Future<ForgetPreview> forgetEntity(String entityId,
       {bool eraseTranscripts = false}) async {
+    if (fails) throw StateError('offline');
     forgotten.add(entityId);
     erased.add(eraseTranscripts);
     return const ForgetPreview(
@@ -361,6 +372,9 @@ class _Harness {
       sessionCardServiceProvider.overrideWithValue(cards),
       sessionBriefServiceProvider.overrideWithValue(briefs),
       memoryControlServiceProvider.overrideWithValue(memory),
+      sealedForgetProvider.overrideWithValue(noSealedRows()),
+      sealedHasPendingProvider.overrideWithValue((nb, req) async => false),
+      sealedReleasePendingProvider.overrideWithValue((nb, req) async {}),
       forgetRedactorProvider.overrideWithValue(forgotten),
       liveCredentialsProvider.overrideWithValue(credentials),
       audioOutputProvider.overrideWithValue(
@@ -475,14 +489,17 @@ JournalState _stateOf(List<Entity> entities, {List<JournalEntry> entries = const
       entries: entries,
     );
 
+// Two days old, whenever the test runs: a brief older than the 21-day limit
+// (sessionBriefMaxAge) is not played, so a fixed date made these scenarios
+// fail once the calendar passed it.
+final _briefDay = DateTime.now().toUtc().subtract(const Duration(days: 2));
+
 SessionBrief _briefAbout(String line, List<String> focus, String thread) =>
     SessionBrief(
       focus: focus,
       openingThread: thread,
       openingLine: line,
-      // Fresh relative to today: briefs go stale after 21 days, so a fixed
-      // date would make this fixture expire.
-      createdAt: DateTime.now().subtract(const Duration(hours: 1)),
+      createdAt: _briefDay,
       playedAt: null,
       pcm: Uint8List(24000),
       sampleRate: 24000,
@@ -967,9 +984,12 @@ void main() {
       expect(afterForget, 'someone called again, and Priya Nair too.');
       expect(h.extractor.recent.last.toLowerCase(), isNot(contains('raman')));
       expect(h.retrievals.queries.last, 'someone called again, and Priya Nair too.');
+      // LM-86: no sign of a forgotten person (a name of two or more words) is
+      // written into the saved words afterwards.
       expect(h.transcripts.saved.map((t) => t.text),
-          contains('PRIYA RAMAN called again, and Priya Nair too.'),
-          reason: 'the user\'s own words are saved as said');
+          contains('someone called again, and Priya Nair too.'));
+      expect(h.transcripts.saved.map((t) => t.text).last.toLowerCase(),
+          isNot(contains('raman')));
     });
 
     test('the graph drops her duplicate under another id and ids that spell her', () async {
@@ -1150,6 +1170,29 @@ void main() {
           isNot(contains('felix-navarro')));
     });
 
+    test(
+        'a Forget drops the person from the earlier memory at once, even when it cannot finish',
+        () async {
+      h = _Harness();
+      h.userGraph.graph = earlier;
+      await h.journal.enterNotebook(_notebookId);
+      await h.startLive();
+      await _settle();
+      final cache = h.container.read(earlierMemoryCacheProvider);
+      expect(cache.peek(_notebookId)!.entities.keys, contains('felix-navarro'));
+
+      h.memory.fails = true;
+      await expectLater(
+        h.journal.forgetEntity('felix-navarro', name: 'Felix Navarro'),
+        throwsA(isA<ForgetPendingException>()),
+      );
+      // Not on the server yet, but gone from what this phone may reuse.
+      expect(cache.peek(_notebookId)!.entities.keys,
+          isNot(contains('felix-navarro')));
+      expect(cache.peek(_notebookId)!.relations.values
+          .where((r) => r.source == 'felix-navarro'), isEmpty);
+    });
+
     test('a failing get_user_graph leaves behaviour as it was', () async {
       h = _Harness();
       h.userGraph.fails = true;
@@ -1252,10 +1295,21 @@ void main() {
       });
       _userSays(h.socket, 'A friend ran the marathon last week.');
       await _settle();
-      final priya = h.container.read(journalProvider).entities['priya-raman'];
-      expect(priya, isNotNull, reason: 'declared as the plain endpoint');
-      expect(priya!.description, isNull);
-      expect(priya.type, EntityType.other);
+      // With #62's merge rules the forgotten list (the redactor) covers the
+      // merge too: a relation naming her is skipped, so she is not declared
+      // at all, let alone with her earlier-session details.
+      final after = h.container.read(journalProvider);
+      expect(after.entities['priya-raman'], isNull);
+      expect(after.entities.values.where((e) => e.name.contains('Priya')),
+          isEmpty);
+      expect(
+          after.entities.values
+              .where((e) => e.description == 'Marathon runner'),
+          isEmpty);
+      expect(
+          after.relations.values.where(
+              (r) => r.source == 'priya-raman' || r.target == 'priya-raman'),
+          isEmpty);
     });
 
     test('off the record, the earlier graph is neither fetched nor synced',

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lumen/logic/forget_redaction.dart';
 import 'package:lumen/logic/turn_state.dart'
     show ConversationTurn, DurableStage, FinalizedTurn, Speaker;
 import 'package:lumen/models/entity.dart';
@@ -9,6 +10,7 @@ import 'package:lumen/models/graph_patch.dart';
 import 'package:lumen/models/journal_state.dart';
 import 'package:lumen/services/extract_graph_service.dart';
 import 'package:lumen/services/headless_turn_finisher.dart';
+import 'package:lumen/services/key_errors.dart';
 import 'package:lumen/services/notebook_commit_service.dart';
 import 'package:lumen/services/turn_journal_service.dart';
 
@@ -138,6 +140,7 @@ void main() {
   HeadlessTurnFinisher build({
     TurnRedaction redaction = TurnRedaction.none,
     Future<void> Function(String, ConversationTurn)? saveTranscript,
+    Future<bool> Function(String, String)? hasPendingSealed,
   }) =>
       HeadlessTurnFinisher(
         journal: journal,
@@ -146,6 +149,7 @@ void main() {
         extract: extractor.call,
         redaction: redaction,
         saveTranscript: saveTranscript,
+        hasPendingSealed: hasPendingSealed,
       );
 
   setUp(() async {
@@ -179,6 +183,42 @@ void main() {
       expect(saved.single.$2.text, 'I work at Acme with Maya.');
       expect(saved.single.$2.role, Speaker.user);
       expect(order, ['save']);
+    });
+
+    test('the transcript is redacted before it is saved (a name of two or '
+        'more words): a late catch-up does not write it back', () async {
+      final saved = <ConversationTurn>[];
+      finisher = build(
+        redaction:
+            TurnRedaction.of(ForgetRedactor()..add('maya-chen', ['Maya Chen'])),
+        saveTranscript: (nb, t) async => saved.add(t),
+      );
+      await journal.persistTurn(_turn(transcript: 'I work at Acme with Maya Chen.'));
+      await finisher.finishNotebook(_notebook);
+      expect(saved.single.text, 'I work at Acme with someone.');
+    });
+
+    test('a one-word name is not erased from saved words (R34)', () async {
+      final saved = <ConversationTurn>[];
+      finisher = build(
+        redaction: TurnRedaction.of(ForgetRedactor()..add('maya', ['Maya'])),
+        saveTranscript: (nb, t) async => saved.add(t),
+      );
+      await journal.persistTurn(_turn());
+      await finisher.finishNotebook(_notebook);
+      expect(saved.single.text, 'I work at Acme with Maya.');
+    });
+
+    test('a phone that needs the recovery phrase is not a network failure: the '
+        'run is told, and the turn stays in the journal', () async {
+      finisher = build(saveTranscript: (_, __) async {
+        throw const KeysMissingException();
+      });
+      await journal.persistTurn(_turn());
+      await expectLater(finisher.finishNotebook(_notebook),
+          throwsA(isA<KeysMissingException>()));
+      expect(server.commitCalls, 0);
+      expect(await journal.listNotebookIdsWithTurns(), [_notebook]);
     });
 
     test('a failed transcript save leaves the turn for later, uncommitted',
@@ -244,6 +284,66 @@ void main() {
       expect(await journal.loadCheckpoints(_notebook), isEmpty);
     });
 
+    test('one that names a person forgotten since is dropped and merged again, '
+        'redacted, and its journal copy is replaced', () async {
+      final named = _turn(
+        transcript: 'I work at Acme with Maya Chen.',
+        stage: DurableStage.commitPending,
+        extraction: _acme.toJson(),
+        baseRevision: 3,
+      );
+      await journal.forgetNotebook(_notebook);
+      await journal.persistTurn(named);
+      await journal.persistPreparedCommit(
+        turn: named,
+        preparedCommit: PreparedTurnCommit(
+          expectedRevision: 3,
+          change: prepared.change.copyWith(entryText: named.transcript),
+          entryId: 'local-entry',
+        ),
+      );
+      finisher = build(
+        redaction:
+            TurnRedaction.of(ForgetRedactor()..add('maya-chen', ['Maya Chen'])),
+      );
+      final result = await finisher.finishNotebook(_notebook);
+
+      expect(result.committedTurnIds, ['turn-1']);
+      expect(server.snapshotLoads, 1, reason: 'merged again, not sent as it was');
+      final sent = server.applied.single;
+      expect((sent['entry'] as Map)['text'], 'I work at Acme with someone.');
+      expect(await journal.loadCheckpoints(_notebook), isEmpty);
+    });
+
+    test('one that names a forgotten person but whose sealed bytes already wait '
+        'is sent as it was (a retry replays identical bytes)', () async {
+      final named = _turn(
+        transcript: 'I work at Acme with Maya Chen.',
+        stage: DurableStage.commitPending,
+        extraction: _acme.toJson(),
+        baseRevision: 3,
+      );
+      await journal.forgetNotebook(_notebook);
+      await journal.persistTurn(named);
+      await journal.persistPreparedCommit(
+        turn: named,
+        preparedCommit: PreparedTurnCommit(
+          expectedRevision: 3,
+          change: prepared.change.copyWith(entryText: named.transcript),
+          entryId: 'local-entry',
+        ),
+      );
+      finisher = build(
+        redaction:
+            TurnRedaction.of(ForgetRedactor()..add('maya-chen', ['Maya Chen'])),
+        hasPendingSealed: (nb, req) async => true,
+      );
+      final result = await finisher.finishNotebook(_notebook);
+      expect(result.committedTurnIds, ['turn-1']);
+      expect(server.snapshotLoads, 0, reason: 'not merged again');
+      expect((server.applied.single['entry'] as Map)['text'], named.transcript);
+    });
+
     test('sent twice under the same request id makes one commit', () async {
       server.loseNextResponse = true;
       final first = await finisher.finishNotebook(_notebook);
@@ -269,7 +369,11 @@ void main() {
       expect(server.applied, hasLength(1));
       final change = server.applied.single;
       expect((change['entry'] as Map)['text'], pending.transcript);
-      expect((change['entry'] as Map)['entityIds'], ['acme']);
+      // MVP: memory is readable on the server, so an entity's id is the slug
+      // of its name again (user_entities merges a person across notebooks by id).
+      final acmeId = ((change['entities'] as List).single as Map)['id'];
+      expect(acmeId, 'acme');
+      expect((change['entry'] as Map)['entityIds'], [acmeId]);
       expect(server.revision, 6);
       expect(await journal.loadCheckpoints(_notebook), isEmpty);
     });
@@ -419,9 +523,11 @@ void main() {
       await finisher.finishNotebook(_notebook);
 
       final change = server.applied.single;
-      expect((change['entry'] as Map)['entityIds'], ['acme']);
       final entity = (change['entities'] as List).single as Map;
+      // MVP: a new entity's id is the slug of its name (readable memory).
       expect(entity['id'], 'acme');
+      expect(entity['name'], 'Acme');
+      expect((change['entry'] as Map)['entityIds'], [entity['id']]);
       expect(entity['mentions'], 1);
     });
 

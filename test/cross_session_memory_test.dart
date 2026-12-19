@@ -53,6 +53,8 @@ final _userGraph = {
   ],
 };
 
+// merge() calls here use readableIds: true, as prepareTurnCommit does in
+// production (#62): earlier-session ids are the server's readable slugs.
 void main() {
   final earlier = EarlierMemory.fromJson(_userGraph);
 
@@ -136,6 +138,7 @@ void main() {
           supersedes: [],
         ),
         known: earlier.entities,
+        readableIds: true,
       );
       final felix =
           result.change.entities.singleWhere((e) => e.id == 'felix-navarro');
@@ -159,6 +162,7 @@ void main() {
           supersedes: [],
         ),
         known: earlier.entities,
+        readableIds: true,
       );
       final felix = result.next.entities['felix-navarro']!;
       expect(felix.type, EntityType.person);
@@ -173,6 +177,7 @@ void main() {
           RelationPatch(
               source: 'Felix Navarro', target: 'dinner', label: 'invited_to'),
         ], supersedes: []),
+        readableIds: true,
       );
       expect(result.next.entities['felix-navarro']!.type, EntityType.other);
     });
@@ -187,6 +192,7 @@ void main() {
             supersedes: []),
         suppressed: {'felix-navarro'},
         known: earlier.entities,
+        readableIds: true,
       );
       expect(result.next.entities, isEmpty);
     });
@@ -379,7 +385,8 @@ void main() {
 
     test('the superseded relation and its ends are in the commit', () {
       final result = merge(JournalState.empty(), 'Maya moved to Dayton.', move,
-          known: austin.entities, knownRelations: austin.relations);
+          known: austin.entities, knownRelations: austin.relations,
+          readableIds: true);
       final byId = {for (final r in result.change.relations) r.id: r};
       expect(byId['maya__lives_in__austin']!.supersededAt, isNotNull);
       expect(byId['maya__lives_in__dayton']!.supersededAt, isNull);
@@ -401,7 +408,8 @@ void main() {
         (id: 'maya__lives_in__austin', created: monday, superseded: null),
       ];
       final result = merge(JournalState.empty(), 'Maya moved to Dayton.', move,
-          known: austin.entities, knownRelations: austin.relations);
+          known: austin.entities, knownRelations: austin.relations,
+          readableIds: true);
       for (final r in result.change.relations) {
         rows.add((id: r.id, created: r.createdAt, superseded: r.supersededAt));
       }
@@ -422,7 +430,8 @@ void main() {
 
     test('without the known relation the supersede is dropped, as before', () {
       final result = merge(JournalState.empty(), 'Maya moved to Dayton.', move,
-          known: austin.entities);
+          known: austin.entities,
+          readableIds: true);
       expect(result.change.relations.map((r) => r.id),
           ['maya__lives_in__dayton']);
     });
@@ -431,7 +440,8 @@ void main() {
       final result = merge(JournalState.empty(), 'Maya moved to Dayton.', move,
           suppressed: {'austin'},
           known: austin.entities,
-          knownRelations: austin.relations);
+          knownRelations: austin.relations,
+          readableIds: true);
       expect(result.change.relations.map((r) => r.id),
           ['maya__lives_in__dayton']);
     });

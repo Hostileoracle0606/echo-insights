@@ -27,6 +27,7 @@ import 'package:lumen/services/extract_graph_service.dart'
     show GraphExtractionException;
 import 'package:lumen/services/headless_turn_finisher.dart';
 import 'package:lumen/services/model_inputs.dart';
+import 'package:lumen/crypto/lumen_crypto.dart';
 import 'package:lumen/services/notebook_commit_service.dart';
 import 'package:lumen/services/session_brief_service.dart';
 import 'package:lumen/services/session_card_service.dart';
@@ -34,6 +35,7 @@ import 'package:lumen/services/turn_journal_service.dart';
 import 'package:lumen/services/unfinished_work_service.dart';
 
 import 'pseudonyms.dart';
+import 'test_sealer.dart';
 
 String _hash(Object? json) =>
     sha256.convert(utf8.encode(jsonEncode(json))).toString();
@@ -83,6 +85,11 @@ class FakeLumenServer {
 
   /// session_briefs: one row per user.
   FakeBrief? brief;
+
+  /// The account's keys. Every phone of the account holds them (a second
+  /// phone is restored from the recovery phrase), so any phone can open what
+  /// another saved. The server never uses this.
+  final keys = FakeKeyManager();
 
   /// entity_embeddings: (notebook, entity) -> content hash.
   final vectors = <(String, String), String>{};
@@ -272,9 +279,9 @@ class FakeLumenServer {
       case 'get_brief_status':
         return _briefStatus(
             p['p_notebook_id'] as String, p['p_revision'] as int);
-      case 'save_session_card':
+      case 'save_session_card_enc':
         return _saveCard(p);
-      case 'save_session_brief':
+      case 'save_session_brief_enc':
         return _saveBrief(p);
     }
     throw StateError('unexpected rpc $fn');
@@ -376,11 +383,16 @@ class FakeLumenServer {
     };
   }
 
-  /// save_session_card (20261116000000 + 20261116000050).
+  /// save_session_card_enc (LM-92): the card arrives as ciphertext; the
+  /// server compares payload hashes and never reads it.
   Map<String, dynamic> _saveCard(Map<String, dynamic> p) {
     final id = p['p_notebook_id'] as String;
     final revision = p['p_source_revision'] as int;
-    final card = (p['p_card'] as Map).cast<String, dynamic>();
+    final row = {
+      'enc_v': 1,
+      'payload': p['p_payload'],
+      'card': <String, dynamic>{}
+    };
     final draft = p['p_draft'] == true;
     final nb = notebooks[id];
     if (nb == null) return {'status': 'rejected', 'code': 'notFound'};
@@ -388,31 +400,32 @@ class FakeLumenServer {
       return {'status': 'stale', 'currentRevision': nb.revision};
     }
     final stored = cards[id];
-    if (stored != null && stored.revision > revision) {
-      return {'status': 'saved', 'card': stored.card};
-    }
+    Map<String, dynamic> saved(bool wrote) => {
+          'status': 'saved',
+          'stored': wrote,
+          'sourceRevision': cards[id]!.revision
+        };
+    if (stored != null && stored.revision > revision) return saved(false);
     if (draft) {
       // A draft never claims the key, and never replaces a card at R.
-      if (stored != null && stored.revision == revision) {
-        return {'status': 'saved', 'card': stored.card};
-      }
-      cards[id] = FakeCard(revision, card, hash: null, draft: true);
+      if (stored != null && stored.revision == revision) return saved(false);
+      cards[id] = FakeCard(revision, row, hash: null, draft: true);
       cardRowsWritten++;
-      return {'status': 'saved', 'card': card};
+      return saved(true);
     }
-    final hash = _hash(card);
+    final hash = _hash(p['p_payload']);
     if (stored != null && stored.revision == revision && !stored.draft) {
       if (stored.hash != hash) {
         return {'status': 'rejected', 'code': 'keyReused'};
       }
-      return {'status': 'saved', 'card': stored.card};
+      return saved(false);
     }
-    cards[id] = FakeCard(revision, card, hash: hash);
+    cards[id] = FakeCard(revision, row, hash: hash);
     cardRowsWritten++;
-    return {'status': 'saved', 'card': card};
+    return saved(true);
   }
 
-  /// save_session_brief (20261116000000): one row per user, keyed by
+  /// save_session_brief_enc (LM-92): one row per user, keyed by
   /// (notebook, revision) with a payload hash.
   Map<String, dynamic> _saveBrief(Map<String, dynamic> p) {
     final id = p['p_notebook_id'] as String;
@@ -420,7 +433,7 @@ class FakeLumenServer {
     if (!notebooks.containsKey(id)) {
       return {'status': 'rejected', 'code': 'notFound'};
     }
-    final hash = _hash(p['p_brief']);
+    final hash = _hash(p['p_payload']);
     final stored = brief;
     if (stored != null &&
         stored.notebookId == id &&
@@ -440,7 +453,7 @@ class FakeLumenServer {
     return {'status': 'saved'};
   }
 
-  Object? readCard(String id) => cards[id]?.card;
+  Map<String, dynamic>? readCard(String id) => cards[id]?.card;
 
   // ── The notebook runtime (close, brief): each write is a model call. ──
 
@@ -457,7 +470,6 @@ class FakeLumenServer {
       // A model is not deterministic: each call writes a different card.
       return _json(200, {
         'status': 'ready',
-        'saved': false,
         'card': _cardJson(id, body['sourceRevision'] as int, '$cardModelCalls'),
       });
     }
@@ -605,12 +617,17 @@ class _ServerInputs implements ModelInputSource {
 /// One device: a journal directory and skip store that survive relaunches,
 /// a network switch, and fresh services for each launch.
 class Phone {
-  Phone._(this.server, this.directory);
+  Phone._(this.server, this.directory, this.sealer);
 
   static Future<Phone> create(FakeLumenServer server, String name) async {
     final dir = await Directory.systemTemp.createTemp('lumen-$name-');
-    return Phone._(server, dir);
+    // This phone's own pending ciphertext (it survives relaunches, as the
+    // app's files do), under the account's keys.
+    final sealer = await TestSealer.create(keys: server.keys);
+    return Phone._(server, dir, sealer);
   }
+
+  final TestSealer sealer;
 
   final FakeLumenServer server;
   final Directory directory;
@@ -657,6 +674,7 @@ class Phone {
       pseudonyms: testPseudonyms(),
       rpc: rpc,
       readCard: (id) => net(() async => server.readCard(id)),
+      sealer: sealer.sealer,
       retryBaseDelay: Duration.zero,
     );
     final briefs = SessionBriefService(
@@ -665,6 +683,7 @@ class Phone {
       client: client,
       rpc: rpc,
       inputs: inputs,
+      sealer: sealer.sealer,
       pseudonyms: testPseudonyms(),
     );
     final work = UnfinishedWorkService.withRpc(

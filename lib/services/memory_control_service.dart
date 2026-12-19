@@ -1,5 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'sealed_forget_service.dart' show SealedForgetCounts;
+
 typedef MemoryControlRpc = Future<Object?> Function(
   String function,
   Map<String, dynamic> params,
@@ -33,6 +35,21 @@ class ForgetPreview {
         transcriptPassagesCapped: json['transcriptPassagesCapped'] == true,
         eraseAvailable: json['eraseAvailable'] == true,
         eraseJobId: json['eraseJobId'] as String?,
+      );
+
+  /// This preview with what the phone found in sealed rows added: the
+  /// server cannot see inside them, so these are counted on the phone.
+  ForgetPreview withSealed(SealedForgetCounts sealed) => ForgetPreview(
+        notebooks: notebooks,
+        relations: relations,
+        followUps: followUps + sealed.followUps,
+        askedQuestions: askedQuestions + sealed.askedQuestions,
+        cards: cards + sealed.cards,
+        briefDeleted: briefDeleted || sealed.brief,
+        transcriptPassages: transcriptPassages + sealed.passages,
+        transcriptPassagesCapped: transcriptPassagesCapped,
+        eraseAvailable: eraseAvailable,
+        eraseJobId: eraseJobId,
       );
 
   final int notebooks;
