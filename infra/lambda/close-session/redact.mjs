@@ -11,12 +11,13 @@ const separator = "\u0001";
 export const briefRedaction = Object.freeze({ rpc: "redact_suppressed_text" });
 
 /**
- * [texts] with every forgotten name replaced by "someone" (LM-49), through
- * one redact_forgotten_text call made with the user's own token. Fails
- * closed: a missing or malformed answer rejects the request rather than
- * sending the original text on.
+ * [texts] with every removed or forgotten name replaced by "someone" (LM-49,
+ * PR #60), through one redact_suppressed_text call made with the user's own
+ * token (the only function the Lambdas' client allows). Fails closed: a
+ * missing or malformed answer rejects the request rather than sending the
+ * original text on.
  */
-export async function redactTexts(db, texts, { rpc = "redact_forgotten_text" } = {}) {
+export async function redactTexts(db, texts, { rpc = briefRedaction.rpc } = {}) {
   if (texts.length === 0) return texts;
   const clean = texts.map((text) => (typeof text === "string" ? text.replaceAll(separator, "") : ""));
   const redacted = await db.rpc(rpc, { p_text: clean.join(separator) });

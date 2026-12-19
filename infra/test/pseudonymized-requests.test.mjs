@@ -164,8 +164,8 @@ function world(overrides = {}) {
           { name: "Priya Raman", aliases: ["Pri"] },
           { name: LONG_NAME },
         ]);
-      // The brief's server-side redaction (PR #60), on the write's input and
-      // the spoken line.
+      // The server-side redaction (PR #60): the brief's input and spoken line,
+      // and the card's turns and candidate names.
       case "/rest/v1/rpc/redact_suppressed_text":
         if (state.redactFails) return { ok: false, status: 500, json: async () => ({}) };
         state.redactions.push(body.p_text);
@@ -228,7 +228,7 @@ test("close writes from the app's transcript and returns the card unsaved", asyn
   assert.equal("saved" in body, false);
   assert.equal(body.card.title, "Anika's move");
   assert.equal(body.card.sourceRevision, fixture.notebook.revision);
-  assert.deepEqual(state.tables, ["/rest/v1/notebooks"]);
+  assert.deepEqual(state.tables, ["/rest/v1/notebooks", "/rest/v1/rpc/redact_suppressed_text"]);
   assert.deepEqual(state.saves, []);
 });
 
@@ -254,10 +254,17 @@ test("close maps the offered aliases back to the app's keys", async () => {
   assert.equal(card.remember.some((item) => item.entityId === "maya"), false);
 });
 
-test("close does not call redact_forgotten_text: the app redacts before it sends", async () => {
+test("close redacts the app's text through redact_suppressed_text only", async () => {
   const { state, close } = world({ state: { forgotten: ["Anika"] } });
   await close(event(closeV3()));
-  assert.equal(state.tables.some((path) => path.includes("/rpc/")), false);
+  assert.deepEqual(
+    state.tables.filter((path) => path.includes("/rpc/")),
+    ["/rest/v1/rpc/redact_suppressed_text"],
+  );
+  for (const raw of state.providerBodies) {
+    const { system_instruction: _fixed, ...rest } = JSON.parse(raw);
+    assert.equal(JSON.stringify(rest).includes("Anika"), false, "a forgotten stand-in reached the model");
+  }
 });
 
 test("close never claims a revision past what the app read", async () => {

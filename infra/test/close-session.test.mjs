@@ -112,6 +112,12 @@ function world(overrides = {}) {
     const path = url.pathname;
     if (overrides[path]) return overrides[path](call, state);
     if (path === "/rest/v1/notebooks") return ok(state.notebook ? [state.notebook] : []);
+    // The card's input is redacted for removed and forgotten names (as the
+    // brief's is), fail-closed.
+    if (path === "/rest/v1/rpc/redact_suppressed_text" && init.method === "POST") {
+      state.redactions = [...(state.redactions ?? []), call.body.p_text];
+      return ok((state.suppressed ?? []).reduce((t, n) => t.replaceAll(n, "someone"), call.body.p_text));
+    }
     throw new Error(`unexpected database request ${init.method ?? "GET"} ${url}`);
   };
   const handle = createCloseSessionHandler({
@@ -157,14 +163,19 @@ test("404 when RLS hides the notebook", async () => {
   assert.equal(state.providerBodies.length, 0);
 });
 
-test("the one database request is a read of the notebook, made as the user", async () => {
+test("the database requests are the notebook read and the redaction, made as the user", async () => {
   const { state, handle } = world();
   await handle(requestEvent());
   const db = state.calls.filter((call) => call.url.hostname === "example.supabase.co");
-  assert.equal(db.length, 1);
-  assert.equal(db[0].init.headers.authorization, "Bearer signed-user-token");
-  assert.equal(db[0].init.headers.apikey, "public-test-key");
-  assert.equal(JSON.stringify(db[0].init.headers).includes("service"), false);
+  assert.deepEqual(db.map((call) => call.url.pathname), [
+    "/rest/v1/notebooks",
+    "/rest/v1/rpc/redact_suppressed_text",
+  ]);
+  for (const call of db) {
+    assert.equal(call.init.headers.authorization, "Bearer signed-user-token");
+    assert.equal(call.init.headers.apikey, "public-test-key");
+    assert.equal(JSON.stringify(call.init.headers).includes("service"), false);
+  }
 });
 
 test("a REST 401 means the user's token is no longer valid", async () => {
@@ -175,16 +186,15 @@ test("a REST 401 means the user's token is no longer valid", async () => {
 
 // ── LM-93: the Lambda writes nothing and reads no text ───────────────────
 
-test("a close writes nothing to the database and calls no save, snapshot or redaction function", async () => {
+test("a close writes nothing to the database and calls no save or snapshot function", async () => {
   const { state, handle } = world();
   const response = await handle(requestEvent());
   assert.equal(response.statusCode, 200);
-  assert.equal(state.db.length, 1);
-  for (const entry of state.db) {
-    assert.equal(entry.method, "GET", "no write method");
-    assert.equal(entry.path, "/rest/v1/notebooks");
-    assert.equal(entry.path.includes("/rpc/"), false, "no database function is called");
-  }
+  assert.deepEqual(
+    state.db.map((entry) => `${entry.method} ${entry.path}`),
+    ["GET /rest/v1/notebooks", "POST /rest/v1/rpc/redact_suppressed_text"],
+    "only the notebook read and the read-only redaction",
+  );
   const selected = new URLSearchParams(state.db[0].query).get("select").split(",");
   assert.deepEqual(selected.sort(), ["conversation_mode", "id", "revision", "transcript_forgotten_at"]);
 });
@@ -195,8 +205,40 @@ test("a draft close writes nothing either", async () => {
   assert.equal(response.statusCode, 200);
   assert.deepEqual(
     state.db.map((entry) => `${entry.method} ${entry.path}`),
-    ["GET /rest/v1/notebooks"],
+    ["GET /rest/v1/notebooks", "POST /rest/v1/rpc/redact_suppressed_text"],
   );
+});
+
+// ── PR #60 for the card: removed and forgotten names never reach the model ──
+
+test("the turns and candidate names go through one redact_suppressed_text call", async () => {
+  const { state, handle } = world();
+  await handle(requestEvent());
+  assert.equal(state.redactions.length, 1);
+  const sent = state.redactions[0];
+  assert.ok(sent.includes(appTurns.find((t) => t.speaker === "user").text));
+  for (const item of appCandidates) assert.ok(sent.includes(item.name));
+});
+
+test("a suppressed name is redacted from the transcript and its candidate is not offered", async () => {
+  const { state, handle } = world({ state: { suppressed: ["Project Atlas"] } });
+  const response = await handle(requestEvent());
+  assert.equal(response.statusCode, 200);
+  const message = JSON.stringify(state.providerBodies[0].contents);
+  assert.equal(message.includes("Project Atlas"), false, "a suppressed name reached the model");
+  assert.ok(message.includes("Anika"), "an unrelated name still appears");
+  const remembered = parse(response).card.remember.map((item) => item.name);
+  assert.equal(remembered.includes("Project Atlas"), false);
+  assert.equal(remembered.includes("someone"), false);
+});
+
+test("if the card's redaction fails, or answers malformed, the model is never called", async () => {
+  for (const answer of [() => status(500), () => ok({ not: "text" }), () => ok("one part only")]) {
+    const { state, handle } = world({ "/rest/v1/rpc/redact_suppressed_text": answer });
+    const response = await handle(requestEvent());
+    assert.equal(response.statusCode, 503);
+    assert.equal(state.providerBodies.length, 0);
+  }
 });
 
 test("the database client has no way to write", async () => {
@@ -210,12 +252,12 @@ test("the database client has no way to write", async () => {
       return ok("x");
     },
   });
-  // select, plus rpc limited to the read-only (STABLE) redaction functions
-  // the brief runs over the app's text (PR #60).
+  // select, plus rpc limited to the read-only (STABLE) redact_suppressed_text
+  // the card and the brief run over the app's text (PR #60).
   assert.deepEqual(Object.keys(db), ["select", "rpc"]);
   await db.select("notebooks", { id: "eq.1" });
   await db.rpc("redact_suppressed_text", { p_text: "x" });
-  for (const name of ["save_session_brief", "save_session_card", "commit_notebook", "forget_entity"]) {
+  for (const name of ["save_session_brief", "save_session_card", "commit_notebook", "forget_entity", "redact_forgotten_text"]) {
     assert.throws(() => db.rpc(name, {}), /not allowed/);
   }
   assert.deepEqual(seen, ["GET /rest/v1/notebooks", "POST /rest/v1/rpc/redact_suppressed_text"]);
@@ -236,7 +278,7 @@ test("the card text goes back in the response, not into the database", async () 
   const { status: outcome, card } = parse(response);
   assert.equal(outcome, "ready");
   assert.equal(card.title, "Maya's move and a slower week", "quotes and the period stripped");
-  assert.equal(state.db.length, 1);
+  assert.equal(state.db.every((entry) => entry.method === "GET" || entry.path === "/rest/v1/rpc/redact_suppressed_text"), true);
 });
 
 test("a close in the old shapes (no version, version 2) is refused: they read the database and saved plaintext", async () => {

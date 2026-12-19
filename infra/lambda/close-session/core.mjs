@@ -1,5 +1,6 @@
 import { guardHandler, safeLog } from "./safe-log.mjs";
 import { effectiveRevision, parseCloseRequest, readBody } from "./client-input.mjs";
+import { briefRedaction, redactTexts } from "./redact.mjs";
 import { buildJustTalkMessage, justTalkPrompt, writeSessionCardFunction } from "./prompts.mjs";
 import {
   buildTranscript,
@@ -53,11 +54,11 @@ export function notebookIdFrom(event) {
     : null;
 }
 
-// The only database functions a Lambda may call: the read-only redactors
-// (PR #60's redact_suppressed_text for the brief input; redact_forgotten_text
-// kept for symmetry). Both return the text with names replaced and write
+// The only database function a Lambda may call: PR #60's read-only (STABLE)
+// redactor, over the card's and the brief's input and the spoken line. It
+// returns the text with removed and forgotten names replaced and writes
 // nothing.
-const readOnlyFunctions = new Set(["redact_suppressed_text", "redact_forgotten_text"]);
+const readOnlyFunctions = new Set(["redact_suppressed_text"]);
 
 /**
  * Supabase REST as the signed-in user, READ ONLY (LM-93): there is no way to
@@ -222,10 +223,23 @@ export function createCloseSessionHandler({
 
   // The card for one conversation, from what the app sent (LM-93): the
   // transcript with names swapped and forgotten names already redacted, and
-  // the entities it may remember. Nothing is read from the database here and
-  // nothing is saved: the card goes back as text for the app to seal.
-  async function generateJustTalk({ notebook, startedAt, metrics, request }) {
-    const turns = request.turns;
+  // the entities it may remember. Nothing is saved: the card goes back as
+  // text for the app to seal. The turns and the candidate names go through
+  // redact_suppressed_text first (PR #60, fail-closed), as the brief's input
+  // does: a name the phone missed (a Forget on another phone, an unfinished
+  // Forget, a Remove) never reaches the model, and its candidate is dropped.
+  async function generateJustTalk({ db, notebook, startedAt, metrics, request }) {
+    const offeredCandidates = request.candidates.slice(0, limits.remember);
+    const redacted = await redactTexts(
+      db,
+      [...request.turns.map((turn) => turn.text), ...offeredCandidates.map((item) => item.name)],
+      briefRedaction,
+    );
+    const turns = request.turns.map((turn, index) => ({ ...turn, text: redacted[index] }));
+    const kept = offeredCandidates.filter(
+      (item, index) => redacted[request.turns.length + index] === item.name,
+    );
+    metrics.suppressedCandidates = offeredCandidates.length - kept.length;
     // A turn the app could not swap safely arrives as "[omitted]": it says
     // nothing, so a conversation of only those has nothing to summarize.
     const userTurns = turns.filter(
@@ -236,7 +250,7 @@ export function createCloseSessionHandler({
     // Nothing the user said means nothing to write that wouldn't be invented.
     if (userTurns.length === 0) throw new Rejection(422, "nothingToSummarize");
 
-    const candidates = request.candidates.slice(0, limits.remember);
+    const candidates = kept;
     metrics.candidates = candidates.length;
 
     const transcript = buildTranscript(turns);
@@ -343,7 +357,7 @@ export function createCloseSessionHandler({
     const generate = generators[notebook.conversation_mode];
     if (!generate) throw new Rejection(501, "notImplemented");
 
-    const card = await generate({ notebook, startedAt, metrics, request });
+    const card = await generate({ db, notebook, startedAt, metrics, request });
     return jsonResponse(200, { status: "ready", card });
   }
 
