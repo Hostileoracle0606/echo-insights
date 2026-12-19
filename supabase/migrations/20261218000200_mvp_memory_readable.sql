@@ -586,6 +586,13 @@ $$;
 --       id: the turn id, the row's uuid, or the notebook id for state and card.
 --     { kind: 'brief_delete', expect } deletes the user's sealed brief (it
 --     names someone; a brief cannot be rewritten without its audio).
+--     { kind: 'follow_up_delete' | 'asked_question_delete', notebookId, id,
+--       expect } deletes a sealed follow-up or question that is about the
+--     forgotten person (the server cannot see whom it targets).
+--     An 'entry' element may also carry entityIds and relationIds (arrays):
+--     the readable links are replaced too, so a forgotten person's id leaves
+--     the entry. The server's own forget already removes it from those
+--     columns; sending them keeps the two in step.
 --     At most 500 rows and 6 MB of ciphertext per call.
 create or replace function public.rewrite_sealed_rows(p_rows jsonb)
 returns jsonb
@@ -629,6 +636,25 @@ begin
       continue;
     end if;
 
+    if v_kind in ('follow_up_delete', 'asked_question_delete') then
+      v_nb := (v_row->>'notebookId')::uuid;
+      if v_kind = 'follow_up_delete' then
+        delete from public.follow_ups
+         where user_id = v_uid and notebook_id = v_nb and id = (v_row->>'id')::uuid
+           and enc_v = 1 and encode(sha256(payload), 'hex') = v_expect;
+      else
+        delete from public.asked_questions
+         where user_id = v_uid and notebook_id = v_nb and id = (v_row->>'id')::uuid
+           and enc_v = 1 and encode(sha256(payload), 'hex') = v_expect;
+      end if;
+      get diagnostics v_n = row_count;
+      if v_n <> 1 then
+        raise exception 'stale: a % row changed since it was read', v_kind using errcode = '40001';
+      end if;
+      v_done := v_done + 1;
+      continue;
+    end if;
+
     v_cap_kind := case v_kind
       when 'turn' then 'turn' when 'entry' then 'entry' when 'follow_up' then 'follow_up'
       when 'asked_question' then 'asked_question' when 'state' then 'conversation_state'
@@ -653,7 +679,12 @@ begin
        where user_id = v_uid and notebook_id = v_nb and turn_id = v_row->>'id'
          and enc_v = 1 and encode(sha256(payload), 'hex') = v_expect;
     elsif v_kind = 'entry' then
-      update public.journal_entries set payload = v_payload, key_id = v_key
+      update public.journal_entries
+         set payload = v_payload, key_id = v_key,
+             entity_ids = case when jsonb_typeof(v_row->'entityIds') = 'array'
+               then array(select jsonb_array_elements_text(v_row->'entityIds')) else entity_ids end,
+             relation_ids = case when jsonb_typeof(v_row->'relationIds') = 'array'
+               then array(select jsonb_array_elements_text(v_row->'relationIds')) else relation_ids end
        where user_id = v_uid and notebook_id = v_nb and id = (v_row->>'id')::uuid
          and enc_v = 1 and encode(sha256(payload), 'hex') = v_expect;
     elsif v_kind = 'follow_up' then
@@ -686,59 +717,6 @@ end;
 $$;
 revoke all on function public.rewrite_sealed_rows(jsonb) from public, anon;
 grant execute on function public.rewrite_sealed_rows(jsonb) to authenticated;
-
--- The server's own erase job rewrites text columns, and a sealed row has none:
--- it can neither find nor change a name in one. Rather than finishing as if it
--- had looked, the forget and its preview now say how many sealed rows they did
--- NOT look inside (sealedRowsSkipped), so the app knows the phone has to.
--- (The job already ignores them: a sealed row's text is '' and its
--- context_text is null.)
-create or replace function public._sealed_rows_skipped(p_uid uuid)
-returns int
-language sql
-stable
-security definer
-set search_path = public, pg_temp
-as $$
-  select ((select count(*) from public.conversation_turns where user_id = p_uid and enc_v = 1)
-        + (select count(*) from public.journal_entries where user_id = p_uid and enc_v = 1))::int;
-$$;
-revoke all on function public._sealed_rows_skipped(uuid) from public, anon, authenticated;
-
-alter function public.forget_entity(text, boolean) rename to _forget_entity_erase_core;
-create function public.forget_entity(p_entity_id text, p_erase_transcripts boolean)
-returns jsonb
-language plpgsql
-security definer
-set search_path = public, pg_temp
-as $$
-declare
-  v_uid uuid := auth.uid();
-begin
-  return public._forget_entity_erase_core(p_entity_id, p_erase_transcripts)
-         || jsonb_build_object('sealedRowsSkipped', public._sealed_rows_skipped(v_uid));
-end;
-$$;
-revoke all on function public._forget_entity_erase_core(text, boolean) from public, anon, authenticated;
-revoke all on function public.forget_entity(text, boolean) from public, anon;
-grant execute on function public.forget_entity(text, boolean) to authenticated;
-
-alter function public.forget_entity_preview(text) rename to _forget_entity_preview_core;
-create function public.forget_entity_preview(p_entity_id text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = public, pg_temp
-as $$
-begin
-  return public._forget_entity_preview_core(p_entity_id)
-         || jsonb_build_object('sealedRowsSkipped', public._sealed_rows_skipped(auth.uid()));
-end;
-$$;
-revoke all on function public._forget_entity_preview_core(text) from public, anon, authenticated;
-revoke all on function public.forget_entity_preview(text) from public, anon;
-grant execute on function public.forget_entity_preview(text) to authenticated;
 
 -- 11. list_backfill_entries hands out entry TEXT for the phone to extract
 --     facts from. A sealed entry has none (and, since 4b, does carry entity

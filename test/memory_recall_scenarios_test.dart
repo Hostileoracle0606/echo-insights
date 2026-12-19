@@ -21,6 +21,7 @@ import 'package:lumen/models/journal_entry.dart';
 import 'package:lumen/models/journal_state.dart';
 import 'package:lumen/models/session_brief.dart';
 import 'package:lumen/models/session_card.dart';
+import 'package:lumen/providers/key_manager_provider.dart' show sealedPendingCountProvider;
 import 'package:lumen/providers/journal_provider.dart';
 import 'package:lumen/providers/opening_prep_provider.dart';
 import 'package:lumen/providers/supabase_provider.dart';
@@ -336,6 +337,7 @@ class _Harness {
       sessionBriefServiceProvider.overrideWithValue(briefs),
       memoryControlServiceProvider.overrideWithValue(memory),
       sealedForgetProvider.overrideWithValue(noSealedRows()),
+      sealedPendingCountProvider.overrideWithValue(() async => 0),
       forgetRedactorProvider.overrideWithValue(forgotten),
       liveCredentialsProvider.overrideWithValue(credentials),
       audioOutputProvider.overrideWithValue(

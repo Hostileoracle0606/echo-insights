@@ -40,6 +40,27 @@ typedef RewriteCall = Future<Object?> Function(List<Map<String, dynamic>> rows);
 typedef BriefCheck = Future<({bool names, String hash})?> Function(
     ForgottenText forgotten);
 
+/// What a forget would change in sealed rows, counted on the phone for the
+/// preview (the server cannot see inside them).
+class SealedForgetCounts {
+  const SealedForgetCounts({
+    this.passages = 0,
+    this.cards = 0,
+    this.followUps = 0,
+    this.askedQuestions = 0,
+    this.brief = false,
+  });
+
+  /// Saved turns and journal entries that would be rewritten.
+  final int passages;
+  final int cards;
+  final int followUps;
+  final int askedQuestions;
+
+  /// A sealed brief that names the person (it would be deleted).
+  final bool brief;
+}
+
 /// One row that would change.
 class PendingRewrite {
   PendingRewrite(this.kind, this.wire);
@@ -86,7 +107,11 @@ class SealedForgetService {
         if (slugify(n).split('-').where((w) => w.isNotEmpty).length >= 2) n,
     ];
     if (multi.isEmpty) return null;
-    return ForgetRedactor()..add(id, multi);
+    // The id joins the list only when it is itself a multi-word slug: "will"
+    // (the id of "Will Smith") would otherwise make every "will" erasable.
+    // ids starting "e-" are skipped by ForgetRedactor.add.
+    final multiWordId = slugify(id).split('-').where((w) => w.isNotEmpty).length >= 2;
+    return ForgetRedactor()..add(multiWordId ? id : 'e-none', multi);
   }
 
   final SealedRowReader _read;
@@ -97,7 +122,12 @@ class SealedForgetService {
   static String hashOf(List<int> bytes) => sha256.convert(bytes).toString();
 
   /// Opens every sealed row and returns what [forgotten] would change.
-  Future<List<PendingRewrite>> plan(ForgottenText forgotten) async {
+  ///
+  /// [entityIds] are the ids the person goes by: a follow-up or question that
+  /// targets one is about them and is deleted, and the id is taken out of an
+  /// entry's links.
+  Future<List<PendingRewrite>> plan(ForgottenText forgotten,
+      {Set<String> entityIds = const {}}) async {
     if (forgotten.isEmpty) return const [];
     final out = <PendingRewrite>[];
 
@@ -109,6 +139,8 @@ class SealedForgetService {
       required String Function(Map<String, dynamic> row) rowId,
       required Map<String, dynamic>? Function(Map<String, dynamic> payload)
           redact,
+      bool Function(Map<String, dynamic> payload)? deleteIf,
+      Map<String, dynamic> Function(Map<String, dynamic> payload)? extraWire,
     }) async {
       for (final row in await _read(table, columns)) {
         final envelope = byteaFromJson(row['payload']);
@@ -122,6 +154,15 @@ class SealedForgetService {
           fieldSet: fieldSet,
           envelope: envelope,
         );
+        if (deleteIf != null && deleteIf(opened)) {
+          out.add(PendingRewrite('${kind}_delete', {
+            'kind': '${kind}_delete',
+            'notebookId': notebookId,
+            'id': id,
+            'expect': hashOf(envelope),
+          }));
+          continue;
+        }
         final changed = redact(opened);
         if (changed == null) continue;
         final sealed = await _codec.sealRow(
@@ -138,6 +179,7 @@ class SealedForgetService {
           'keyId': sealed.keyId,
           'payload': base64Encode(sealed.envelope),
           'expect': hashOf(envelope),
+          if (extraWire != null) ...extraWire(changed),
         }));
       }
     }
@@ -165,13 +207,36 @@ class SealedForgetService {
       rowId: (r) => r['turn_id'] as String,
       redact: (p) => redactFields(p, const ['text', 'contextText']),
     );
+    bool targetsHer(Map<String, dynamic> p) =>
+        ((p['targetEntityIds'] as List?)?.cast<String>() ?? const <String>[])
+            .any(entityIds.contains);
+
+    bool aboutHer(String relationId) => entityIds.any(
+        (id) => relationId.startsWith('${id}__') || relationId.endsWith('__$id'));
+    Map<String, dynamic>? entryChange(Map<String, dynamic> p) {
+      final next = redactFields(p, const ['text']);
+      final e = (p['entityIds'] as List?)?.cast<String>() ?? const <String>[];
+      final r = (p['relationIds'] as List?)?.cast<String>() ?? const <String>[];
+      final keepE = [for (final id in e) if (!entityIds.contains(id)) id];
+      final keepR = [for (final id in r) if (!aboutHer(id)) id];
+      if (next == null && keepE.length == e.length && keepR.length == r.length) {
+        return null;
+      }
+      return {...(next ?? p), 'entityIds': keepE, 'relationIds': keepR};
+    }
+
     await each(
       table: 'journal_entries',
       columns: 'id, notebook_id, payload',
       kind: 'entry',
       fieldSet: 'entry',
       rowId: (r) => r['id'] as String,
-      redact: (p) => redactFields(p, const ['text']),
+      redact: entryChange,
+      // The readable columns are replaced with the payload's links.
+      extraWire: (p) => {
+        'entityIds': p['entityIds'],
+        'relationIds': p['relationIds'],
+      },
     );
     await each(
       table: 'follow_ups',
@@ -180,6 +245,7 @@ class SealedForgetService {
       fieldSet: 'follow_up',
       rowId: (r) => r['id'] as String,
       redact: (p) => redactFields(p, const ['question', 'reason']),
+      deleteIf: (p) => targetsHer(p),
     );
     await each(
       table: 'asked_questions',
@@ -188,6 +254,7 @@ class SealedForgetService {
       fieldSet: 'asked_question',
       rowId: (r) => r['id'] as String,
       redact: (p) => redactFields(p, const ['question']),
+      deleteIf: (p) => targetsHer(p),
     );
     Map<String, dynamic>? wholeJson(Map<String, dynamic> p) =>
         forgotten.jsonNames(p)
@@ -217,10 +284,24 @@ class SealedForgetService {
     return out;
   }
 
+  /// What [plan] would change, as counts. Nothing is changed.
+  Future<SealedForgetCounts> counts(ForgottenText forgotten,
+      {Set<String> entityIds = const {}}) async {
+    final plan = await this.plan(forgotten, entityIds: entityIds);
+    int of(Set<String> kinds) => plan.where((p) => kinds.contains(p.kind)).length;
+    return SealedForgetCounts(
+      passages: plan.where((p) => p.isPassage).length,
+      cards: of({'card'}),
+      followUps: of({'follow_up', 'follow_up_delete'}),
+      askedQuestions: of({'asked_question', 'asked_question_delete'}),
+      brief: of({'brief_delete'}) > 0,
+    );
+  }
+
   /// How many saved turns and entries naming the person would be rewritten.
-  /// Nothing is changed.
-  Future<int> countPassages(ForgottenText forgotten) async =>
-      (await plan(forgotten)).where((p) => p.isPassage).length;
+  Future<int> countPassages(ForgottenText forgotten,
+          {Set<String> entityIds = const {}}) async =>
+      (await counts(forgotten, entityIds: entityIds)).passages;
 
   /// Sends [plan]. Throws if the server refuses a chunk (nothing in that chunk
   /// changed). Returns how many rows were rewritten.
@@ -237,6 +318,7 @@ class SealedForgetService {
     return done;
   }
 
-  Future<int> run(ForgottenText forgotten) async =>
-      apply(await plan(forgotten));
+  Future<int> run(ForgottenText forgotten,
+          {Set<String> entityIds = const {}}) async =>
+      apply(await plan(forgotten, entityIds: entityIds));
 }

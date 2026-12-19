@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/journal_export_service.dart';
 import '../services/markdown_export.dart';
 import '../services/sealed_export.dart';
+import '../services/sealed_paging.dart';
 import 'key_manager_provider.dart' show graphSealerProvider;
 import 'supabase_provider.dart';
 
@@ -34,20 +35,9 @@ final journalExportServiceProvider = Provider<JournalExportService>((ref) {
     // LM-97: sealed words are opened on the phone, never by the server.
     unseal: SealedExportUnsealer(
       codec: ref.watch(graphSealerProvider),
-      read: (table, columns, notebookIds) async {
-        final out = <Map<String, dynamic>>[];
-        const page = 500;
-        for (var from = 0;; from += page) {
-          final rows = await client
-              .from(table)
-              .select(columns)
-              .eq('enc_v', 1)
-              .inFilter('notebook_id', notebookIds)
-              .range(from, from + page - 1);
-          out.addAll([for (final r in rows) Map<String, dynamic>.from(r)]);
-          if (rows.length < page) return out;
-        }
-      },
+      read: (table, columns, notebookIds) => readSealedRows(
+          client, table, columns, sealedTableKeys[table]!,
+          notebookIds: notebookIds),
     ).unseal,
   );
 });

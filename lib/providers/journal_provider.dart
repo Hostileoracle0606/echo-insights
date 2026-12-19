@@ -59,6 +59,7 @@ import 'pseudonym_provider.dart';
 import 'shared_log_provider.dart';
 import '../services/model_inputs.dart' show transcriptSendChars;
 import 'quiet_mode_provider.dart';
+import 'key_manager_provider.dart' show sealedPendingCountProvider;
 import 'supabase_provider.dart';
 import 'voice_services_provider.dart';
 
@@ -1175,7 +1176,70 @@ class JournalNotifier extends Notifier<JournalState> {
     }());
   }
 
+  // While a Forget rewrites sealed rows no commit may start (it would seal the
+  // name again, or race the rewrite). New commits wait here; ones already
+  // running are waited for by _quiesceCommits.
+  Completer<void>? _commitHold;
+  int _commitsInFlight = 0;
+
+  void _releaseCommitHold() {
+    final hold = _commitHold;
+    _commitHold = null;
+    if (hold != null && !hold.isCompleted) hold.complete();
+  }
+
+  /// Holds new commits and waits until none is running and no sealed change is
+  /// waiting for its answer (an unanswered one would be resent, name and all).
+  /// Throws if that does not happen in time: the Forget is then not done, and
+  /// the user is told to try again online.
+  Future<void> _quiesceCommits() async {
+    _commitHold ??= Completer<void>();
+    final deadline = DateTime.now().add(const Duration(seconds: 20));
+    while (_commitsInFlight > 0 ||
+        await ref.read(sealedPendingCountProvider)() > 0) {
+      if (DateTime.now().isAfter(deadline)) {
+        throw StateError('commits still in flight');
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+  }
+
+  /// Commits prepared but not sent carry the entry's words (and are saved in
+  /// the turn journal): redact them before they are sealed.
+  Future<void> _redactUnsentCommits() async {
+    for (final entry in _preparedCommits.entries.toList()) {
+      final prepared = entry.value;
+      final text = prepared.change.entryText;
+      if (!_redactor.names(text)) continue;
+      final redacted = PreparedTurnCommit(
+        expectedRevision: prepared.expectedRevision,
+        change: prepared.change.copyWith(entryText: _redactor.redact(text)),
+        entryId: prepared.entryId,
+      );
+      _preparedCommits[entry.key] = redacted;
+      final turn = _turnMachine.state.pending
+          .where((t) => t.turnId == entry.key)
+          .firstOrNull;
+      if (turn != null) {
+        await ref
+            .read(turnJournalServiceProvider)
+            .persistPreparedCommit(turn: turn, preparedCommit: redacted);
+      }
+    }
+  }
+
   Future<void> _runCommit(FinalizedTurn turn) async {
+    final hold = _commitHold;
+    if (hold != null) await hold.future;
+    _commitsInFlight += 1;
+    try {
+      await _runCommitNow(turn);
+    } finally {
+      _commitsInFlight -= 1;
+    }
+  }
+
+  Future<void> _runCommitNow(FinalizedTurn turn) async {
     var prepared = _preparedCommits[turn.turnId];
     if (prepared == null) {
       try {
@@ -1465,27 +1529,11 @@ class JournalNotifier extends Notifier<JournalState> {
   /// and a live conversation, which already heard it, is replaced by a new
   /// one seeded only from the redacted context.
   ///
-  /// What forgetting [entityId] would remove, with the saved passages counted
-  /// on the phone (sealed rows) as well as by the server (old plaintext rows).
-  Future<ForgetPreview> previewForget(String entityId, {String? name}) async {
-    final server =
-        await ref.read(memoryControlServiceProvider).previewForget(entityId);
-    final own = state.entities[entityId]?.name ?? name;
-    final redactor = SealedForgetService.redactorFor(
-        entityId, [if (own != null) own]);
-    if (redactor == null) return server;
-    final phone = await ref.read(sealedForgetProvider).countPassages(redactor);
-    return server.withExtraPassages(phone);
-  }
-
-  /// With [eraseTranscripts], the server also queues an erase of the name
-  /// from the user's saved turns and entries (their own words, for good) and
-  /// this returns its job id, for [transcriptEraseProvider] to run (R35).
-  Future<String?> forgetEntity(String entityId,
-      {String? name, bool eraseTranscripts = false}) async {
-    // Every name they go by here: the given one, and the same person under
-    // another id (the server drops those rows too).
-    await _redactor.ensureLoaded();
+  /// The names a Forget of [entityId] covers and the ids they go by: the given
+  /// name, and the same person under another id (the server drops those rows
+  /// too). The preview and the forget use this one set, so the count shown is
+  /// the count acted on.
+  ({Set<String> names, Set<String> ids}) _forgetSet(String entityId, String? name) {
     final own = state.entities[entityId]?.name ?? name;
     final slugs = {entityId, if (own != null) slugify(own)};
     final names = {
@@ -1493,19 +1541,75 @@ class JournalNotifier extends Notifier<JournalState> {
       for (final e in state.entities.values)
         if (slugs.contains(e.id) || slugs.contains(slugify(e.name))) e.name,
     };
-    // MVP (LM-86: Forget always edits the transcripts): the saved words are
-    // sealed, so the server cannot redact them. The phone opens, redacts,
-    // reseals and uploads them first, all or nothing. If that fails nothing
-    // is forgotten and the caller is told, so the person is never forgotten
-    // on the server while their name stays in the saved words. A one-word
-    // name is not erased (R34).
+    final ids = {
+      entityId,
+      for (final e in state.entities.values)
+        if (slugs.contains(e.id) || slugs.contains(slugify(e.name))) e.id,
+      for (final n in names) slugify(n),
+    };
+    return (names: names, ids: ids);
+  }
+
+  /// What forgetting [entityId] would remove: the server's counts, plus what
+  /// the phone finds in sealed rows (passages, cards, follow-ups, questions,
+  /// the brief), which the server cannot see.
+  Future<ForgetPreview> previewForget(String entityId, {String? name}) async {
+    final server =
+        await ref.read(memoryControlServiceProvider).previewForget(entityId);
+    final set = _forgetSet(entityId, name);
+    final redactor = SealedForgetService.redactorFor(entityId, set.names);
+    if (redactor == null) return server;
+    final counts = await ref
+        .read(sealedForgetProvider)
+        .counts(redactor, entityIds: set.ids);
+    return server.withSealed(counts);
+  }
+
+  /// With [eraseTranscripts], the server also queues an erase of the name
+  /// from the user's saved turns and entries (their own words, for good) and
+  /// this returns its job id, for [transcriptEraseProvider] to run (R35).
+  Future<String?> forgetEntity(String entityId,
+      {String? name, bool eraseTranscripts = false}) async {
+    await _redactor.ensureLoaded();
+    final set = _forgetSet(entityId, name);
+    final names = set.names;
+    // Armed first: from here on, nothing this phone merges, seals or sends
+    // names them, including a turn that finalizes while the rows below are
+    // rewritten.
+    _redactor.add(entityId, names);
+
+    // MVP (LM-86: Forget always edits the transcripts). The saved words are
+    // sealed, so the server cannot redact them: the phone does, all or
+    // nothing, BEFORE the server forgets, so a failure forgets nothing. A
+    // one-word name is not erased (R34).
     final sealedRedactor = SealedForgetService.redactorFor(entityId, names);
-    if (sealedRedactor != null) {
-      await ref.read(sealedForgetProvider).run(sealedRedactor);
+    final sealed = ref.read(sealedForgetProvider);
+    final wasLive = _status == SessionStatus.live;
+    ForgetPreview done;
+    try {
+      if (sealedRedactor != null) {
+        // Nothing may be sent, sealed or half-answered while this runs: the
+        // mic pauses, in-flight commits finish, new ones wait, and prepared
+        // commits not yet sent have their entry text redacted.
+        if (wasLive) await pauseMic();
+        await _quiesceCommits();
+        await _redactUnsentCommits();
+        await sealed.run(sealedRedactor, entityIds: set.ids);
+      }
+      done = await ref
+          .read(memoryControlServiceProvider)
+          .forgetEntity(entityId, eraseTranscripts: eraseTranscripts);
+      if (sealedRedactor != null) {
+        // Anything saved while the first pass ran (a turn already in flight,
+        // a commit that landed) is found and rewritten now.
+        await sealed.run(sealedRedactor, entityIds: set.ids);
+      }
+    } finally {
+      _releaseCommitHold();
+      if (wasLive && _status == SessionStatus.paused) {
+        unawaited(resumeMic());
+      }
     }
-    final done = await ref
-        .read(memoryControlServiceProvider)
-        .forgetEntity(entityId, eraseTranscripts: eraseTranscripts);
     // This phone cleans up below; remember the marker so the check on resume
     // doesn't repeat it.
     unawaited(ref.read(forgetSyncProvider).acknowledge());
@@ -1520,7 +1624,6 @@ class JournalNotifier extends Notifier<JournalState> {
     unawaited(ref.read(pseudonymServiceProvider).forget(entityId));
     // What Lumen shared may hold their real name (LM-57): all of it goes.
     _forgetSharedLog();
-    _redactor.add(entityId, names);
     state = _redactor.redactState(withoutEntity(state, entityId));
     // EC-04: the forgotten name leaves the session state too.
     _sessionState = _sessionState.redacted(_redactor.redact);

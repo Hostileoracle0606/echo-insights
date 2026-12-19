@@ -74,3 +74,10 @@ final graphSealerProvider = Provider<GraphSealer>((ref) {
 final _clientProvider = Provider<SupabaseClient>((ref) {
   return ref.watch(supabaseClientProvider);
 });
+
+/// How many sealed changes are waiting for their save to be answered. A Forget
+/// waits for zero before it rewrites anything.
+final sealedPendingCountProvider = Provider<Future<int> Function()>((ref) {
+  final sealer = ref.watch(graphSealerProvider);
+  return sealer.pendingCount;
+});

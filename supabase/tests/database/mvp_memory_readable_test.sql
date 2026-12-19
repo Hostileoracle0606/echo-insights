@@ -17,7 +17,7 @@
 create extension if not exists pgtap;
 
 begin;
-select plan(74);
+select plan(80);
 
 insert into auth.users (id) values ('11111111-1111-1111-1111-111111111111');
 insert into public.notebooks (id, user_id, title, started_at, revision) values
@@ -248,16 +248,52 @@ select throws_ok($$ select public.rewrite_sealed_rows(jsonb_build_array(
   '22023', null, 'another user cannot rewrite these rows (their key is not theirs)');
 set local request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
 
--- the server's erase does not look inside sealed rows, and says so
-select is((public.forget_entity_preview('maya')->>'sealedRowsSkipped')::int, 4,
-  'the preview reports the sealed rows the server cannot read (3 turns + 1 entry)');
-select is(public.forget_entity_preview('maya')->>'transcriptPassages', '0',
-  'and counts no passage in them');
+-- the server's erase does not look inside sealed rows, and leaves them alone
 select throws_ok($$ select public.forget_entity('maya', true) $$, '22023', null,
   'the server still refuses to erase a one-word name (R34)');
-select is((public.forget_entity('maya', false)->>'sealedRowsSkipped')::int, 4,
-  'a forget reports the same count, instead of finishing as if it had looked inside');
+select is(public.forget_entity_preview('maya')->>'transcriptPassages', '0',
+  'the server counts no passage in sealed rows (the phone counts them)');
+select is(public.forget_entity('maya', false) ? 'sealedRowsSkipped', false, 'no marker is returned');
 select is((select count(*)::int from public.conversation_turns where enc_v = 1), 3, 'no sealed row was changed or removed by it');
+
+-- follow-ups, questions and entry links on a forget
+reset role;
+insert into public.follow_ups (id, user_id, notebook_id, question, reason, enc_v, key_id, payload)
+select ('f0000000-0000-0000-0000-00000000000' || g)::uuid, '11111111-1111-1111-1111-111111111111',
+       'a1111111-0000-0000-0000-000000000001', '', '', 1, 'c1111111-0000-0000-0000-000000000001',
+       decode(public._t_b64('c1111111-0000-0000-0000-000000000001', 100 + g), 'base64')
+  from generate_series(1, 2) g;
+insert into public.asked_questions (id, user_id, notebook_id, question, enc_v, key_id, payload)
+values ('a0000000-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111',
+        'a1111111-0000-0000-0000-000000000001', '', 1, 'c1111111-0000-0000-0000-000000000001',
+        decode(public._t_b64('c1111111-0000-0000-0000-000000000001', 111), 'base64'));
+set local role authenticated;
+set local request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+select is(public.rewrite_sealed_rows(jsonb_build_array(
+    jsonb_build_object('kind', 'follow_up_delete', 'notebookId', 'a1111111-0000-0000-0000-000000000001',
+      'id', 'f0000000-0000-0000-0000-000000000001',
+      'expect', encode(sha256((select payload from public.follow_ups where id = 'f0000000-0000-0000-0000-000000000001')), 'hex')),
+    jsonb_build_object('kind', 'asked_question_delete', 'notebookId', 'a1111111-0000-0000-0000-000000000001',
+      'id', 'a0000000-0000-0000-0000-000000000001',
+      'expect', encode(sha256((select payload from public.asked_questions where id = 'a0000000-0000-0000-0000-000000000001')), 'hex'))))->>'rewritten',
+  '2', 'a sealed follow-up and question about the person are deleted');
+select is((select count(*)::int from public.follow_ups where id::text like 'f0000000%'), 1, 'only the named follow-up went');
+select is((select count(*)::int from public.asked_questions where id::text like 'a0000000%'), 0, 'and the question');
+select throws_ok($$ select public.rewrite_sealed_rows(jsonb_build_array(
+    jsonb_build_object('kind', 'follow_up_delete', 'notebookId', 'a1111111-0000-0000-0000-000000000001',
+      'id', 'f0000000-0000-0000-0000-000000000002', 'expect', repeat('0', 64)))) $$, '40001', null,
+  'a delete of a row that changed since it was read fails');
+select is((select count(*)::int from public.follow_ups where id::text like 'f0000000%'), 1, 'and deletes nothing');
+
+-- an entry's readable links are replaced with the rewrite
+select is(public.rewrite_sealed_rows(jsonb_build_array(jsonb_build_object('kind', 'entry',
+    'notebookId', 'a1111111-0000-0000-0000-000000000001',
+    'id', (select id from public.journal_entries limit 1), 'keyId', 'c1111111-0000-0000-0000-000000000001',
+    'payload', public._t_b64('c1111111-0000-0000-0000-000000000001', 330),
+    'expect', encode(sha256((select payload from public.journal_entries limit 1)), 'hex'),
+    'entityIds', jsonb_build_array('lisbon'), 'relationIds', '[]'::jsonb)))->>'rewritten', '1',
+  'an entry is rewritten with its readable links');
+select is((select entity_ids from public.journal_entries limit 1), array['lisbon'], 'and the person''s id is gone from them');
 
 -- auto-forget (LM-98) works on sealed rows: it goes by date
 reset role;

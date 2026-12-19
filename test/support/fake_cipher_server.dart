@@ -196,9 +196,12 @@ class FakeCipherServer {
     final rows = ((jsonDecode(request.body) as Map)['p_rows'] as List)
         .cast<Map<String, dynamic>>();
     final updates = <Map<String, dynamic>, Map<String, dynamic>>{};
+    final deletes = <String, String>{};
     for (final r in rows) {
       if (r['kind'] == 'brief_delete') continue;
-      final table = tables.putIfAbsent(_rewriteTable[r['kind']]!, () => {});
+      final isDelete = (r['kind'] as String).endsWith('_delete');
+      final base = (r['kind'] as String).replaceAll('_delete', '');
+      final table = tables.putIfAbsent(_rewriteTable[base]!, () => {});
       final key = r['id'] as String;
       final stored = table[key];
       final hash = stored == null
@@ -208,15 +211,24 @@ class FakeCipherServer {
         return http.Response('{"code":"40001","message":"stale"}', 409,
             request: request);
       }
-      updates[stored] = r;
+      if (isDelete) {
+        deletes['${_rewriteTable[base]}/$key'] = key;
+      } else {
+        updates[stored] = r;
+      }
     }
     if (failNextRewrite) {
       failNextRewrite = false;
       return http.Response('{"code":"22023"}', 400, request: request);
     }
+    for (final e in deletes.entries) {
+      tables[e.key.split('/').first]!.remove(e.value);
+    }
     for (final e in updates.entries) {
       e.key['payload'] = '\\x${base64Decode(e.value['payload'] as String).map((b) => b.toRadixString(16).padLeft(2, '0')).join()}';
       e.key['key_id'] = e.value['keyId'];
+      if (e.value['entityIds'] != null) e.key['entity_ids'] = e.value['entityIds'];
+      if (e.value['relationIds'] != null) e.key['relation_ids'] = e.value['relationIds'];
     }
     return http.Response(jsonEncode({'rewritten': rows.length}), 200,
         request: request, headers: {'content-type': 'application/json'});

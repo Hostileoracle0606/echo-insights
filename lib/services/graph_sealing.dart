@@ -165,6 +165,8 @@ AskedQuestion askedQuestionFromPayload(String id, Map<String, dynamic> p) =>
 /// Where a sealed change waits for its save to be answered. Holds ciphertext
 /// and key ids only (no key, no text).
 abstract interface class PendingChangeStore {
+  /// How many sealed changes wait for their save to be answered.
+  Future<int> count();
   Future<String?> read(String id);
   Future<void> write(String id, String json);
   Future<void> delete(String id);
@@ -172,6 +174,9 @@ abstract interface class PendingChangeStore {
 
 class InMemoryPendingChangeStore implements PendingChangeStore {
   final changes = <String, String>{};
+
+  @override
+  Future<int> count() async => changes.length;
 
   @override
   Future<String?> read(String id) async => changes[id];
@@ -196,6 +201,20 @@ class FilePendingChangeStore implements PendingChangeStore {
     final root = await _directoryProvider();
     final safe = id.replaceAll(RegExp(r'[^A-Za-z0-9_.-]'), '_');
     return File('${root.path}/pending_sealed/$safe.json');
+  }
+
+  @override
+  Future<int> count() async {
+    try {
+      final dir = Directory('${(await _directoryProvider()).path}/pending_sealed');
+      if (!await dir.exists()) return 0;
+      return dir
+          .list()
+          .where((e) => e is File && e.path.endsWith('.json'))
+          .length;
+    } catch (_) {
+      return 0;
+    }
   }
 
   @override
@@ -517,6 +536,9 @@ class GraphSealer
     );
     return (jsonDecode(utf8.decode(clear)) as Map).cast<String, dynamic>();
   }
+
+  /// How many sealed changes wait for an answer (a Forget waits for none).
+  Future<int> pendingCount() => _pending.count();
 
   @override
   Future<void> release(String notebookId, String requestId) =>

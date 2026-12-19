@@ -12,6 +12,7 @@ import 'package:lumen/models/journal_state.dart';
 import 'package:lumen/services/card_brief_sealing.dart' show byteaFromJson;
 import 'package:lumen/services/conversation_state_service.dart';
 import 'package:lumen/services/notebook_commit_service.dart';
+import 'package:lumen/services/memory_control_service.dart' show ForgetPreview;
 import 'package:lumen/services/sealed_forget_service.dart';
 import 'package:lumen/services/transcript_store.dart';
 
@@ -79,21 +80,48 @@ Future<String> _open(SealedPhone phone, String table, String id,
 
 void main() {
   final forgotten = SealedForgetService.redactorFor('priyanka-rao', ['Priyanka Rao'])!;
+  const ids = {'priyanka-rao'};
 
   test('the preview count comes from the phone and changes nothing', () async {
     final (phone, service) = await _setup();
     final before = jsonEncode(phone.server.tables);
-    expect(await service.countPassages(forgotten), 3,
+    expect(await service.countPassages(forgotten, entityIds: ids), 3,
         reason: 'two turns and the entry name her; the weather turn does not');
     expect(jsonEncode(phone.server.tables), before);
+  });
+
+  test('the preview also counts sealed follow-ups, questions, cards and the '
+      'brief, and adds them to the server\'s counts', () async {
+    final (phone, service) = await _setup();
+    final counts = await service.counts(forgotten, entityIds: ids);
+    expect(counts.passages, 3);
+    expect(counts.followUps, 1);
+    expect(counts.askedQuestions, 1);
+    expect(counts.cards, 0);
+    expect(counts.brief, isFalse);
+
+    final merged = ForgetPreview.fromJson(const {
+      'notebooks': 2, 'followUps': 1, 'askedQuestions': 0, 'cards': 1,
+      'briefDeleted': false, 'transcriptPassages': 4,
+    }).withSealed(const SealedForgetCounts(
+        passages: 3, cards: 2, followUps: 1, askedQuestions: 1, brief: true));
+    expect(merged.transcriptPassages, 7);
+    expect(merged.cards, 3);
+    expect(merged.followUps, 2);
+    expect(merged.askedQuestions, 1);
+    expect(merged.briefDeleted, isTrue);
+    expect(merged.notebooks, 2);
+    expect(phone.server.tables['journal_entries'], isNotEmpty);
   });
 
   test('forget rewrites every sealed row that names her, with "someone"',
       () async {
     final (phone, service) = await _setup();
-    final plan = await service.plan(forgotten);
+    final plan = await service.plan(forgotten, entityIds: ids);
+    // The follow-up targets her id and the question names her: both are about
+    // her, so both are deleted (the server cannot see whom a sealed one targets).
     expect(plan.map((p) => p.kind).toSet(),
-        {'turn', 'entry', 'follow_up', 'asked_question', 'state'});
+        {'turn', 'entry', 'follow_up_delete', 'asked_question', 'state'});
     await service.apply(plan);
 
     for (final turn in ['t1', 't3']) {
@@ -111,12 +139,20 @@ void main() {
         await _open(phone, 'journal_entries', entryId, 'entry')) as Map;
     expect(entry['text'], isNot(contains('Priyanka')));
     expect(entry['text'], contains('someone'));
-    expect(entry['entityIds'], ['priyanka-rao'], reason: 'ids are not text');
+    expect(entry['entityIds'], isNot(contains('priyanka-rao')),
+        reason: 'her id leaves the entry\'s links, in the payload');
+    expect(phone.server.tables['journal_entries']![entryId]!['entity_ids'],
+        isNot(contains('priyanka-rao')),
+        reason: 'and in the readable column');
 
-    final followUpId = phone.server.tables['follow_ups']!.keys.single;
-    final followUp = jsonDecode(
-        await _open(phone, 'follow_ups', followUpId, 'follow_up')) as Map;
-    expect(followUp['question'], isNot(contains('Priyanka')));
+    expect(phone.server.tables['follow_ups'], isEmpty,
+        reason: 'a follow-up that targets her is deleted, not just redacted');
+    // A question that only names her in its words is redacted, not deleted.
+    final askedId = phone.server.tables['asked_questions']!.keys.single;
+    final asked = jsonDecode(
+        await _open(phone, 'asked_questions', askedId, 'asked_question')) as Map;
+    expect(asked['question'], isNot(contains('Priyanka')));
+    expect(asked['question'], contains('someone'));
     final state = jsonDecode(
         await _open(phone, 'conversation_state', notebookId, 'state')) as Map;
     expect(state['note'], isNot(contains('Priyanka')));
@@ -126,7 +162,7 @@ void main() {
       () async {
     final (phone, service) = await _setup();
     final mark = phone.server.bodies.length;
-    await service.run(forgotten);
+    await service.run(forgotten, entityIds: ids);
     final sent = phone.server.bodies.skip(mark).join();
     expect(sent, isNot(contains('Priyanka')));
     expect(sent, isNot(contains('someone')));
@@ -136,14 +172,14 @@ void main() {
     final (phone, service) = await _setup();
     final before = jsonEncode(phone.server.tables);
     phone.server.failNextRewrite = true;
-    await expectLater(service.run(forgotten), throwsA(anything));
+    await expectLater(service.run(forgotten, entityIds: ids), throwsA(anything));
     expect(jsonEncode(phone.server.tables), before);
   });
 
   test('a row saved between the read and the write is not overwritten',
       () async {
     final (phone, service) = await _setup();
-    final plan = await service.plan(forgotten);
+    final plan = await service.plan(forgotten, entityIds: ids);
     // The user keeps talking: turn t1 is rewritten by someone else.
     final store =
         SupabaseTranscriptStore(phone.server.supabase, sealer: phone.sealer);
@@ -154,7 +190,46 @@ void main() {
     expect(jsonEncode(phone.server.tables), before,
         reason: 'the stale row failed the call, so nothing else changed either');
     // Reading again finds the newer text and rewrites it.
-    expect(await service.run(forgotten), greaterThan(0));
+    expect(await service.run(forgotten, entityIds: ids), greaterThan(0));
+  });
+
+  test('an entry that only links to her (no words) still loses her id',
+      () async {
+    final (phone, service) = await _setup();
+    // An entry whose words do not name her, but whose links do.
+    final store = phone.server.tables['journal_entries']!;
+    final id = store.keys.single;
+    final sealed = await phone.sealer.sealRow(
+      notebookId: notebookId,
+      table: 'journal_entries',
+      rowId: id,
+      fieldSet: 'entry',
+      payload: {
+        'text': 'We talked about the weather.',
+        'entityIds': ['priyanka-rao', 'lisbon'],
+        'relationIds': ['priyanka-rao__lives_in__lisbon', 'lisbon__near__sintra'],
+        'createdAt': '2026-12-18T09:00:00Z',
+      },
+    );
+    store[id]!['payload'] =
+        '\\x${sealed.envelope.map((b) => b.toRadixString(16).padLeft(2, '0')).join()}';
+    final plan = await service.plan(forgotten, entityIds: ids);
+    expect(plan.where((p) => p.kind == 'entry'), hasLength(1));
+    await service.apply(plan);
+    final entry = jsonDecode(await _open(phone, 'journal_entries', id, 'entry')) as Map;
+    expect(entry['entityIds'], ['lisbon']);
+    expect(entry['relationIds'], ['lisbon__near__sintra']);
+    expect(store[id]!['entity_ids'], ['lisbon']);
+    expect(store[id]!['relation_ids'], ['lisbon__near__sintra']);
+  });
+
+  test('a one-word id never makes a one-word name erasable: "Will Smith" '
+      'goes, "I will go" stays', () {
+    final redactor =
+        SealedForgetService.redactorFor('will', ['Will Smith'])!;
+    expect(redactor.redact('I will go and see Will Smith today.'),
+        'I will go and see $forgottenStandIn today.');
+    expect(redactor.names('I will go'), isFalse);
   });
 
   test('a one-word name is not erased (R34): no redactor is made', () {
@@ -190,7 +265,7 @@ void main() {
       codec: phone.sealer,
       checkBrief: (f) async => (names: true, hash: briefHash),
     );
-    final plan = await service.plan(forgotten);
+    final plan = await service.plan(forgotten, entityIds: ids);
     expect(plan.where((p) => p.kind == 'card'), hasLength(1));
     expect(plan.where((p) => p.kind == 'brief_delete'), hasLength(1));
     expect(byteaFromJson(phone.server.tables['session_cards']![notebookId]!['payload']),

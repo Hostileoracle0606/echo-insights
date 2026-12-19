@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumen/models/entity.dart';
 import 'package:lumen/models/journal_state.dart';
+import 'package:lumen/providers/key_manager_provider.dart' show sealedPendingCountProvider;
 import 'package:lumen/providers/journal_provider.dart';
 import 'package:lumen/providers/supabase_provider.dart';
 import 'package:lumen/providers/transcript_erase_provider.dart';
@@ -102,6 +103,7 @@ Future<({_Journal journal, List<String> rpcs})> _open(
     overrides: [
       journalProvider.overrideWith(() => journal),
       sealedForgetProvider.overrideWithValue(noSealedRows()),
+      sealedPendingCountProvider.overrideWithValue(() async => 0),
       lockAuthenticatorProvider.overrideWithValue(auth ?? _Auth()),
       memoryControlServiceProvider
           .overrideWithValue(MemoryControlService.withRpc((fn, params) async {

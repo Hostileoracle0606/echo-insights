@@ -8,6 +8,7 @@ import '../services/deletion_pending_store.dart';
 import '../services/card_brief_sealing.dart' show byteaFromJson;
 import '../services/conversation_state_service.dart';
 import '../services/sealed_forget_service.dart';
+import '../services/sealed_paging.dart';
 import '../services/extract_graph_service.dart';
 import '../services/fresh_access_token.dart';
 import '../services/memory_control_service.dart';
@@ -123,19 +124,8 @@ final sealedForgetProvider = Provider<SealedForgetService>((ref) {
   final client = ref.watch(supabaseClientProvider);
   final cards = ref.watch(cardBriefSealerProvider);
   return SealedForgetService(
-    readRows: (table, columns) async {
-      final out = <Map<String, dynamic>>[];
-      const page = 500;
-      for (var from = 0;; from += page) {
-        final rows = await client
-            .from(table)
-            .select(columns)
-            .eq('enc_v', 1)
-            .range(from, from + page - 1);
-        out.addAll([for (final r in rows) Map<String, dynamic>.from(r)]);
-        if (rows.length < page) return out;
-      }
-    },
+    readRows: (table, columns) =>
+        readSealedRows(client, table, columns, sealedTableKeys[table]!),
     rewrite: (rows) =>
         client.rpc('rewrite_sealed_rows', params: {'p_rows': rows}),
     codec: ref.watch(graphSealerProvider),
