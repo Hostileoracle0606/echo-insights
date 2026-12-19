@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lumen/logic/cross_session_memory.dart';
 import 'package:lumen/logic/forget_redaction.dart';
 import 'package:lumen/logic/turn_state.dart'
     show ConversationTurn, DurableStage, FinalizedTurn, Speaker;
@@ -141,6 +142,7 @@ void main() {
     TurnRedaction redaction = TurnRedaction.none,
     Future<void> Function(String, ConversationTurn)? saveTranscript,
     Future<bool> Function(String, String)? hasPendingSealed,
+    Future<EarlierMemory?> Function()? loadEarlier,
   }) =>
       HeadlessTurnFinisher(
         journal: journal,
@@ -150,6 +152,7 @@ void main() {
         redaction: redaction,
         saveTranscript: saveTranscript,
         hasPendingSealed: hasPendingSealed,
+        loadEarlier: loadEarlier,
       );
 
   setUp(() async {
@@ -162,6 +165,100 @@ void main() {
 
   tearDown(() async {
     if (await directory.exists()) await directory.delete(recursive: true);
+  });
+
+  group('earlier-session memory (LM-130) in catch-up', () {
+    final austin = EarlierMemory.fromJson({
+      'entities': [
+        {'id': 'maya', 'name': 'Maya', 'type': 'person'},
+        {'id': 'austin', 'name': 'Austin', 'type': 'place'},
+      ],
+      'relations': [
+        {'id': 'maya__lives_in__austin', 'source': 'maya', 'target': 'austin',
+         'label': 'lives_in'},
+      ],
+    });
+    final move = GraphPatch.fromJson({
+      'entities': [
+        {'name': 'Maya', 'type': 'other'},
+        {'name': 'Dayton', 'type': 'place'},
+      ],
+      'relations': [
+        {'source': 'Maya', 'target': 'Dayton', 'label': 'lives_in'},
+      ],
+      'supersedes': ['maya__lives_in__austin'],
+    });
+
+    test('a checkpointed supersede of an earlier relation reaches the commit, '
+        'with the known entity and its ends', () async {
+      var loads = 0;
+      finisher = build(loadEarlier: () async {
+        loads += 1;
+        return austin;
+      });
+      await journal.persistTurn(_turn(
+          transcript: 'Maya moved to Dayton.',
+          stage: DurableStage.extracted,
+          extraction: move.toJson()));
+      final result = await finisher.finishNotebook(_notebook);
+      expect(result.committedTurnIds, ['turn-1']);
+      final change = server.applied.single;
+      final relations = {
+        for (final r in change['relations'] as List) (r as Map)['id']: r,
+      };
+      expect(relations['maya__lives_in__austin']!['supersededAt'], isNotNull);
+      expect(relations['maya__lives_in__dayton']!['supersededAt'], isNull);
+      final entities = {
+        for (final e in change['entities'] as List) (e as Map)['id']: e,
+      };
+      expect(entities.keys, containsAll(['maya', 'austin', 'dayton']));
+      expect(entities['maya']!['type'], 'person', reason: 'the known type');
+      expect(loads, 1);
+    });
+
+    test('earlier memory that cannot be loaded keeps a turn with a supersede '
+        'for a retry, not dropping the correction', () async {
+      finisher = build(loadEarlier: () async => null);
+      await journal.persistTurn(_turn(
+          transcript: 'Maya moved to Dayton.',
+          stage: DurableStage.extracted,
+          extraction: move.toJson()));
+      final result = await finisher.finishNotebook(_notebook);
+      expect(result.deferredTurnId, 'turn-1');
+      expect(server.commitCalls, 0);
+      expect(await journal.listNotebookIdsWithTurns(), [_notebook]);
+
+      // The next run loads it and commits the correction.
+      finisher = build(loadEarlier: () async => austin);
+      final retried = await finisher.finishNotebook(_notebook);
+      expect(retried.committedTurnIds, ['turn-1']);
+      expect(jsonEncode(server.applied.single), contains('maya__lives_in__austin'));
+    });
+
+    test('without a supersede, a turn commits even when the memory is unavailable',
+        () async {
+      finisher = build(loadEarlier: () async => null);
+      await journal.persistTurn(_turn());
+      final result = await finisher.finishNotebook(_notebook);
+      expect(result.committedTurnIds, ['turn-1']);
+    });
+
+    test('a forgotten person in the earlier memory is never declared', () async {
+      finisher = build(
+        loadEarlier: () async => austin,
+        redaction:
+            TurnRedaction.of(ForgetRedactor()..add('austin', ['Austin'])),
+      );
+      await journal.persistTurn(_turn(
+          transcript: 'Maya moved to Dayton.',
+          stage: DurableStage.extracted,
+          extraction: move.toJson()));
+      final result = await finisher.finishNotebook(_notebook);
+      expect(result.committedTurnIds, ['turn-1']);
+      final text = jsonEncode(server.applied.single);
+      expect(text, isNot(contains('austin')));
+      expect(text, isNot(contains('Austin')));
+    });
   });
 
   group('transcript (conversation_turns) for the card and brief', () {

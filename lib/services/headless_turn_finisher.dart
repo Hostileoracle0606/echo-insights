@@ -1,4 +1,5 @@
 import '../logic/conversation_policy.dart' show extractAssistantTurns;
+import '../logic/cross_session_memory.dart';
 import '../logic/forget_redaction.dart';
 import '../logic/forgotten_text.dart';
 import 'forget_drops.dart' show gatePrepared;
@@ -180,6 +181,7 @@ class HeadlessTurnFinisher {
     required TurnRedaction redaction,
     this.saveTranscript,
     this.hasPendingSealed,
+    this.loadEarlier,
   })  : _journal = journal,
         _commit = commit,
         _loadSnapshot = loadSnapshot,
@@ -201,6 +203,22 @@ class HeadlessTurnFinisher {
       hasPendingSealed;
 
   static const int recentTurns = 16;
+
+  /// The user's memory from earlier sessions (LM-130, get_user_graph through
+  /// UserGraphService.load; null when it cannot be read). Read at most once
+  /// per run. A turn merges with it as the open notebook does, so a
+  /// checkpointed supersede of an earlier session's relation, and the known
+  /// entities a relation names, reach the commit. When it cannot be read and
+  /// the turn supersedes a relation this notebook does not hold, the turn is
+  /// kept for a later run (delay, not loss of the correction).
+  final Future<EarlierMemory?> Function()? loadEarlier;
+  Future<EarlierMemory?>? _earlier;
+
+  Future<EarlierMemory?> _earlierMemory() {
+    final load = loadEarlier;
+    if (load == null) return Future.value(null);
+    return _earlier ??= load().catchError((Object _) => null);
+  }
 
   /// Refusals of one step of a turn before catch-up stops asking.
   static const int maxAttempts = 3;
@@ -449,12 +467,27 @@ class HeadlessTurnFinisher {
       await _journal.persistTurn(turn);
     }
 
+    final memory = await _earlierMemory();
+    final unresolved =
+        patch.supersedes.any((id) => !state.relations.containsKey(id));
+    if (loadEarlier != null && memory == null && unresolved) {
+      vlog('catchup', 'turn ${turn.turnId} waits for the earlier memory');
+      return (_NotPrepared.deferred, null);
+    }
+    // As the open notebook's _earlierKnown: forgotten people redacted away.
+    final known = memory == null
+        ? JournalState.empty()
+        : _redaction.redactState(
+            withEarlierSessions(JournalState.empty(), memory));
+
     final result = prepareTurnCommit(
       state: state,
       turn: turn,
       patch: patch,
       expectedRevision: snapshot.revision,
       forgotten: _redaction.forgotten ?? const NoForgottenText(),
+      known: known.entities,
+      knownRelations: known.relations,
     );
     turn = turn.copyWith(
       stage: DurableStage.commitPending,
