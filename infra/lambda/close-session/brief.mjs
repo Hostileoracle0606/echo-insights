@@ -20,6 +20,7 @@ import {
 import { briefRedaction, redactTexts } from "./redact.mjs";
 import { effectiveRevision, parseBriefRequest, readBody } from "./client-input.mjs";
 import {
+  nameSet,
   readSpeakToken,
   sameLineButNames,
   signSpeakToken,
@@ -29,6 +30,8 @@ import {
 import { buildTranscript, cleanText } from "./validate.mjs";
 
 const defaultDeadlineMs = 27_000;
+// Entity rows the speak check reads (hosted PostgREST's default max_rows).
+const speakNameRows = 1000;
 const defaultSampleRate = 24_000;
 const speakPrefix = "Say warmly, unhurried and natural, like a friend catching up: ";
 
@@ -305,13 +308,34 @@ export function createSessionBriefHandler({
     if (!ticket || ticket.notebookId !== notebookId || ticket.userId !== userId) {
       throw new Rejection(403, "forbidden");
     }
-    // A slot may take any name of up to a few words (LM-93). The check used to
-    // compare each slot with the user's own entity names read from the
-    // database; under encryption the server holds no names, so the structure
-    // of the written line (the signed token) is what is checked, and the
-    // slot's size.
-    if (!sameLineButNames(ticket.line, ticket.slots, request.openingLine, null)) {
+    // The names a slot may take: the user's own entities and their aliases,
+    // as RLS shows them to this token (the memory graph stays readable under
+    // the MVP's encryption, 20261218000200; a removed or forgotten entity is
+    // gone from it). Read only when the line has a slot. Hosted PostgREST
+    // returns at most 1,000 rows (its max_rows), so the read asks for that
+    // many, most recently seen first: the names a brief opens with are recent
+    // ones. A name beyond them is refused, and the app then saves the brief
+    // without audio.
+    let names = new Set();
+    if (ticket.slots.length > 0) {
+      const rows = await db.select("entities", {
+        select: "name,aliases:metadata->aliases",
+        order: "last_seen.desc",
+        limit: String(speakNameRows),
+      });
+      if (!Array.isArray(rows)) throw new Rejection(503, "providerUnavailable");
+      names = nameSet(rows);
+    }
+    if (!sameLineButNames(ticket.line, ticket.slots, request.openingLine, names)) {
       throw new Rejection(403, "forbidden");
+    }
+    // The real line goes to Gemini's speech model, so it is redacted like the
+    // write's input (PR #60, fail-closed): a line that still names a removed
+    // or forgotten name is not spoken, and the app keeps no new brief.
+    const [redactedLine] = await redactTexts(db, [request.openingLine], briefRedaction);
+    if (redactedLine !== request.openingLine) {
+      metrics.suppressed = true;
+      return { status: "unchanged" };
     }
     const checked = await check({ db, notebookId, metrics, revision: ticket.revision });
     if (checked === "unchanged") return { status: "unchanged" };

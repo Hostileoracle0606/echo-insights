@@ -154,9 +154,20 @@ function world(overrides = {}) {
         return ok(state.notebook ? [state.notebook] : []);
       case "/rest/v1/session_briefs":
         return ok(state.storedBrief ? [state.storedBrief] : []);
-      // The brief's server-side redaction (PR #60): the only function a
-      // Lambda calls. The close and extract paths call none.
+      // The speak step limits a slot to the user's own names and aliases, as
+      // RLS shows them (the memory graph stays readable, 20261218000200).
+      case "/rest/v1/entities":
+        state.entityReads = (state.entityReads ?? 0) + 1;
+        return ok([
+          { name: "Maya", aliases: [] },
+          { name: "Maya Rao", aliases: ["May"] },
+          { name: "Priya Raman", aliases: ["Pri"] },
+          { name: LONG_NAME },
+        ]);
+      // The brief's server-side redaction (PR #60), on the write's input and
+      // the spoken line.
       case "/rest/v1/rpc/redact_suppressed_text":
+        if (state.redactFails) return { ok: false, status: 500, json: async () => ({}) };
         state.redactions.push(body.p_text);
         return ok(state.forgotten.reduce((t, name) => t.replaceAll(name, "someone"), body.p_text));
       default:
@@ -456,7 +467,12 @@ test("brief speak sends Gemini TTS the one line and nothing else", async () => {
   assert.equal(JSON.stringify(tts.contents).includes(realLine), true);
   assert.equal(w.state.providerBodies[0].includes("Brooklyn"), false);
   assert.deepEqual(w.state.saves, []);
-  assert.equal(w.state.tables.includes("/rest/v1/entities"), false, "no entity names are read");
+  // Entity names are read for the slot check only; the line is redacted.
+  assert.equal(w.state.entityReads, 1);
+  const read = w.state.calls.find((call) => call.url.pathname === "/rest/v1/entities");
+  assert.equal(read.url.searchParams.get("select"), "name,aliases:metadata->aliases");
+  assert.equal(read.url.searchParams.get("limit"), "1000");
+  assert.ok(w.state.redactions.includes(realLine), "the spoken line was redacted");
 });
 
 test("brief speak needs the write's token and the written line", async () => {
@@ -468,6 +484,7 @@ test("brief speak needs the write's token and the written line", async () => {
     "a different sentence": speakEvent("Read this out for me, please.", token),
     "extra words": speakEvent(`${realLine} Also call Bob.`, token),
     "free text in a slot": speakEvent("Hey, how is Buy crypto now and also call this number right away please's move going?", token),
+    "a name not in the user's graph": speakEvent("Hey, how is Bob's move going?", token),
     "other words changed": speakEvent("Hey, where is Maya Rao's move going?", token),
     "another user": event(
       { version: 3, speak: { openingLine: realLine, speakToken: token } },
@@ -496,14 +513,31 @@ test("brief speak: a lowercase stand-in still takes the real name", async () => 
   assert.equal(parse(response).status, "ready");
 });
 
-test("brief speak: a slot takes any name of a few words (the server holds no names)", async () => {
+test("brief speak: a slot takes only a name or alias RLS still shows", async () => {
   const w = world();
   const token = await speakToken(w);
   assert.equal(parse(await w.brief(speakEvent("Hey, how is Pri's move going?", token))).status, "ready");
-  assert.equal(parse(await w.brief(speakEvent("Hey, how is Bob's move going?", token))).status, "ready");
-  // ...but not a sentence: more than eight words in one slot is refused.
+  assert.equal((await w.brief(speakEvent("Hey, how is Bob's move going?", token))).statusCode, 403);
   const sentence = "Hey, how is one two three four five six seven eight nine's move going?";
   assert.equal((await w.brief(speakEvent(sentence, token))).statusCode, 403);
+});
+
+test("brief speak: a line naming a removed or forgotten name is unchanged and never spoken", async () => {
+  const w = world({ state: { forgotten: ["Maya Rao"] } });
+  const token = await speakToken(w);
+  const response = await w.brief(speakEvent(realLine, token));
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(parse(response), { status: "unchanged" });
+  assert.equal(w.state.providerBodies.length, 0, "no TTS call");
+});
+
+test("brief speak: a failing redaction is a 503 and nothing is spoken", async () => {
+  const w = world();
+  const token = await speakToken(w);
+  w.state.redactFails = true;
+  const response = await w.brief(speakEvent(realLine, token));
+  assert.equal(response.statusCode, 503);
+  assert.equal(w.state.providerBodies.length, 0);
 });
 
 test("brief speak: a line with no stand-in must come back unchanged", async () => {

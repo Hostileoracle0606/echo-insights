@@ -106,16 +106,39 @@ export function slotSpans(line, standIns) {
   return spans;
 }
 
-// Bounds on what the check spends, whatever the line holds: a name is at most
-// this many words, a line at most this many slots.
+// Bounds on what the check spends, whatever the user's graph or the line
+// holds: a name is at most this many words (and characters), a row brings at
+// most this many aliases, a line at most this many slots.
 export const maxNameTokens = 8;
+export const maxNameChars = 100;
+export const maxAliasesPerRow = 20;
 export const maxSlots = 16;
+
+/**
+ * The names a slot may take, from `entities` rows ({ name, aliases }): one
+ * Set entry per name, lowercase, its words joined by single spaces. Names
+ * over [maxNameTokens] words or [maxNameChars] characters are dropped, and
+ * at most [maxAliasesPerRow] aliases are taken from a row.
+ */
+export function nameSet(rows) {
+  const names = new Set();
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const aliases = Array.isArray(row?.aliases) ? row.aliases.slice(0, maxAliasesPerRow) : [];
+    for (const name of [row?.name, ...aliases]) {
+      if (typeof name !== "string" || name.length > maxNameChars) continue;
+      const tokens = tokenize(name.toLowerCase());
+      if (tokens.length === 0 || tokens.length > maxNameTokens) continue;
+      names.add(tokens.join(" "));
+    }
+  }
+  return names;
+}
 
 /**
  * True when [real] is [written] with each slot (a stand-in's span, from the
  * signed token) replaced by a name, and every other token identical. [names]
- * is null (a slot takes any 1..[maxNameTokens] words, which is how the Lambda
- * calls it since LM-93) or a Set of lowercase names with words joined by single
+ * is null (a slot takes any 1..[maxNameTokens] words; the Lambda no longer calls
+ * it so) or a [nameSet] of lowercase names with words joined by single
  * spaces (a slot must then take one of them). One pass over the
  * written tokens, keeping the set of reachable positions in [real]; at a slot
  * each position is tried for 1..[maxNameTokens] words. The cost is about

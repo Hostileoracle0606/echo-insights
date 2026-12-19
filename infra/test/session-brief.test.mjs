@@ -111,6 +111,8 @@ function world(overrides = {}) {
     // The brief's input (the app's own text) is redacted for removed AND
     // forgotten names (PR #60, kinds of entity_suppressions) before the model
     // reads it; redact_forgotten_text alone leaves removed ones.
+    // The speak step's slot check: the user's own names, as RLS shows them.
+    if (path === "/rest/v1/entities") return ok(state.entityNames ?? [{ name: "Priya", aliases: [] }]);
     if (path === "/rest/v1/rpc/redact_suppressed_text" && init.method === "POST") {
       state.redactions ??= [];
       state.redactions.push(call);
@@ -225,6 +227,25 @@ test("the real opening line, with the user's real name, is sent to the TTS model
   assert.equal(spoken.statusCode, 200);
   const tts = ttsCalls(w.state)[0];
   assert.match(tts.body.contents[0].parts[0].text, /Priya's move/);
+});
+
+test("a slot is limited to names RLS still shows: an unknown name is refused, nothing spoken", async () => {
+  const w = world({
+    state: { modelArgs: { ...goodArgs, openingLine: "Hey, how is Anika's move going?" }, entityNames: [] },
+  });
+  const { spoken } = await writeThenSpeak(w, "Hey, how is Priya's move going?", { standIns: ["Anika"] });
+  assert.equal(spoken.statusCode, 403);
+  assert.equal(ttsCalls(w.state).length, 0);
+});
+
+test("the spoken line is redacted first: one naming a forgotten person is unchanged, not spoken", async () => {
+  const w = world({
+    state: { modelArgs: { ...goodArgs, openingLine: "Hey, how is Anika's move going?" }, forgotten: ["Priya"] },
+  });
+  const { spoken } = await writeThenSpeak(w, "Hey, how is Priya's move going?", { standIns: ["Anika"] });
+  assert.deepEqual(parse(spoken), { status: "unchanged" });
+  assert.equal(ttsCalls(w.state).length, 0);
+  assert.equal(w.state.redactions.length, 2, "the write's input and the spoken line");
 });
 
 test("the old shapes (no version, version 2) are refused: they read the database and saved plaintext", async () => {
