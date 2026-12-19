@@ -75,9 +75,11 @@ final _clientProvider = Provider<SupabaseClient>((ref) {
   return ref.watch(supabaseClientProvider);
 });
 
-/// How many sealed changes are waiting for their save to be answered. A Forget
-/// waits for zero before it rewrites anything.
-final sealedPendingCountProvider = Provider<Future<int> Function()>((ref) {
+/// Whether the commit sent under a request id for a notebook still waits for
+/// its answer (its sealed bytes are kept and a retry replays them). A Forget
+/// does not hold such a commit back, and waits for it to be answered.
+final sealedHasPendingProvider =
+    Provider<Future<bool> Function(String notebookId, String requestId)>((ref) {
   final sealer = ref.watch(graphSealerProvider);
-  return sealer.pendingCount;
+  return sealer.hasPending;
 });

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../services/key_setup_service.dart';
@@ -68,12 +70,16 @@ final conversationsEncryptedProvider = FutureProvider<bool>((ref) async {
 final keyLifecycleProvider = Provider<void>((ref) {
   final keys = ref.watch(keyManagerProvider);
   final directory = ref.watch(notebookKeyDirectoryProvider);
+  final sealer = ref.watch(graphSealerProvider);
   ref.listen(authProvider, (previous, next) {
     final before = previous?.valueOrNull?.id;
     final after = next.valueOrNull?.id;
     if (before != null && before != after) {
       keys.lock();
       directory.clear();
+      // Sealed changes waiting for an answer belong to the account that
+      // sealed them.
+      unawaited(sealer.clearPending());
     }
   });
 });

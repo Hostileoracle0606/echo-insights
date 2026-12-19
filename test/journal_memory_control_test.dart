@@ -14,9 +14,11 @@ import 'package:lumen/models/journal_entry.dart';
 import 'package:lumen/models/journal_state.dart';
 import 'package:lumen/models/relation.dart';
 import 'package:lumen/models/session_brief.dart';
+import 'dart:io';
+
 import 'package:lumen/logic/forget_redaction.dart';
 import 'package:lumen/providers/forget_redactor_provider.dart';
-import 'package:lumen/providers/key_manager_provider.dart' show sealedPendingCountProvider;
+import 'package:lumen/providers/key_manager_provider.dart' show sealedHasPendingProvider;
 import 'package:lumen/providers/journal_provider.dart';
 import 'package:lumen/providers/opening_prep_provider.dart';
 import 'package:lumen/providers/supabase_provider.dart';
@@ -212,14 +214,14 @@ class _OneRowCodec implements RowCodec {
 }
 
 class _Harness {
-  _Harness({SealedForgetService? sealed, Future<int> Function()? pending})
+  _Harness({SealedForgetService? sealed, Future<bool> Function(String, String)? pending})
       : _sealed = sealed ?? noSealedRows(),
-        pendingCount = pending ?? (() async => 0) {
+        hasPending = pending ?? ((nb, req) async => false) {
     container = ProviderContainer(overrides: [
       notebookCommitServiceProvider.overrideWithValue(commits),
       memoryControlServiceProvider.overrideWithValue(memory),
       sealedForgetProvider.overrideWithValue(_sealed),
-      sealedPendingCountProvider.overrideWithValue(pendingCount),
+      sealedHasPendingProvider.overrideWithValue(hasPending),
       turnJournalServiceProvider.overrideWithValue(_FakeTurnJournal()),
       transcriptStoreProvider.overrideWithValue(_FakeTranscripts()),
       openingPrepProvider.overrideWithValue(prep),
@@ -228,7 +230,7 @@ class _Harness {
   }
 
   final SealedForgetService _sealed;
-  final Future<int> Function() pendingCount;
+  final Future<bool> Function(String, String) hasPending;
   final redactor = ForgetRedactor();
   final briefs = _FakeBriefs();
   late final OpeningPrep prep = OpeningPrep(briefs);
@@ -317,32 +319,39 @@ void main() {
       ]);
     });
 
-    test('forgetting waits for a sealed change that is still waiting for its '
-        'answer', () async {
-      final order = <String>[];
-      var asked = 0;
+    test('a Forget that cannot finish (offline) says the name is blocked and '
+        'can be tried again', () async {
       final service = SealedForgetService(
-        readRows: (table, columns) async {
-          if (table == 'conversation_turns') order.add('read');
-          return const [];
-        },
-        rewrite: (rows) async => {'rewritten': 0},
+        readRows: (table, columns) async => table == 'conversation_turns'
+            ? [
+                {'notebook_id': _notebookId, 'turn_id': 't', 'payload': '\\x01'}
+              ]
+            : const [],
+        rewrite: (rows) async => throw const SocketException('offline'),
         codec: _OneRowCodec(),
       );
-      final h = _Harness(
-        sealed: service,
-        pending: () async {
-          asked += 1;
-          order.add('pending${asked < 3 ? 1 : 0}');
-          return asked < 3 ? 1 : 0;
-        },
-      );
+      final h = _Harness(sealed: service);
       h.journal.enterNotebook(_notebookId);
       await Future<void>.delayed(Duration.zero);
-      await h.journal.forgetEntity('priya-sharma', name: 'Priya Sharma');
-      expect(order.take(3), ['pending1', 'pending1', 'pending0'],
-          reason: 'no sealed row is read until nothing is waiting for an answer');
-      expect(order.contains('read'), isTrue);
+      await expectLater(
+          h.journal.forgetEntity('priya-sharma', name: 'Priya Sharma'),
+          throwsA(isA<ForgetPendingException>()));
+      expect(h.memory.removed, isEmpty);
+      expect(h.redactor.names('Priya Sharma'), isTrue,
+          reason: 'the name stays blocked on this phone');
+      // Back online: the same call finishes.
+      final online = _Harness(sealed: noSealedRows());
+      online.journal.enterNotebook(_notebookId);
+      await Future<void>.delayed(Duration.zero);
+      await online.journal.forgetEntity('priya-sharma', name: 'Priya Sharma');
+      expect(online.memory.removed, ['priya-sharma']);
+    });
+
+    test('a commit that already has sealed bytes waiting is not held back: it is '
+        'the retry the Forget waits for', () {
+      expect(shouldHoldCommit(holding: true, hasPendingSealed: false), isTrue);
+      expect(shouldHoldCommit(holding: true, hasPendingSealed: true), isFalse);
+      expect(shouldHoldCommit(holding: false, hasPendingSealed: false), isFalse);
     });
 
     test('the preview counts what the forget acts on: the same names', () async {
@@ -396,7 +405,7 @@ void main() {
       notebookCommitServiceProvider.overrideWithValue(failing),
       memoryControlServiceProvider.overrideWithValue(_FakeMemory()),
       sealedForgetProvider.overrideWithValue(noSealedRows()),
-      sealedPendingCountProvider.overrideWithValue(() async => 0),
+      sealedHasPendingProvider.overrideWithValue((nb, req) async => false),
       turnJournalServiceProvider.overrideWithValue(_FakeTurnJournal()),
       transcriptStoreProvider.overrideWithValue(_FakeTranscripts()),
       openingPrepProvider.overrideWithValue(h.prep),

@@ -68,10 +68,12 @@ class TurnJournalCheckpoint {
     PreparedTurnCommit? preparedCommit,
     int? extractAttempts,
     int? commitAttempts,
+    bool clearPrepared = false,
   }) =>
       TurnJournalCheckpoint(
         turn: turn ?? this.turn,
-        preparedCommit: preparedCommit ?? this.preparedCommit,
+        preparedCommit:
+            clearPrepared ? null : (preparedCommit ?? this.preparedCommit),
         extractAttempts: extractAttempts ?? this.extractAttempts,
         commitAttempts: commitAttempts ?? this.commitAttempts,
       );
@@ -164,6 +166,21 @@ class TurnJournalService {
         );
       }
       await _writeCheckpoints(turn.notebookId, checkpoints);
+    });
+  }
+
+  /// Forgets the prepared commit of one turn (it named someone who has since
+  /// been forgotten), keeping the turn itself, so it is merged again.
+  Future<void> clearPreparedCommit({
+    required String notebookId,
+    required String turnId,
+  }) {
+    return _serialized(() async {
+      final checkpoints = await _readCheckpoints(notebookId);
+      final index = checkpoints.indexWhere((c) => c.turn.turnId == turnId);
+      if (index == -1) return;
+      checkpoints[index] = checkpoints[index]._with(clearPrepared: true);
+      await _writeCheckpoints(notebookId, checkpoints);
     });
   }
 

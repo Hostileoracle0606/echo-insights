@@ -21,6 +21,7 @@ import '../logic/session_topics.dart';
 import '../logic/conversation_policy.dart';
 import '../logic/echo_gate.dart';
 import '../logic/forget_redaction.dart';
+import '../logic/prepared_naming.dart';
 import '../logic/live_session_guard.dart';
 import '../logic/live_signal_gate.dart';
 import '../logic/opening_choice.dart';
@@ -59,7 +60,7 @@ import 'pseudonym_provider.dart';
 import 'shared_log_provider.dart';
 import '../services/model_inputs.dart' show transcriptSendChars;
 import 'quiet_mode_provider.dart';
-import 'key_manager_provider.dart' show sealedPendingCountProvider;
+import 'key_manager_provider.dart' show sealedHasPendingProvider;
 import 'supabase_provider.dart';
 import 'voice_services_provider.dart';
 
@@ -69,6 +70,25 @@ enum SessionStatus { idle, connecting, live, paused, ending, error }
 /// behind a loader while [joining]; [failed] offers Retry or opening
 /// without voice.
 enum JoiningPhase { none, joining, failed }
+
+/// Whether a commit waits for a Forget's rewrite to finish. One that already
+/// has sealed bytes waiting for an answer does not: its retry is what lets the
+/// Forget see it answered, and the Forget's second pass rewrites what it sent.
+bool shouldHoldCommit({required bool holding, required bool hasPendingSealed}) =>
+    holding && !hasPendingSealed;
+
+/// A Forget that could not finish now (offline, or a commit still waiting for
+/// its answer). The person's name is already blocked on this phone; the rest
+/// finishes when the user tries again online.
+class ForgetPendingException implements Exception {
+  const ForgetPendingException();
+
+  static const message =
+      "We've stopped using their name. Finish forgetting when you're online.";
+
+  @override
+  String toString() => 'ForgetPendingException';
+}
 
 class NotebookTransitionResult {
   const NotebookTransitionResult._(this.succeeded,
@@ -839,7 +859,20 @@ class JournalNotifier extends Notifier<JournalState> {
   Future<void> _saveTurn(String notebookId, ConversationTurn turn) async {
     _warmSwap([turn.text]);
     try {
-      await ref.read(transcriptStoreProvider).save(notebookId, turn);
+      // Names of people forgotten (two or more words) are not saved back into
+      // the words stored for the user (LM-86).
+      final stored = _redactor.isEmpty
+          ? turn
+          : ConversationTurn(
+              turnId: turn.turnId,
+              role: turn.role,
+              text: _redactor.redactSaved(turn.text),
+              createdAt: turn.createdAt,
+              startedAt: turn.startedAt,
+              input: turn.input,
+              contextText: turn.contextText,
+            );
+      await ref.read(transcriptStoreProvider).save(notebookId, stored);
     } catch (error) {
       vlog('session', 'transcript save failed, will retry: $error');
       if (notebookId == _activeNotebookId) {
@@ -1188,49 +1221,61 @@ class JournalNotifier extends Notifier<JournalState> {
     if (hold != null && !hold.isCompleted) hold.complete();
   }
 
-  /// Holds new commits and waits until none is running and no sealed change is
-  /// waiting for its answer (an unanswered one would be resent, name and all).
-  /// Throws if that does not happen in time: the Forget is then not done, and
-  /// the user is told to try again online.
+  /// Whether [turn]'s commit already has sealed bytes waiting for an answer
+  /// (its first attempt had an unknown outcome). Its retry replays exactly
+  /// those bytes, so it is neither held nor re-prepared.
+  Future<bool> _hasPendingSealed(FinalizedTurn turn) =>
+      ref.read(sealedHasPendingProvider)(turn.notebookId, turn.commitRequestId);
+
+  /// Holds new commits and waits until none is running and every turn that was
+  /// already sent has been answered (an unanswered sealed change would be
+  /// resent, name and all). A retry of such a turn is not held, so this can
+  /// finish while online. Throws [ForgetPendingException] if it does not
+  /// finish in time (offline): the Forget is then not done.
   Future<void> _quiesceCommits() async {
     _commitHold ??= Completer<void>();
     final deadline = DateTime.now().add(const Duration(seconds: 20));
-    while (_commitsInFlight > 0 ||
-        await ref.read(sealedPendingCountProvider)() > 0) {
-      if (DateTime.now().isAfter(deadline)) {
-        throw StateError('commits still in flight');
+    Future<bool> unanswered() async {
+      for (final turn in _turnMachine.state.pending) {
+        if (await _hasPendingSealed(turn)) return true;
       }
+      return false;
+    }
+
+    while (_commitsInFlight > 0 || await unanswered()) {
+      if (DateTime.now().isAfter(deadline)) throw const ForgetPendingException();
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
   }
 
-  /// Commits prepared but not sent carry the entry's words (and are saved in
-  /// the turn journal): redact them before they are sealed.
-  Future<void> _redactUnsentCommits() async {
+  /// A commit prepared but not yet sent that names the person anywhere is
+  /// dropped, together with its copy in the turn journal, so it is prepared
+  /// again under the armed redactor. One already sent (sealed bytes waiting)
+  /// is left: it replays identical bytes and the second pass rewrites it.
+  Future<void> _dropPreparedNaming() async {
     for (final entry in _preparedCommits.entries.toList()) {
-      final prepared = entry.value;
-      final text = prepared.change.entryText;
-      if (!_redactor.names(text)) continue;
-      final redacted = PreparedTurnCommit(
-        expectedRevision: prepared.expectedRevision,
-        change: prepared.change.copyWith(entryText: _redactor.redact(text)),
-        entryId: prepared.entryId,
-      );
-      _preparedCommits[entry.key] = redacted;
       final turn = _turnMachine.state.pending
           .where((t) => t.turnId == entry.key)
           .firstOrNull;
-      if (turn != null) {
-        await ref
-            .read(turnJournalServiceProvider)
-            .persistPreparedCommit(turn: turn, preparedCommit: redacted);
-      }
+      if (turn == null || await _hasPendingSealed(turn)) continue;
+      if (!preparedNamesForgotten(entry.value.change, _redactor)) continue;
+      _preparedCommits.remove(entry.key);
+      await ref.read(turnJournalServiceProvider).clearPreparedCommit(
+            notebookId: turn.notebookId,
+            turnId: turn.turnId,
+          );
     }
   }
 
   Future<void> _runCommit(FinalizedTurn turn) async {
     final hold = _commitHold;
-    if (hold != null) await hold.future;
+    // A turn that already has a sealed change waiting is not held: its retry
+    // is what lets the Forget see it answered.
+    if (hold != null &&
+        shouldHoldCommit(
+            holding: true, hasPendingSealed: await _hasPendingSealed(turn))) {
+      await hold.future;
+    }
     _commitsInFlight += 1;
     try {
       await _runCommitNow(turn);
@@ -1593,7 +1638,7 @@ class JournalNotifier extends Notifier<JournalState> {
         // commits not yet sent have their entry text redacted.
         if (wasLive) await pauseMic();
         await _quiesceCommits();
-        await _redactUnsentCommits();
+        await _dropPreparedNaming();
         await sealed.run(sealedRedactor, entityIds: set.ids);
       }
       done = await ref
@@ -1604,6 +1649,13 @@ class JournalNotifier extends Notifier<JournalState> {
         // a commit that landed) is found and rewritten now.
         await sealed.run(sealedRedactor, entityIds: set.ids);
       }
+    } on ForgetPendingException {
+      rethrow;
+    } catch (error) {
+      // Nothing more could be done (offline, a refused call). The name stays
+      // blocked; the caller says so and offers to finish later.
+      vlog('session', 'forget not finished: ${error.runtimeType}');
+      throw const ForgetPendingException();
     } finally {
       _releaseCommitHold();
       if (wasLive && _status == SessionStatus.paused) {

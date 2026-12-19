@@ -28,6 +28,12 @@ abstract interface class ForgottenText {
   /// [text] with every forgotten name replaced by "someone".
   String redact(String text);
 
+  /// [text] with forgotten names of TWO OR MORE words replaced, for words that
+  /// are stored (the saved transcript, a journal entry). One-word names are
+  /// left (R34): erasing "Will" or "May" from saved words would change
+  /// ordinary words. Use [redact] for what Lumen or a model reads.
+  String redactSaved(String text);
+
   /// Whether [text] names someone forgotten.
   bool names(String text);
 
@@ -59,6 +65,9 @@ class NoForgottenText implements ForgottenText {
 
   @override
   String redact(String text) => text;
+
+  @override
+  String redactSaved(String text) => text;
 
   @override
   bool names(String text) => false;
@@ -107,6 +116,9 @@ class SimpleForgottenText implements ForgottenText {
     }
     return out;
   }
+
+  @override
+  String redactSaved(String text) => redact(text);
 
   @override
   bool names(String text) => redact(text) != text;

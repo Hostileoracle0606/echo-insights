@@ -21,7 +21,7 @@ import 'package:lumen/models/journal_entry.dart';
 import 'package:lumen/models/journal_state.dart';
 import 'package:lumen/models/session_brief.dart';
 import 'package:lumen/models/session_card.dart';
-import 'package:lumen/providers/key_manager_provider.dart' show sealedPendingCountProvider;
+import 'package:lumen/providers/key_manager_provider.dart' show sealedHasPendingProvider;
 import 'package:lumen/providers/journal_provider.dart';
 import 'package:lumen/providers/opening_prep_provider.dart';
 import 'package:lumen/providers/supabase_provider.dart';
@@ -337,7 +337,7 @@ class _Harness {
       sessionBriefServiceProvider.overrideWithValue(briefs),
       memoryControlServiceProvider.overrideWithValue(memory),
       sealedForgetProvider.overrideWithValue(noSealedRows()),
-      sealedPendingCountProvider.overrideWithValue(() async => 0),
+      sealedHasPendingProvider.overrideWithValue((nb, req) async => false),
       forgetRedactorProvider.overrideWithValue(forgotten),
       liveCredentialsProvider.overrideWithValue(credentials),
       audioOutputProvider.overrideWithValue(
@@ -946,9 +946,12 @@ void main() {
       expect(afterForget, 'someone called again, and Priya Nair too.');
       expect(h.extractor.recent.last.toLowerCase(), isNot(contains('raman')));
       expect(h.retrievals.queries.last, 'someone called again, and Priya Nair too.');
+      // LM-86: no sign of a forgotten person (a name of two or more words) is
+      // written into the saved words afterwards.
       expect(h.transcripts.saved.map((t) => t.text),
-          contains('PRIYA RAMAN called again, and Priya Nair too.'),
-          reason: 'the user\'s own words are saved as said');
+          contains('someone called again, and Priya Nair too.'));
+      expect(h.transcripts.saved.map((t) => t.text).last.toLowerCase(),
+          isNot(contains('raman')));
     });
 
     test('the graph drops her duplicate under another id and ids that spell her', () async {

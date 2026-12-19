@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumen/models/entity.dart';
 import 'package:lumen/models/journal_state.dart';
-import 'package:lumen/providers/key_manager_provider.dart' show sealedPendingCountProvider;
+import 'package:lumen/providers/key_manager_provider.dart' show sealedHasPendingProvider;
 import 'package:lumen/providers/auth_provider.dart';
 import 'package:lumen/providers/journal_provider.dart';
 import 'package:lumen/providers/key_setup_provider.dart';
@@ -46,6 +46,7 @@ class _Journal extends JournalNotifier {
 
   final JournalState _seed;
   final bool fail;
+  bool pending = false;
   final forgotten = <String>[];
   final names = <String?>[];
   final erased = <bool>[];
@@ -56,6 +57,7 @@ class _Journal extends JournalNotifier {
   @override
   Future<String?> forgetEntity(String entityId,
       {String? name, bool eraseTranscripts = false}) async {
+    if (pending) throw const ForgetPendingException();
     if (fail) throw Exception('boom');
     forgotten.add(entityId);
     names.add(name);
@@ -113,7 +115,7 @@ Future<({_Journal journal, List<String> rpcs})> _open(
     overrides: [
       journalProvider.overrideWith(() => journal),
       sealedForgetProvider.overrideWithValue(noSealedRows()),
-      sealedPendingCountProvider.overrideWithValue(() async => 0),
+      sealedHasPendingProvider.overrideWithValue((nb, req) async => false),
       if (sealed) ...[
         keyStatusProvider.overrideWith(_ReadyKeys.new),
         authProvider.overrideWith((ref) => Stream.value(const User(
@@ -446,6 +448,24 @@ void main() {
       expect(find.textContaining('not available for one-word names'), findsOneWidget);
       expect(find.textContaining('always replaced'), findsNothing);
     });
+  });
+
+  testWidgets('a forget that cannot finish says the name is blocked and can be '
+      'tried again from the same screen', (tester) async {
+    final opened = await _open(tester);
+    opened.journal.pending = true;
+    await _toConfirmation(tester);
+    await _tapVisible(tester, find.widgetWithText(FilledButton, 'Forget Priya'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('forgetUnfinished')), findsOneWidget);
+    expect(find.text("We've stopped using their name. Finish forgetting when you're online."),
+        findsOneWidget);
+    expect(find.byType(ForgetEntityScreen), findsOneWidget);
+
+    opened.journal.pending = false; // back online
+    await _tapVisible(tester, find.widgetWithText(FilledButton, 'Forget Priya'));
+    await tester.pumpAndSettle();
+    expect(opened.journal.forgotten, ['priya']);
   });
 
   testWidgets('the brief line is left out when nothing will be deleted',

@@ -216,7 +216,7 @@ class ForgetRedactor implements ForgottenText {
     return _redacted[text] = result;
   }
 
-  String _scan(String text) {
+  String _scan(String text, {int minWords = 1}) {
     final toks = <String>[];
     final word = <bool>[];
     for (final m in _token.allMatches(text)) {
@@ -235,7 +235,7 @@ class ForgetRedactor implements ForgottenText {
             _joiner.hasMatch(toks[i + 2 * run - 1])) {
           run++;
         }
-        for (var len = run; len >= 1; len--) {
+        for (var len = run; len >= minWords; len--) {
           final k = i + 2 * (len - 1);
           if (len == 1) {
             final first = toks[i].substring(0, 1);
@@ -251,7 +251,7 @@ class ForgetRedactor implements ForgottenText {
             break;
           }
         }
-        if (!hit && _inside && _noWordGaps.hasMatch(toks[i])) {
+        if (!hit && minWords == 1 && _inside && _noWordGaps.hasMatch(toks[i])) {
           toks[i] = _redactInside(toks[i]);
         }
       }
@@ -279,6 +279,14 @@ class ForgetRedactor implements ForgottenText {
       if (!hit) out.write(chars[i++]);
     }
     return out.toString();
+  }
+
+  /// Words that are stored: only names of two or more words are replaced (a
+  /// one-word name would change ordinary words, R34).
+  @override
+  String redactSaved(String text) {
+    if (_hashes.isEmpty || text.isEmpty || _key == null) return text;
+    return _scan(text, minWords: 2);
   }
 
   @override

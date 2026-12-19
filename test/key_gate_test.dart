@@ -18,7 +18,10 @@ import 'package:lumen/services/key_setup_service.dart';
 import 'package:lumen/theme/lumen_theme.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:lumen/services/notebook_commit_service.dart';
+
 import 'support/fake_key_backend.dart';
+import 'support/sealed_phone.dart';
 
 User _user(String id) => User(
       id: id,
@@ -133,9 +136,23 @@ void main() {
     final keys = FakeKeyManager();
     await keys.createAccountKeys(fakeUserId);
     final auth = StreamController<User?>();
+    final sealer = await SealedPhone.create();
+    await sealer.sealer.sealTurn(
+        notebookId: notebookId,
+        requestId: 'waiting',
+        change: ApplyTurnChange(
+            entryText: 'x',
+            entryEntityIds: const [],
+            entryRelationIds: const [],
+            entities: const [],
+            relations: const [],
+            entryId: 'e',
+            createdAt: DateTime.utc(2026, 12, 18)));
+    expect(await sealer.sealer.hasPending(notebookId, 'waiting'), isTrue);
     final container = ProviderContainer(overrides: [
       supabaseClientProvider.overrideWithValue(FakeKeyBackend().client),
       keyManagerProvider.overrideWithValue(keys),
+      graphSealerProvider.overrideWithValue(sealer.sealer),
       authProvider.overrideWith((ref) => auth.stream),
     ]);
     addTearDown(() {
@@ -154,6 +171,8 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(keys.isUnlocked, isFalse, reason: 'another account: locked');
     expect(directory.cachedCount, 0);
+    expect(await sealer.sealer.hasPending(notebookId, 'waiting'), isFalse,
+        reason: 'sealed changes waiting for an answer belong to the old account');
 
     await keys.unlock(fakeUserId); // (no-op for a user without keys)
     auth.add(null);

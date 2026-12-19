@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lumen/logic/forget_redaction.dart';
 import 'package:lumen/logic/turn_state.dart'
     show ConversationTurn, DurableStage, FinalizedTurn, Speaker;
 import 'package:lumen/models/entity.dart';
@@ -181,6 +182,30 @@ void main() {
       expect(order, ['save']);
     });
 
+    test('the transcript is redacted before it is saved (a name of two or '
+        'more words): a late catch-up does not write it back', () async {
+      final saved = <ConversationTurn>[];
+      finisher = build(
+        redaction:
+            TurnRedaction.of(ForgetRedactor()..add('maya-chen', ['Maya Chen'])),
+        saveTranscript: (nb, t) async => saved.add(t),
+      );
+      await journal.persistTurn(_turn(transcript: 'I work at Acme with Maya Chen.'));
+      await finisher.finishNotebook(_notebook);
+      expect(saved.single.text, 'I work at Acme with someone.');
+    });
+
+    test('a one-word name is not erased from saved words (R34)', () async {
+      final saved = <ConversationTurn>[];
+      finisher = build(
+        redaction: TurnRedaction.of(ForgetRedactor()..add('maya', ['Maya'])),
+        saveTranscript: (nb, t) async => saved.add(t),
+      );
+      await journal.persistTurn(_turn());
+      await finisher.finishNotebook(_notebook);
+      expect(saved.single.text, 'I work at Acme with Maya.');
+    });
+
     test('a failed transcript save leaves the turn for later, uncommitted',
         () async {
       finisher = build(saveTranscript: (_, __) async {
@@ -241,6 +266,37 @@ void main() {
       expect(server.applied.single, prepared.change.toJson());
       expect(server.snapshotLoads, 0, reason: 'no merge needed');
       expect(extractor.calls, isEmpty);
+      expect(await journal.loadCheckpoints(_notebook), isEmpty);
+    });
+
+    test('one that names a person forgotten since is dropped and merged again, '
+        'redacted, and its journal copy is replaced', () async {
+      final named = _turn(
+        transcript: 'I work at Acme with Maya Chen.',
+        stage: DurableStage.commitPending,
+        extraction: _acme.toJson(),
+        baseRevision: 3,
+      );
+      await journal.forgetNotebook(_notebook);
+      await journal.persistTurn(named);
+      await journal.persistPreparedCommit(
+        turn: named,
+        preparedCommit: PreparedTurnCommit(
+          expectedRevision: 3,
+          change: prepared.change.copyWith(entryText: named.transcript),
+          entryId: 'local-entry',
+        ),
+      );
+      finisher = build(
+        redaction:
+            TurnRedaction.of(ForgetRedactor()..add('maya-chen', ['Maya Chen'])),
+      );
+      final result = await finisher.finishNotebook(_notebook);
+
+      expect(result.committedTurnIds, ['turn-1']);
+      expect(server.snapshotLoads, 1, reason: 'merged again, not sent as it was');
+      final sent = server.applied.single;
+      expect((sent['entry'] as Map)['text'], 'I work at Acme with someone.');
       expect(await journal.loadCheckpoints(_notebook), isEmpty);
     });
 

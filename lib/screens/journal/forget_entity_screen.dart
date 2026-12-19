@@ -32,6 +32,8 @@ class _ForgetEntityScreenState extends ConsumerState<ForgetEntityScreen> {
   late Future<ForgetPreview> _preview = _load();
   bool _forgetting = false;
   bool _failed = false;
+  // Forgetting could not finish (offline): the name is already blocked here.
+  bool _unfinished = false;
   // Off by default: on, it rewrites the user's own words for good.
   bool _eraseTranscripts = false;
   // Set once the forget is done and its erase is running (R35).
@@ -63,6 +65,7 @@ class _ForgetEntityScreenState extends ConsumerState<ForgetEntityScreen> {
     setState(() {
       _forgetting = true;
       _failed = false;
+      _unfinished = false;
     });
     // The reason stays generic: it reaches the system prompt, so no name.
     final passed = await requireReauth(context,
@@ -90,6 +93,15 @@ class _ForgetEntityScreenState extends ConsumerState<ForgetEntityScreen> {
         if (!finished) return; // paused: the screen says so, Done pops
       }
       if (mounted) Navigator.of(context).pop(true);
+    } on ForgetPendingException {
+      // Their name is already blocked on this phone; the rest can be done
+      // again from this screen when the phone is online.
+      if (mounted) {
+        setState(() {
+          _forgetting = false;
+          _unfinished = true;
+        });
+      }
     } catch (_) {
       // No detail: errors never carry what was forgotten.
       if (mounted) {
@@ -367,6 +379,12 @@ class _ForgetEntityScreenState extends ConsumerState<ForgetEntityScreen> {
                   fontSize: 13, height: 1.4, color: colors.mutedForeground),
             ),
           ),
+        ],
+        if (_unfinished) ...[
+          const SizedBox(height: 12),
+          Text(ForgetPendingException.message,
+              key: const Key('forgetUnfinished'),
+              style: TextStyle(color: colors.destructive)),
         ],
         if (_failed) ...[
           const SizedBox(height: 12),

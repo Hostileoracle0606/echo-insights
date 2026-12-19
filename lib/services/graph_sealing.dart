@@ -165,8 +165,9 @@ AskedQuestion askedQuestionFromPayload(String id, Map<String, dynamic> p) =>
 /// Where a sealed change waits for its save to be answered. Holds ciphertext
 /// and key ids only (no key, no text).
 abstract interface class PendingChangeStore {
-  /// How many sealed changes wait for their save to be answered.
-  Future<int> count();
+  /// Removes every waiting change (sign-out or a different account: they
+  /// belong to the account that sealed them).
+  Future<void> clear();
   Future<String?> read(String id);
   Future<void> write(String id, String json);
   Future<void> delete(String id);
@@ -176,7 +177,7 @@ class InMemoryPendingChangeStore implements PendingChangeStore {
   final changes = <String, String>{};
 
   @override
-  Future<int> count() async => changes.length;
+  Future<void> clear() async => changes.clear();
 
   @override
   Future<String?> read(String id) async => changes[id];
@@ -204,16 +205,12 @@ class FilePendingChangeStore implements PendingChangeStore {
   }
 
   @override
-  Future<int> count() async {
+  Future<void> clear() async {
     try {
       final dir = Directory('${(await _directoryProvider()).path}/pending_sealed');
-      if (!await dir.exists()) return 0;
-      return dir
-          .list()
-          .where((e) => e is File && e.path.endsWith('.json'))
-          .length;
-    } catch (_) {
-      return 0;
+      if (await dir.exists()) await dir.delete(recursive: true);
+    } catch (error) {
+      debugPrint('pending sealed changes not cleared (${error.runtimeType})');
     }
   }
 
@@ -537,8 +534,14 @@ class GraphSealer
     return (jsonDecode(utf8.decode(clear)) as Map).cast<String, dynamic>();
   }
 
-  /// How many sealed changes wait for an answer (a Forget waits for none).
-  Future<int> pendingCount() => _pending.count();
+  /// Whether the commit sent under [requestId] for [notebookId] has not been
+  /// answered yet (its sealed bytes are still kept). A retry of it replays
+  /// those exact bytes.
+  Future<bool> hasPending(String notebookId, String requestId) async =>
+      await _pending.read(pendingId(notebookId, requestId)) != null;
+
+  /// Drops every waiting sealed change (sign-out or an account change).
+  Future<void> clearPending() => _pending.clear();
 
   @override
   Future<void> release(String notebookId, String requestId) =>

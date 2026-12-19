@@ -49,7 +49,12 @@ GraphPatch? checkpointedPatch(FinalizedTurn turn) {
   return (
     prepared: PreparedTurnCommit(
       expectedRevision: expectedRevision,
-      change: result.change,
+      // The words stored in the entry lose the names of people forgotten (two
+      // or more words, R34): nothing sealed afterwards names them.
+      change: forgotten.isEmpty
+          ? result.change
+          : result.change.copyWith(
+              entryText: forgotten.redactSaved(result.change.entryText)),
       entryId: result.entryId,
     ),
     next: result.next,

@@ -4,6 +4,7 @@
 // ciphertext store that makes only the server's own checks (envelope shape,
 // key id, row cap, revision, request ledger) and never decrypts.
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumen/crypto/lumen_crypto.dart';
@@ -295,6 +296,35 @@ void main() {
           [GraphSealer.pendingId(notebookId, 'r')]);
       // The pending record holds no conversation text (memory is readable).
       expect(phone.pending.changes.values.single, isNot(contains('Saturday')));
+    });
+
+    test('a commit has pending bytes from sealing until it is answered, and '
+        'only for its own notebook and request id', () async {
+      final phone = await SealedPhone.create();
+      final change = merge(JournalState.empty(), _turnText, _patch).change;
+      expect(await phone.sealer.hasPending(notebookId, 'r'), isFalse);
+      await phone.sealer.sealTurn(notebookId: notebookId, requestId: 'r', change: change);
+      expect(await phone.sealer.hasPending(notebookId, 'r'), isTrue);
+      expect(await phone.sealer.hasPending(notebookId, 'other'), isFalse);
+      expect(await phone.sealer.hasPending('another-notebook', 'r'), isFalse);
+      await phone.sealer.release(notebookId, 'r');
+      expect(await phone.sealer.hasPending(notebookId, 'r'), isFalse);
+
+      await phone.sealer.sealTurn(notebookId: notebookId, requestId: 'r2', change: change);
+      await phone.sealer.clearPending();
+      expect(await phone.sealer.hasPending(notebookId, 'r2'), isFalse);
+    });
+
+    test('a file store ignores files that are not commits and clears them all',
+        () async {
+      final dir = Directory.systemTemp.createTempSync('lumen-pending-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final store = FilePendingChangeStore(directoryProvider: () async => dir);
+      await store.write('commit-nb-r', '{}');
+      expect(await store.read('commit-nb-r'), '{}');
+      await store.clear();
+      expect(await store.read('commit-nb-r'), isNull);
+      expect(Directory('${dir.path}/pending_sealed').existsSync(), isFalse);
     });
 
     test('a conflict drops the sealed bytes; the rebase seals again under the '
