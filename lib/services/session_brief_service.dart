@@ -385,6 +385,11 @@ class SessionBriefService {
     }
     // "suppressed" (PR #60): the database refused a brief naming a removed or
     // forgotten name. The same to the app as "unchanged": done, not retried.
+    // Kept for legacy (plaintext) accounts, whose save_session_brief checks
+    // the brief's text. save_session_brief_enc cannot read a sealed brief and
+    // never answers it: for a sealed brief the removed/forgotten-name check is
+    // the brief Lambda's own redaction (redact_suppressed_text) of its input
+    // on the write and of the opening line on the speak step.
     if (saved is Map &&
         (saved['status'] == 'saved' ||
             saved['status'] == 'unchanged' ||
