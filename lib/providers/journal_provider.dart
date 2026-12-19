@@ -22,6 +22,7 @@ import '../logic/conversation_policy.dart';
 import '../logic/echo_gate.dart';
 import '../logic/forget_redaction.dart';
 import '../services/forget_drops.dart';
+import '../services/unfinished_forgets.dart';
 export '../services/forget_drops.dart' show ForgetPendingException;
 import '../logic/live_session_guard.dart';
 import '../logic/live_signal_gate.dart';
@@ -1213,17 +1214,10 @@ class JournalNotifier extends Notifier<JournalState> {
   /// (its first attempt had an unknown outcome). Its retry replays exactly
   /// those bytes, so it is neither held nor re-prepared.
   ///
-  /// If that cannot be told (no sealer here, a read that failed) the answer is
-  /// "no": the commit is then checked by the send-time gate like any other,
-  /// which is the safe direction.
-  Future<bool> _hasPendingSealed(FinalizedTurn turn) async {
-    try {
-      return await ref
-          .read(sealedHasPendingProvider)(turn.notebookId, turn.commitRequestId);
-    } catch (_) {
-      return false;
-    }
-  }
+  /// If that cannot be told (the read failed) this THROWS: callers fail the
+  /// send and retry later rather than guess.
+  Future<bool> _hasPendingSealed(FinalizedTurn turn) =>
+      ref.read(sealedHasPendingProvider)(turn.notebookId, turn.commitRequestId);
 
   /// Holds new commits and waits until none is running and every turn that was
   /// already sent has been answered (an unanswered sealed change would be
@@ -1266,10 +1260,16 @@ class JournalNotifier extends Notifier<JournalState> {
     final hold = _commitHold;
     // A turn that already has a sealed change waiting is not held: its retry
     // is what lets the Forget see it answered.
-    if (hold != null &&
-        shouldHoldCommit(
-            holding: true, hasPendingSealed: await _hasPendingSealed(turn))) {
-      await hold.future;
+    if (hold != null) {
+      // If it cannot be told whether bytes wait, do not hold it: the send gate
+      // below fails the send and it is retried later.
+      var waiting = true;
+      try {
+        waiting = await _hasPendingSealed(turn);
+      } catch (_) {}
+      if (shouldHoldCommit(holding: true, hasPendingSealed: waiting)) {
+        await hold.future;
+      }
     }
     _commitsInFlight += 1;
     try {
@@ -1334,9 +1334,16 @@ class JournalNotifier extends Notifier<JournalState> {
     // The send-time gate: whatever path this commit took here, it is checked
     // against the forget list as it is NOW, and never sent naming someone
     // forgotten. One whose sealed bytes already wait replays them unchanged
-    // (the second Forget pass rewrites what it sent).
-    if (!await _hasPendingSealed(turn)) {
-      final safe = gatePrepared(prepared, _redactor);
+    // (the finished Forget rewrites what it sent). If it cannot be told
+    // whether bytes wait, nothing is sent: the turn is retried later.
+    try {
+      final safe = await gateForSend(
+        prepared: prepared,
+        forgotten: _redactor,
+        hasPending: ref.read(sealedHasPendingProvider),
+        notebookId: turn.notebookId,
+        requestId: turn.commitRequestId,
+      );
       if (!identical(safe, prepared)) {
         prepared = safe;
         _preparedCommits[turn.turnId] = safe;
@@ -1348,6 +1355,10 @@ class JournalNotifier extends Notifier<JournalState> {
           vlog('session', 'redacted commit not saved: ${error.runtimeType}');
         }
       }
+    } catch (error) {
+      vlog('session', 'send held back, cannot tell if bytes wait: ${error.runtimeType}');
+      _dispatchTurn(CommitUnknown(turnId: turn.turnId));
+      return;
     }
 
     final commitService = ref.read(notebookCommitServiceProvider);
@@ -1379,6 +1390,11 @@ class JournalNotifier extends Notifier<JournalState> {
       return;
     }
 
+    // A send was answered: the connection is back, so a Forget that could not
+    // finish is tried again now.
+    if (_hasUnfinished && !_forgetInProgress) {
+      unawaited(resumeUnfinishedForgets());
+    }
     if (outcome is commit_service.CommitCommitted) {
       _revision = outcome.revision;
       final committedEntryId = outcome.entryId;
@@ -1631,14 +1647,52 @@ class JournalNotifier extends Notifier<JournalState> {
     return server.withSealed(counts);
   }
 
+  bool _hasUnfinished = false;
+  bool _forgetInProgress = false;
+
+  /// Finishes every Forget that could not finish before (sealed rewrite, then
+  /// the server forget), clearing each marker that succeeds. Never throws. Run
+  /// at app start, on coming back to the app and when a send is answered.
+  Future<int> resumeUnfinishedForgets() async {
+    if (_forgetInProgress) return 0;
+    try {
+      final store = ref.read(unfinishedForgetsProvider);
+      final done = await runUnfinishedForgets(store, (f) async {
+        await forgetEntity(f.entityId,
+            name: f.names.isEmpty ? null : f.names.first, alsoNames: f.names);
+      });
+      _hasUnfinished = (await store.list()).isNotEmpty;
+      return done;
+    } catch (error) {
+      vlog('session', 'unfinished forgets not resumed: ${error.runtimeType}');
+      return 0;
+    }
+  }
+
   /// With [eraseTranscripts], the server also queues an erase of the name
   /// from the user's saved turns and entries (their own words, for good) and
   /// this returns its job id, for [transcriptEraseProvider] to run (R35).
   Future<String?> forgetEntity(String entityId,
-      {String? name, bool eraseTranscripts = false}) async {
+      {String? name,
+      bool eraseTranscripts = false,
+      Iterable<String> alsoNames = const []}) async {
     await _redactor.ensureLoaded();
     final set = _forgetSet(entityId, name);
-    final names = set.names;
+    final names = {...set.names, ...alsoNames};
+    // Written BEFORE anything is done and removed only when the Forget has
+    // finished, so being offline, a timeout, a refused call or the app being
+    // killed can never leave it half done and forgotten about. It is finished
+    // again at the next app start, on coming back to the app, and whenever a
+    // send is answered.
+    _forgetInProgress = true;
+    try {
+      await ref
+          .read(unfinishedForgetsProvider)
+          .add(UnfinishedForget(entityId: entityId, names: names.toList()));
+      _hasUnfinished = true;
+    } catch (error) {
+      vlog('session', 'unfinished-forget marker not saved: ${error.runtimeType}');
+    }
     // Armed first: from here on, nothing this phone merges, seals or sends
     // names them, including a turn that finalizes while the rows below are
     // rewritten.
@@ -1703,9 +1757,18 @@ class JournalNotifier extends Notifier<JournalState> {
       await _redactHeldCommits();
       throw const ForgetPendingException();
     } finally {
+      _forgetInProgress = false;
       _releaseCommitHold();
       if (wasLive && _status == SessionStatus.paused) {
         unawaited(resumeMic());
+      }
+    }
+    // Finished: the marker goes.
+    if (_hasUnfinished) {
+      try {
+        await ref.read(unfinishedForgetsProvider).remove(entityId);
+      } catch (error) {
+        vlog('session', 'unfinished-forget marker not cleared: ${error.runtimeType}');
       }
     }
     // This phone cleans up below; remember the marker so the check on resume

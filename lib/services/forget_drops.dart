@@ -157,6 +157,22 @@ PreparedTurnCommit gatePrepared(
   return redactedForForget(prepared, forgotten);
 }
 
+/// The send-time gate with the pending check: if sealed bytes already wait for
+/// this request they replay unchanged, so [prepared] is returned as it is;
+/// otherwise it is passed through [gatePrepared]. If whether bytes wait CANNOT
+/// be told ([hasPending] throws) this throws too: the caller fails the send and
+/// retries later rather than guessing.
+Future<PreparedTurnCommit> gateForSend({
+  required PreparedTurnCommit prepared,
+  required ForgottenText forgotten,
+  required HasPendingSealed hasPending,
+  required String notebookId,
+  required String requestId,
+}) async {
+  if (await hasPending(notebookId, requestId)) return prepared;
+  return gatePrepared(prepared, forgotten);
+}
+
 /// Redacts, in memory, every prepared commit that names her (except those whose
 /// sealed bytes already wait: they replay unchanged and the second pass
 /// rewrites them), then tries to keep the journal copies in step. The

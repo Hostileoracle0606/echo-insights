@@ -342,6 +342,41 @@ void main() {
           reason: 'the second was still tried after the first failed');
     });
 
+    test('the send gate cannot tell whether bytes wait: the send fails instead '
+        'of guessing', () async {
+      await expectLater(
+          gateForSend(
+            prepared: full(),
+            forgotten: forgotten,
+            hasPending: (nb, req) async => throw const FileSystemException('io'),
+            notebookId: 'nb',
+            requestId: 'r',
+          ),
+          throwsA(isA<FileSystemException>()));
+      // Bytes waiting: replayed as they are (even though it names her).
+      final waiting = full();
+      expect(
+          identical(
+              await gateForSend(
+                prepared: waiting,
+                forgotten: forgotten,
+                hasPending: (nb, req) async => true,
+                notebookId: 'nb',
+                requestId: 'r',
+              ),
+              waiting),
+          isTrue);
+      // Nothing waiting: redacted.
+      final sent = await gateForSend(
+        prepared: full(),
+        forgotten: forgotten,
+        hasPending: (nb, req) async => false,
+        notebookId: 'nb',
+        requestId: 'r',
+      );
+      expect(preparedNamesForgotten(sent.change, forgotten), isFalse);
+    });
+
     test('the network-free step alone (a quiesce timeout) redacts them all',
         () async {
       final a = _turn('a', 'nb', 'Maya Chen moved to Lisbon.');

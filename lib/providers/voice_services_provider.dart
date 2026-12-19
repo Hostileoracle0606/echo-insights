@@ -10,7 +10,7 @@ import '../services/live_credentials.dart';
 import 'auth_provider.dart';
 import 'catch_up_provider.dart';
 import 'journal_provider.dart'
-    show forgottenThisRunProvider, turnJournalServiceProvider;
+    show forgottenThisRunProvider, journalProvider, turnJournalServiceProvider;
 import 'forget_redactor_provider.dart';
 import 'forget_sync_provider.dart';
 import 'transcript_erase_provider.dart';
@@ -195,6 +195,9 @@ class _VoiceServicesScopeState extends ConsumerState<VoiceServicesScope>
             // background: it never holds up a session.
             unawaited(runEraseResume(
                 () => ref.read(transcriptEraseProvider.notifier)));
+            // A Forget that could not finish (offline, killed, timed out) is
+            // finished now.
+            unawaited(_resumeForgets());
             // LM-103: finish what an earlier run left (turns, cards, the
             // brief), in the background once the app lock is open. After
             // the forget check, so nothing goes out with a forgotten name.
@@ -207,6 +210,7 @@ class _VoiceServicesScopeState extends ConsumerState<VoiceServicesScope>
           // Unawaited inside: an erase may take a while.
           Future.sync(() => unawaited(runEraseResume(
               () => ref.read(transcriptEraseProvider.notifier)))),
+          Future.sync(() => unawaited(_resumeForgets())),
           openingPrep.refresh(),
           openingPrep.retryPendingBrief(),
         ]).whenComplete(_requestCatchUp),
@@ -217,6 +221,15 @@ class _VoiceServicesScopeState extends ConsumerState<VoiceServicesScope>
       );
     }
     _binding!.signedInChanged(signedIn, userId: userId);
+  }
+
+  /// Finishes Forgets that could not finish before. Never fails a launch.
+  Future<void> _resumeForgets() async {
+    try {
+      await ref.read(journalProvider.notifier).resumeUnfinishedForgets();
+    } catch (error) {
+      debugPrint('Unfinished forgets not resumed: ${error.runtimeType}');
+    }
   }
 
   /// Catch-up never fails a launch or a resume.

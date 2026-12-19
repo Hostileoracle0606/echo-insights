@@ -80,7 +80,15 @@ final _clientProvider = Provider<SupabaseClient>((ref) {
 /// does not hold such a commit back, and waits for it to be answered.
 final sealedHasPendingProvider =
     Provider<Future<bool> Function(String notebookId, String requestId)>((ref) {
-  final sealer = ref.watch(graphSealerProvider);
+  final GraphSealer sealer;
+  try {
+    sealer = ref.watch(graphSealerProvider);
+  } catch (_) {
+    // No sealer exists here at all (no backend in a test): nothing can be
+    // waiting. This is different from a sealer whose read FAILS: that throws
+    // from hasPending, and the callers treat it as "cannot tell".
+    return (notebookId, requestId) async => false;
+  }
   return sealer.hasPending;
 });
 

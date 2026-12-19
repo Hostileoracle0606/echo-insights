@@ -31,6 +31,9 @@ class KeychainPseudonymStore implements PseudonymStore {
   /// LM-63: the keyed hashes of forgotten names, beside the map.
   static const forgottenKey = 'privacy.forgotten_names';
 
+  /// Forgets that started and are not known to have finished (names and ids).
+  static const unfinishedForgetsKey = 'privacy.unfinished_forgets';
+
   @override
   Future<String?> read() => _storage.read(key: key);
 

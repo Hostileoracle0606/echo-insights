@@ -56,7 +56,9 @@ class _Journal extends JournalNotifier {
 
   @override
   Future<String?> forgetEntity(String entityId,
-      {String? name, bool eraseTranscripts = false}) async {
+      {String? name,
+      bool eraseTranscripts = false,
+      Iterable<String> alsoNames = const []}) async {
     if (pending) throw const ForgetPendingException();
     if (fail) throw Exception('boom');
     forgotten.add(entityId);

@@ -23,6 +23,8 @@ import 'package:lumen/providers/journal_provider.dart';
 import 'package:lumen/providers/opening_prep_provider.dart';
 import 'package:lumen/providers/supabase_provider.dart';
 import 'package:lumen/services/key_errors.dart';
+import 'package:lumen/services/pseudonym_store.dart';
+import 'package:lumen/services/unfinished_forgets.dart';
 import 'package:lumen/services/sealed_forget_service.dart';
 import 'support/no_sealed_rows.dart';
 import 'package:lumen/services/memory_control_service.dart';
@@ -220,14 +222,30 @@ class _OneRowCodec implements RowCodec {
       (keyId: 'k', envelope: const [1, 2, 3]);
 }
 
+class _MemStore implements PseudonymStore {
+  String? value;
+  @override
+  Future<String?> read() async => value;
+  @override
+  Future<void> write(String json) async => value = json;
+  @override
+  Future<void> delete() async => value = null;
+}
+
 class _Harness {
-  _Harness({SealedForgetService? sealed, Future<bool> Function(String, String)? pending})
+  _Harness(
+      {SealedForgetService? sealed,
+      Future<bool> Function(String, String)? pending,
+      _MemStore? disk})
       : _sealed = sealed ?? noSealedRows(),
+        disk = disk ?? _MemStore(),
         hasPending = pending ?? ((nb, req) async => false) {
     container = ProviderContainer(overrides: [
       notebookCommitServiceProvider.overrideWithValue(commits),
       memoryControlServiceProvider.overrideWithValue(memory),
       sealedForgetProvider.overrideWithValue(_sealed),
+      unfinishedForgetsProvider.overrideWithValue(
+          UnfinishedForgetStore(this.disk, userId: () => 'u1')),
       sealedHasPendingProvider.overrideWithValue(hasPending),
       sealedReleasePendingProvider.overrideWithValue((nb, req) async {}),
       turnJournalServiceProvider.overrideWithValue(_FakeTurnJournal()),
@@ -238,6 +256,11 @@ class _Harness {
   }
 
   final SealedForgetService _sealed;
+
+  /// What the Keychain holds: shared by two harnesses, it is an app restart.
+  final _MemStore disk;
+  UnfinishedForgetStore get unfinished =>
+      UnfinishedForgetStore(disk, userId: () => 'u1');
   final Future<bool> Function(String, String) hasPending;
   final redactor = ForgetRedactor();
   final briefs = _FakeBriefs();
@@ -353,6 +376,56 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       await online.journal.forgetEntity('priya-sharma', name: 'Priya Sharma');
       expect(online.memory.removed, ['priya-sharma']);
+    });
+
+    test('a Forget that could not finish is finished after an app restart, and '
+        'only then is its marker cleared', () async {
+      final disk = _MemStore();
+      final failing = SealedForgetService(
+        readRows: (table, columns) async => table == 'conversation_turns'
+            ? [
+                {'notebook_id': _notebookId, 'turn_id': 't', 'payload': '\\x01'}
+              ]
+            : const [],
+        rewrite: (rows) async => throw const SocketException('offline'),
+        codec: _OneRowCodec(),
+      );
+      // App run 1: offline.
+      final first = _Harness(sealed: failing, disk: disk);
+      first.journal.enterNotebook(_notebookId);
+      await Future<void>.delayed(Duration.zero);
+      await expectLater(
+          first.journal.forgetEntity('priya-sharma', name: 'Priya Sharma'),
+          throwsA(isA<ForgetPendingException>()));
+      expect(first.memory.removed, isEmpty);
+      final marker = (await first.unfinished.list()).single;
+      expect(marker.entityId, 'priya-sharma');
+      expect(marker.names, contains('Priya Sharma'));
+      expect(await first.journal.resumeUnfinishedForgets(), 0,
+          reason: 'still offline: nothing finishes, the marker stays');
+      expect(await first.unfinished.list(), hasLength(1));
+
+      // App run 2 (a restart: new notifier, same Keychain), still offline.
+      final second = _Harness(sealed: failing, disk: disk);
+      expect(await second.journal.resumeUnfinishedForgets(), 0);
+      expect(await second.unfinished.list(), hasLength(1));
+
+      // App run 3: back online. The sealed rewrite and the server forget run
+      // by themselves, from the marker alone, and the marker is cleared.
+      final third = _Harness(disk: disk);
+      expect(await third.journal.resumeUnfinishedForgets(), 1);
+      expect(third.memory.removed, ['priya-sharma']);
+      expect(await third.unfinished.list(), isEmpty);
+      expect(third.redactor.names('Priya Sharma'), isTrue,
+          reason: 'the name is blocked again after a restart');
+    });
+
+    test('a Forget that finishes leaves no marker', () async {
+      final h = _Harness();
+      h.journal.enterNotebook(_notebookId);
+      await Future<void>.delayed(Duration.zero);
+      await h.journal.forgetEntity('priya-sharma', name: 'Priya Sharma');
+      expect(await h.unfinished.list(), isEmpty);
     });
 
     test('a commit that already has sealed bytes waiting is not held back: it is '

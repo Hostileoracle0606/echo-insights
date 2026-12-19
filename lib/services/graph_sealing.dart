@@ -216,11 +216,13 @@ class FilePendingChangeStore implements PendingChangeStore {
 
   @override
   Future<String?> read(String id) async {
+    final file = await _file(id);
     try {
-      final file = await _file(id);
-      return await file.exists() ? await file.readAsString() : null;
-    } catch (error) {
-      debugPrint('pending sealed change unreadable (${error.runtimeType})');
+      return await file.readAsString();
+    } on PathNotFoundException {
+      // No such file: nothing is waiting. Any OTHER failure is rethrown: "I
+      // cannot tell" must never read as "nothing is waiting", or hasPending and
+      // sealTurn would disagree about whether bytes are kept.
       return null;
     }
   }

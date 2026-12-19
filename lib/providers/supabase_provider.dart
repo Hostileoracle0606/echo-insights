@@ -7,6 +7,8 @@ import '../services/account_deletion_service.dart';
 import '../services/deletion_pending_store.dart';
 import '../services/card_brief_sealing.dart' show byteaFromJson;
 import '../services/conversation_state_service.dart';
+import '../services/pseudonym_store.dart';
+import '../services/unfinished_forgets.dart';
 import '../services/sealed_forget_service.dart';
 import '../services/sealed_paging.dart';
 import '../services/extract_graph_service.dart';
@@ -25,6 +27,7 @@ import '../services/supabase_service.dart';
 import '../services/transcript_retention_service.dart';
 import '../services/transcript_store.dart';
 import 'forget_redactor_provider.dart';
+import 'auth_provider.dart';
 import 'key_manager_provider.dart';
 import 'pseudonym_provider.dart';
 import 'shared_log_provider.dart';
@@ -234,5 +237,14 @@ final sessionBriefServiceProvider = Provider<SessionBriefService>((ref) {
           .maybeSingle();
       return row == null ? null : Map<String, dynamic>.from(row);
     },
+  );
+});
+
+/// Forgets that started and are not known to have finished (Keychain), per
+/// account. See `UnfinishedForgetStore`.
+final unfinishedForgetsProvider = Provider<UnfinishedForgetStore>((ref) {
+  return UnfinishedForgetStore(
+    KeychainPseudonymStore(null, KeychainPseudonymStore.unfinishedForgetsKey),
+    userId: () => ref.read(authProvider).valueOrNull?.id,
   );
 });

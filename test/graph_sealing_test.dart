@@ -315,6 +315,20 @@ void main() {
       expect(await phone.sealer.hasPending(notebookId, 'r2'), isFalse);
     });
 
+    test('reading a pending change: a file that is absent is null, an I/O error '
+        'is NOT null (hasPending and sealTurn must not disagree)', () async {
+      final dir = Directory.systemTemp.createTempSync('lumen-pending-read-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final store = FilePendingChangeStore(directoryProvider: () async => dir);
+      expect(await store.read('commit-nb-absent'), isNull);
+      await store.write('commit-nb-r', '{}');
+      expect(await store.read('commit-nb-r'), '{}');
+      // A directory where the file should be: it exists but cannot be read.
+      Directory('${dir.path}/pending_sealed/commit-nb-bad.json')
+          .createSync(recursive: true);
+      await expectLater(store.read('commit-nb-bad'), throwsA(isA<FileSystemException>()));
+    });
+
     test('a file store ignores files that are not commits and clears them all',
         () async {
       final dir = Directory.systemTemp.createTempSync('lumen-pending-');
