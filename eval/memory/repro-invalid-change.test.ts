@@ -38,11 +38,11 @@ describe.skipIf(!stack)("commit_notebook and an undeclared relation endpoint", (
     expect(value.status).toBe("committed");
   });
 
-  it("finding: one undeclared endpoint rejects the whole turn, losing Tobias Wren too", async () => {
+  it("fixed: mergeExtraction declares the undeclared endpoint, so the turn commits", async () => {
     const { value } = await withUser(stack, (user: { id: string; token: string }) => commitAs(user, {
       entities: [{ name: "Tobias Wren", type: "person" }],
       relations: [{ source: "Tobias Wren", target: "Knee", label: "advised rest for" }],
     }));
-    expect(value).toEqual({ status: "rejected", code: "invalidChange" });
+    expect(value.status).toBe("committed");
   });
 });
