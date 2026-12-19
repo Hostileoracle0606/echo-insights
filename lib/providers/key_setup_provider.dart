@@ -77,3 +77,11 @@ final keyLifecycleProvider = Provider<void>((ref) {
     }
   });
 });
+
+/// Whether this account's conversations are sealed on the phone (keys here and
+/// the account flagged encrypted). Unlike [conversationsEncryptedProvider] it
+/// does not wait for old plaintext rows to be gone: Forget behaves as for a
+/// sealed account from the first sealed row on.
+final sealedAccountProvider = Provider<bool>((ref) =>
+    ref.watch(authProvider).valueOrNull != null &&
+    ref.watch(keyStatusProvider).valueOrNull == KeyStatus.ready);

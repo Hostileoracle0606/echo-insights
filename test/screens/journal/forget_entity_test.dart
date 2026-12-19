@@ -5,7 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lumen/models/entity.dart';
 import 'package:lumen/models/journal_state.dart';
 import 'package:lumen/providers/key_manager_provider.dart' show sealedPendingCountProvider;
+import 'package:lumen/providers/auth_provider.dart';
 import 'package:lumen/providers/journal_provider.dart';
+import 'package:lumen/providers/key_setup_provider.dart';
+import 'package:lumen/services/key_setup_service.dart' show KeyStatus;
 import 'package:lumen/providers/supabase_provider.dart';
 import 'package:lumen/providers/transcript_erase_provider.dart';
 import 'package:lumen/screens/journal/entity_note_sheet.dart';
@@ -14,6 +17,7 @@ import 'package:lumen/security/app_lock.dart';
 import 'package:lumen/security/app_lock_provider.dart';
 import 'package:lumen/services/memory_control_service.dart';
 import 'package:lumen/theme/lumen_theme.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show User;
 
 import '../../support/no_sealed_rows.dart';
 
@@ -30,6 +34,11 @@ class _Auth implements LockAuthenticator {
     reasons.add(reason);
     return passes;
   }
+}
+
+class _ReadyKeys extends KeyStatusNotifier {
+  @override
+  Future<KeyStatus> build() async => KeyStatus.ready;
 }
 
 class _Journal extends JournalNotifier {
@@ -93,6 +102,7 @@ Future<({_Journal journal, List<String> rpcs})> _open(
   bool failForget = false,
   bool failPreview = false,
   bool failStep = false,
+  bool sealed = false,
   _Auth? auth,
 }) async {
   await tester.binding.setSurfaceSize(const Size(402, 874));
@@ -104,6 +114,16 @@ Future<({_Journal journal, List<String> rpcs})> _open(
       journalProvider.overrideWith(() => journal),
       sealedForgetProvider.overrideWithValue(noSealedRows()),
       sealedPendingCountProvider.overrideWithValue(() async => 0),
+      if (sealed) ...[
+        keyStatusProvider.overrideWith(_ReadyKeys.new),
+        authProvider.overrideWith((ref) => Stream.value(const User(
+              id: 'u1',
+              appMetadata: {},
+              userMetadata: {},
+              aud: 'authenticated',
+              createdAt: '2026-12-18T00:00:00Z',
+            ))),
+      ],
       lockAuthenticatorProvider.overrideWithValue(auth ?? _Auth()),
       memoryControlServiceProvider
           .overrideWithValue(MemoryControlService.withRpc((fn, params) async {
@@ -379,6 +399,52 @@ void main() {
       await _toConfirmation(tester);
       expect(toggle(), findsNothing);
       expect(find.textContaining('one-word names'), findsNothing);
+    });
+  });
+
+  group('on an account whose conversations are sealed (LM-86)', () {
+    testWidgets('there is no switch: the name is always replaced in saved '
+        'words, and the screen says so with the count', (tester) async {
+      await _open(tester, sealed: true);
+      await _toConfirmation(tester);
+      expect(find.byType(SwitchListTile), findsNothing);
+      expect(find.textContaining('always replaced'), findsOneWidget);
+      expect(find.textContaining('12'), findsWidgets);
+    });
+
+    testWidgets('the confirmation comes before the re-auth, and cancelling '
+        'forgets and rewrites nothing', (tester) async {
+      final auth = _Auth();
+      final opened = await _open(tester, sealed: true, auth: auth);
+      await _toConfirmation(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'Forget Priya'));
+      await tester.pumpAndSettle();
+      expect(find.text('Erase Priya from your transcripts?'), findsOneWidget);
+      expect(auth.prompts, 0, reason: 'asked before any re-auth');
+      await tester.tap(find.text('Cancel').last);
+      await tester.pumpAndSettle();
+      expect(auth.prompts, 0);
+      expect(opened.journal.forgotten, isEmpty);
+    });
+
+    testWidgets('confirming forgets with the erase always on', (tester) async {
+      final opened = await _open(tester, sealed: true);
+      await _toConfirmation(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'Forget Priya'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Erase and forget'));
+      await tester.pumpAndSettle();
+      expect(opened.journal.forgotten, ['priya']);
+      expect(opened.journal.erased, [true]);
+    });
+
+    testWidgets('a one-word name is not replaced in saved words, and says so',
+        (tester) async {
+      await _open(tester, sealed: true, preview: {..._counts, 'eraseAvailable': false});
+      await _toConfirmation(tester);
+      expect(find.byType(SwitchListTile), findsNothing);
+      expect(find.textContaining('not available for one-word names'), findsOneWidget);
+      expect(find.textContaining('always replaced'), findsNothing);
     });
   });
 

@@ -153,12 +153,19 @@ void main() {
       expect(ownerApprovedPrivacyCopy, isFalse);
     });
 
-    test('the draft says what is processed, what is readable and that the live '
-        'voice path is unchanged', () {
+    test('the draft limits "cannot read" to at rest in our database, gives the '
+        'real retention, and says whose log it is', () {
       final all = draftPrivacyLines.join(' ');
-      expect(all, contains('servers and by Google'));
+      expect(all, contains('At rest in our database we cannot read them'));
+      expect('cannot read'.allMatches(all).length, 1,
+          reason: 'the only "cannot read" is the one limited to the database');
+      expect(all, contains('about a week'));
+      expect(all, contains('Google may keep prompts and responses in its own logs'));
       expect(all, contains('stored readable'));
+      expect(all, contains('we keep a written log of our own access'));
       expect(all, contains('live voice conversation'));
+      expect(all, isNot(contains('briefly')));
+      expect(all, isNot(contains('locked and logged')));
     });
 
     testWidgets('names every party, with the "today" Google line', (t) async {
@@ -227,6 +234,20 @@ void main() {
           reason: '${entry.key}',
         );
       }
+    });
+
+    testWidgets('for a sealed account the Forget line says the name is always '
+        'replaced in saved words (no opt-in)', (t) async {
+      await _pumpScreen(
+        t,
+        const WhoHearsYouScreen(
+            shipped: {PrivacyFeature.forgetPerson}, sealedAccount: true),
+      );
+      expect(find.text(forgetPersonSealedClaim), findsOneWidget);
+      expect(find.text(gatedClaims[PrivacyFeature.forgetPerson]!), findsNothing);
+      expect(forgetPersonSealedClaim, isNot(contains('you can also erase')));
+      expect(forgetPersonSealedClaim, contains('always'));
+      expect(forgetPersonSealedClaim, contains('two or more words'));
     });
 
     testWidgets('a shipped control shows only its own line', (t) async {

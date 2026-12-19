@@ -246,7 +246,8 @@ class _PrivacySheetState extends ConsumerState<PrivacySheet> {
                 } catch (_) {}
                 if (!context.mounted) return;
                 await showWhoHearsYou(context,
-                    conversationsEncrypted: encrypted);
+                    conversationsEncrypted: encrypted,
+                    sealedAccount: ref.read(sealedAccountProvider));
               },
             ),
             ListTile(

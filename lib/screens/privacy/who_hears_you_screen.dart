@@ -11,6 +11,7 @@ Future<bool> showWhoHearsYou(
   BuildContext context, {
   bool firstTime = false,
   bool conversationsEncrypted = false,
+  bool sealedAccount = false,
 }) async {
   final go = await Navigator.of(context).push<bool>(
     MaterialPageRoute(
@@ -18,6 +19,7 @@ Future<bool> showWhoHearsYou(
       builder: (_) => WhoHearsYouScreen(
         firstTime: firstTime,
         conversationsEncrypted: conversationsEncrypted,
+        sealedAccount: sealedAccount,
       ),
     ),
   );
@@ -32,6 +34,7 @@ class WhoHearsYouScreen extends StatelessWidget {
     super.key,
     this.firstTime = false,
     this.conversationsEncrypted = false,
+    this.sealedAccount = false,
     this.paidTierVerified = claims.paidTierVerified,
     this.supabaseEncryptionVerified = claims.supabaseEncryptionVerified,
     this.shipped = claims.shipped,
@@ -43,6 +46,10 @@ class WhoHearsYouScreen extends StatelessWidget {
   /// plaintext row is left (see draft_copy.dart): the only time the draft line
   /// may show.
   final bool conversationsEncrypted;
+
+  /// Keys here and the account flagged encrypted: Forget always replaces the
+  /// name in saved words (LM-86), so its line says that, not "you can".
+  final bool sealedAccount;
   final bool paidTierVerified;
   final bool supabaseEncryptionVerified;
   final Set<claims.PrivacyFeature> shipped;
@@ -58,7 +65,11 @@ class WhoHearsYouScreen extends StatelessWidget {
     );
     final gated = [
       for (final feature in claims.PrivacyFeature.values)
-        if (shipped.contains(feature)) claims.gatedClaims[feature]!,
+        if (shipped.contains(feature))
+          if (feature == claims.PrivacyFeature.forgetPerson && sealedAccount)
+            claims.forgetPersonSealedClaim
+          else
+            claims.gatedClaims[feature]!,
     ];
     return Scaffold(
       backgroundColor: colors.paper,

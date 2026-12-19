@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lumen/providers/journal_provider.dart';
+import 'package:lumen/providers/key_setup_provider.dart';
 import 'package:lumen/providers/notebooks_provider.dart';
 import 'package:lumen/logic/erase_highlight.dart';
 import 'package:lumen/providers/supabase_provider.dart';
@@ -41,10 +42,23 @@ class _ForgetEntityScreenState extends ConsumerState<ForgetEntityScreen> {
       .previewForget(widget.entityId, name: widget.name);
 
   Future<void> _forget() async {
-    final erase = _eraseTranscripts;
+    // A sealed account always replaces the name in saved words (LM-86): no
+    // switch, so the erase is on whenever the preview says it can be done. The
+    // server only refuses a one-word name, and then the phone does not erase
+    // one either.
+    final sealed = ref.read(sealedAccountProvider);
+    var erase = _eraseTranscripts;
+    if (sealed) {
+      try {
+        erase = (await _preview).eraseAvailable;
+      } catch (_) {
+        erase = false;
+      }
+    }
     // Erasing edits the user's own words for good: say so once more, plainly,
-    // with what it would change, before the re-auth that both paths go through.
-    if (erase && !await _confirmErase()) return;
+    // with what it would change, before the re-auth that both paths go through
+    // (and before any sealed row is rewritten).
+    if (erase && !await _confirmErase(sealed: sealed)) return;
     if (!mounted) return;
     setState(() {
       _forgetting = true;
@@ -87,15 +101,19 @@ class _ForgetEntityScreenState extends ConsumerState<ForgetEntityScreen> {
     }
   }
 
-  Future<bool> _confirmErase() async {
+  Future<bool> _confirmErase({bool sealed = false}) async {
     final name = widget.name;
-    List<ErasePassage> sample;
-    try {
-      sample = await ref
-          .read(memoryControlServiceProvider)
-          .eraseSample(widget.entityId);
-    } catch (_) {
-      sample = const [];
+    List<ErasePassage> sample = const [];
+    // The server can show samples only of rows it can read; sealed rows are
+    // opened on the phone, so an account that has them shows none.
+    if (!sealed) {
+      try {
+        sample = await ref
+            .read(memoryControlServiceProvider)
+            .eraseSample(widget.entityId);
+      } catch (_) {
+        sample = const [];
+      }
     }
     if (!mounted) return false;
     final colors = context.lumenColors;
@@ -307,6 +325,23 @@ class _ForgetEntityScreenState extends ConsumerState<ForgetEntityScreen> {
           Text(
             'Erasing the name from your saved transcripts is not available '
             'for one-word names, because it could change other words too.',
+            style: TextStyle(
+                fontSize: 13, height: 1.4, color: colors.mutedForeground),
+          ),
+        ] else if (ref.watch(sealedAccountProvider)) ...[
+          const SizedBox(height: 12),
+          Text(
+            preview.transcriptPassages > 0
+                ? 'The name is always replaced with "someone" in your saved '
+                    'words: '
+                    '${preview.transcriptPassages}'
+                    '${preview.transcriptPassagesCapped ? '+' : ''} '
+                    '${preview.transcriptPassages == 1 ? 'passage' : 'passages'} '
+                    'of what you and Lumen said, as it was saved. A nickname '
+                    "or first name alone stays. This permanently edits your "
+                    "own words and can't be undone."
+                : 'The name is always replaced with "someone" in your saved '
+                    'words, as it was saved. No saved passage names them now.',
             style: TextStyle(
                 fontSize: 13, height: 1.4, color: colors.mutedForeground),
           ),

@@ -95,6 +95,17 @@ const sharedLogClaim =
     'part of it, and neither is anything sent while the phone is locked. '
     'Removing or forgetting a person clears it.';
 
+/// The Forget line for an account whose conversations are sealed on the phone
+/// (LM-86): there the name is always replaced in saved words, with no switch.
+/// A one-word name is the exception, as it always was.
+const forgetPersonSealedClaim =
+    "Forget (beta): you can forget a person from their page. Lumen won't bring "
+    "them up again, and they're gone from your maps. Their name is replaced "
+    'with “someone” in everything Lumen reads, and, for a name of two or more '
+    'words, always in your saved words too, as it was saved, for good. '
+    'Mentioning that name later doesn\'t bring them back. A one-word name, a '
+    'nickname or a first name alone can slip through.';
+
 /// Lines for controls that may not have shipped; shown only when listed in
 /// the `shipped` set passed to the screen.
 const Map<PrivacyFeature, String> gatedClaims = {
