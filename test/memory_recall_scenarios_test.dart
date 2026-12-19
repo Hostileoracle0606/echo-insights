@@ -50,6 +50,7 @@ import 'package:lumen/services/turn_journal_service.dart';
 import 'package:lumen/logic/forget_redaction.dart';
 import 'package:lumen/providers/forget_redactor_provider.dart';
 import 'package:lumen/services/pseudonym_store.dart';
+import 'package:lumen/services/unfinished_forgets.dart';
 
 import 'support/fake_live_socket.dart';
 import 'support/pseudonyms.dart' show MemoryStore;
@@ -376,6 +377,7 @@ class _Harness {
       sealedHasPendingProvider.overrideWithValue((nb, req) async => false),
       sealedReleasePendingProvider.overrideWithValue((nb, req) async {}),
       forgetRedactorProvider.overrideWithValue(forgotten),
+      unfinishedForgetsProvider.overrideWithValue(unfinished),
       liveCredentialsProvider.overrideWithValue(credentials),
       audioOutputProvider.overrideWithValue(
         AudioOutput(createPlayer: () => PcmPlayer(backend: _Backend())),
@@ -409,6 +411,8 @@ class _Harness {
   final cards = _FakeCards();
   final briefs = _FakeBriefs();
   final memory = _FakeMemory();
+  final unfinished =
+      UnfinishedForgetStore(MemoryStore(), userId: () => 'user-1');
   late final ProviderContainer container;
   late final LiveCredentials credentials;
   final mic = _FakeMic();
@@ -1191,6 +1195,58 @@ void main() {
           isNot(contains('felix-navarro')));
       expect(cache.peek(_notebookId)!.relations.values
           .where((r) => r.source == 'felix-navarro'), isEmpty);
+    });
+
+    test(
+        'after a relaunch, an unfinished Forget keeps the person out of the earlier memory, retrieval and extraction',
+        () async {
+      // The last run forgot Felix on this phone but could not reach the
+      // server: the forgotten list and the unfinished marker were kept, and
+      // get_user_graph still returns him. This run's in-memory lists are empty.
+      h = _Harness();
+      h.userGraph.graph = EarlierMemory.fromJson({
+        'entities': [
+          {'id': 'felix-navarro', 'name': 'Felix Navarro', 'type': 'person',
+           'description': 'Physical therapist at Saint Corin'},
+          {'id': 'saint-corin', 'name': 'Saint Corin', 'type': 'organization'},
+        ],
+        'relations': [
+          {'id': 'felix-navarro__works_at__saint-corin', 'source': 'felix-navarro',
+           'target': 'saint-corin', 'label': 'works_at'},
+        ],
+      });
+      await h.forgotten.ensureLoaded();
+      h.forgotten.add('felix-navarro', ['Felix Navarro']);
+      await h.unfinished.add(const UnfinishedForget(
+          entityId: 'felix-navarro', names: ['Felix Navarro']));
+
+      await h.journal.enterNotebook(_notebookId);
+      await h.startLive();
+      await _settle();
+      final cache = h.container.read(earlierMemoryCacheProvider);
+      expect(cache.peek(_notebookId)!.entities.keys, ['saint-corin'],
+          reason: 'the cache is filtered against the forgotten list');
+      expect(cache.peek(_notebookId)!.relations, isEmpty);
+
+      _userSays(h.socket, 'Felix Navarro moved to a new clinic.');
+      await _settle();
+      for (final view in [
+        h.extractor.states.last,
+        h.retrievals.states.last!,
+      ]) {
+        expect(view.entities.keys, isNot(contains('felix-navarro')));
+        expect(view.entities.keys, contains('saint-corin'));
+        expect(view.relations, isEmpty);
+        expect(view.entities.values.map((e) => '${e.name} ${e.description}').join(' '),
+            isNot(contains('Felix')));
+      }
+
+      // The Forget is finished now; he stays out.
+      expect(await h.journal.resumeUnfinishedForgets(), 1);
+      expect(h.memory.forgotten, ['felix-navarro']);
+      expect(await h.unfinished.list(), isEmpty);
+      expect(cache.peek(_notebookId)!.entities.keys,
+          isNot(contains('felix-navarro')));
     });
 
     test('a failing get_user_graph leaves behaviour as it was', () async {

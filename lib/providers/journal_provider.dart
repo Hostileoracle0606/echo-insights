@@ -36,6 +36,7 @@ import '../logic/turn_effect_queue.dart';
 import '../logic/turn_commit.dart';
 import '../logic/turn_state.dart';
 import '../logic/voice_log.dart';
+import '../models/entity.dart';
 import '../models/graph_patch.dart';
 import '../models/journal_entry.dart';
 import '../models/journal_state.dart';
@@ -358,11 +359,39 @@ class JournalNotifier extends Notifier<JournalState> {
   void _startEarlierLoad(String notebookId) {
     // Only for the open notebook, and never off the record.
     if (notebookId != _activeNotebookId || offTheRecord) return;
-    try {
-      unawaited(_earlierCache.start(notebookId, blocked: _blockedIds));
-    } catch (_) {
-      // Fail open.
-    }
+    unawaited(() async {
+      try {
+        // The forgotten list is read first, so a person forgotten in an
+        // earlier run (a Forget that has not finished on the server) is left
+        // out before anything is held or synced into the name map.
+        await _redactor.ensureLoaded();
+        await _earlierCache.start(notebookId,
+            blocked: _blockedIds, exclude: _forgottenEarlier);
+      } catch (_) {
+        // Fail open.
+      }
+    }());
+  }
+
+  /// An earlier-session row the forgotten list covers: its id or name slug
+  /// is forgotten, its id spells a forgotten name, or its name is one.
+  bool _forgottenEarlier(Entity e) =>
+      _redactor.hasSlug(e.id) ||
+      _redactor.hasSlug(slugify(e.name)) ||
+      _redactor.spells(e.id, e.name) ||
+      _redactor.redact(e.name).trim() == forgottenStandIn;
+
+  /// [memory] without anyone the forgotten list covers now; the held copy
+  /// loses them too.
+  EarlierMemory? _filterEarlier(String notebookId, EarlierMemory? memory) {
+    if (memory == null || _redactor.isEmpty) return memory;
+    final ids = {
+      for (final e in memory.entities.values)
+        if (_forgottenEarlier(e)) e.id,
+    };
+    if (ids.isEmpty) return memory;
+    _earlierCache.drop(ids);
+    return memory.without(ids);
   }
 
   /// The earlier memory for the turn about to be extracted. A load still
@@ -371,7 +400,12 @@ class JournalNotifier extends Notifier<JournalState> {
   Future<EarlierMemory?> _earlierMemoryFor(String notebookId) async {
     if (notebookId != _activeNotebookId || offTheRecord) return null;
     try {
-      return await _earlierCache.forTurn(notebookId, blocked: _blockedIds);
+      await _redactor.ensureLoaded();
+      return _filterEarlier(
+        notebookId,
+        await _earlierCache.forTurn(notebookId,
+            blocked: _blockedIds, exclude: _forgottenEarlier),
+      );
     } catch (_) {
       return null;
     }
@@ -399,7 +433,9 @@ class JournalNotifier extends Notifier<JournalState> {
   /// What this turn's merge may reuse from earlier sessions: forgotten and
   /// removed people left out, names redacted as everywhere else.
   JournalState _earlierKnown(String notebookId) {
-    final held = offTheRecord ? null : _earlierCache.peek(notebookId);
+    final held = offTheRecord
+        ? null
+        : _filterEarlier(notebookId, _earlierCache.peek(notebookId));
     if (held == null) return JournalState.empty();
     return _redactor.redactState(
       withEarlierSessions(JournalState.empty(), held, blocked: _blockedIds()),
@@ -1182,7 +1218,10 @@ class JournalNotifier extends Notifier<JournalState> {
       // This notebook plus the user's earlier sessions, minus anyone removed
       // or forgotten: what retrieval and the extractor are shown.
       final earlier = await _earlierMemoryFor(effect.key.notebookId);
-      final view = withEarlierSessions(state, earlier, blocked: _blockedIds());
+      // Redacted as _earlierKnown is: retrieval and the extractor see no
+      // forgotten name, whoever's row it is in.
+      final view = _redactor.redactState(
+          withEarlierSessions(state, earlier, blocked: _blockedIds()));
       final retrieval =
           await ref.read(retrieveMemoryServiceProvider).retrieveResult(
                 query: _redactor.redact(effect.transcript),

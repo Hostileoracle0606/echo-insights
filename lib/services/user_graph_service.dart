@@ -76,11 +76,13 @@ class EarlierMemoryCache {
       _notebookId == notebookId ? _memory : null;
 
   /// Starts a load unless one is held, in flight, or backing off; answers the
-  /// memory (null when there is none). [blocked] is read when a load lands:
+  /// memory (null when there is none). [blocked] (ids) and [exclude] (a test
+  /// on the row, e.g. the forgotten list's names) are read when a load lands:
   /// anyone forgotten or removed meanwhile is left out and never synced.
   Future<EarlierMemory?> start(
     String notebookId, {
     Set<String> Function()? blocked,
+    bool Function(Entity entity)? exclude,
   }) {
     if (_notebookId != notebookId) {
       _epoch++;
@@ -97,11 +99,16 @@ class EarlierMemoryCache {
     if (retry != null && _now().isBefore(retry)) return Future.value(null);
     final epoch = _epoch;
     _attempt++;
-    Set<String> blockedNow() => blocked?.call() ?? const {};
+    Set<String> blockedNow(EarlierMemory memory) => {
+          ...?blocked?.call(),
+          if (exclude != null)
+            for (final e in memory.entities.values)
+              if (exclude(e)) e.id,
+        };
     Future<EarlierMemory?> work() async {
       final loaded = await _load();
       if (loaded == null || epoch != _epoch) return null;
-      final usable = loaded.without(blockedNow());
+      final usable = loaded.without(blockedNow(loaded));
       await sync?.call(usable.entities.values);
       return epoch == _epoch ? usable : null;
     }
@@ -115,7 +122,7 @@ class EarlierMemoryCache {
           return null;
         }
         _retryAt = null;
-        return _memory = loaded.without(blockedNow());
+        return _memory = loaded.without(blockedNow(loaded));
       },
       onError: (Object _) {
         if (epoch != _epoch) return null;
@@ -132,9 +139,10 @@ class EarlierMemoryCache {
   Future<EarlierMemory?> forTurn(
     String notebookId, {
     Set<String> Function()? blocked,
+    bool Function(Entity entity)? exclude,
     Duration wait = const Duration(milliseconds: 1500),
   }) async {
-    final started = start(notebookId, blocked: blocked);
+    final started = start(notebookId, blocked: blocked, exclude: exclude);
     if (_loading == null) return started;
     if (_waitedAttempt == _attempt) return peek(notebookId);
     _waitedAttempt = _attempt;
