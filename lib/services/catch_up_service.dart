@@ -10,6 +10,8 @@ import 'headless_turn_finisher.dart' show NotebookFinishResult;
 import 'session_brief_service.dart' show SessionBriefException;
 import 'unfinished_work_service.dart';
 
+import 'key_errors.dart';
+
 /// One unit of launch-time catch-up (LM-103). Plain values keyed by ids and
 /// revisions, never by text, so a plan can be logged and compared.
 sealed class CatchUpStep {
@@ -677,6 +679,10 @@ class CatchUpRunner {
         if (outcome == CatchUpOutcome.cancelled) return report();
       }
       return report();
+    } on KeysMissingException {
+      // Nothing escapes into the app; the phrase prompt does the rest.
+      debugPrint('catch-up: stopped, this phone needs the recovery phrase');
+      return report();
     } catch (error) {
       // Nothing escapes into the app.
       debugPrint('catch-up: run stopped (${error.runtimeType})');
@@ -775,6 +781,11 @@ class CatchUpRunner {
     Map<String, int> skips,
     CatchUpOutcome Function(Object? value) onValue,
   ) async {
+    // Every later step would fail the same way until the phrase is entered:
+    // stop the run rather than log each as a transient failure.
+    if (raced is _Error && raced.error is KeysMissingException) {
+      throw raced.error;
+    }
     var outcome = switch (raced) {
       _Value(:final value) => onValue(value),
       _Error(:final error) => _isTerminal(step, error)

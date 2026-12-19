@@ -1,6 +1,7 @@
 import '../logic/conversation_policy.dart' show extractAssistantTurns;
 import '../logic/forget_redaction.dart';
 import '../logic/forgotten_text.dart';
+import 'key_errors.dart';
 import '../logic/prepared_naming.dart';
 import '../logic/turn_commit.dart';
 import '../logic/turn_state.dart'
@@ -358,6 +359,10 @@ class HeadlessTurnFinisher {
             return (_Finish.rejected, null);
         }
       }
+    } on KeysMissingException {
+      // Not a network failure: this phone needs the recovery phrase. The turn
+      // stays in the journal; the run stops (the caller says why).
+      rethrow;
     } catch (error) {
       // Unknown outcome or no network: the journal keeps the turn and any
       // envelope already persisted; the next try sends it unchanged.

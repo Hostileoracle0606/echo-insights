@@ -37,6 +37,8 @@ class _Harness {
   final FakeKeyBackend backend;
   final FakeKeyManager keys;
   bool? gate;
+  final outcomes = <RestoreOutcome>[];
+  String scope = 'nb-a';
 
   Widget app() => ProviderScope(
         overrides: [
@@ -58,7 +60,8 @@ class _Harness {
                 ),
                 TextButton(
                   key: const Key('restore'),
-                  onPressed: () => restoreIfNeeded(context, ref),
+                  onPressed: () async =>
+                      outcomes.add(await restoreIfNeeded(context, ref, scope: scope)),
                   child: const Text('restore'),
                 ),
               ]);
@@ -78,6 +81,12 @@ Future<void> _upload(FakeKeyBackend backend, FakeKeyManager keys) async {
           readBundle: () async => null,
           userId: () => fakeUserId)
       .upload(account);
+}
+
+Future<void> _cancelPhraseScreen(WidgetTester t) async {
+  expect(find.byType(RecoveryEntryScreen), findsOneWidget);
+  t.state<NavigatorState>(find.byType(Navigator).first).pop(false);
+  await t.pumpAndSettle();
 }
 
 void main() {
@@ -129,6 +138,60 @@ void main() {
     await t.tap(find.byKey(const Key('gate')));
     await t.pumpAndSettle();
     expect(h.gate, isTrue);
+  });
+
+  testWidgets('cancelling the phrase screen is remembered for that notebook: '
+      'it is not opened again and again; another notebook asks once more',
+      (t) async {
+    final backend = FakeKeyBackend();
+    await _upload(backend, FakeKeyManager());
+    final h = _Harness(backend, FakeKeyManager());
+    await t.pumpWidget(h.app());
+    await t.pump();
+
+    await t.tap(find.byKey(const Key('restore')));
+    await t.pumpAndSettle();
+    await _cancelPhraseScreen(t);
+
+    // Asked again for the same notebook (the open, then the needs-keys retry):
+    for (var i = 0; i < 3; i++) {
+      await t.tap(find.byKey(const Key('restore')));
+      await t.pumpAndSettle();
+      expect(find.byType(RecoveryEntryScreen), findsNothing, reason: 'try $i');
+    }
+    expect(h.outcomes.first, RestoreOutcome.cancelled);
+    expect(h.outcomes.skip(1), everyElement(RestoreOutcome.cancelled));
+
+    // Another notebook: the user is asked once more.
+    h.scope = 'nb-b';
+    await t.tap(find.byKey(const Key('restore')));
+    await t.pumpAndSettle();
+    expect(find.byType(RecoveryEntryScreen), findsOneWidget);
+    await _cancelPhraseScreen(t);
+  });
+
+  testWidgets('two asks at once open one phrase screen', (t) async {
+    final backend = FakeKeyBackend();
+    await _upload(backend, FakeKeyManager());
+    final h = _Harness(backend, FakeKeyManager());
+    await t.pumpWidget(h.app());
+    await t.pump();
+    await t.tap(find.byKey(const Key('restore')));
+    await t.tap(find.byKey(const Key('restore')));
+    await t.pumpAndSettle();
+    expect(find.byType(RecoveryEntryScreen), findsOneWidget);
+    expect(h.outcomes, contains(RestoreOutcome.busy));
+  });
+
+  testWidgets('a check that fails is reported, not treated as nothing to do',
+      (t) async {
+    final h = _Harness(FakeKeyBackend()..failBundleRead = true, FakeKeyManager());
+    await t.pumpWidget(h.app());
+    await t.pump();
+    await t.tap(find.byKey(const Key('restore')));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await t.pumpAndSettle();
+    expect(h.outcomes, [RestoreOutcome.checkFailed]);
   });
 
   test('signing out or changing user locks the key manager and clears the '

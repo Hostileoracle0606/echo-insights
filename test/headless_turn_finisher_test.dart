@@ -10,6 +10,7 @@ import 'package:lumen/models/graph_patch.dart';
 import 'package:lumen/models/journal_state.dart';
 import 'package:lumen/services/extract_graph_service.dart';
 import 'package:lumen/services/headless_turn_finisher.dart';
+import 'package:lumen/services/key_errors.dart';
 import 'package:lumen/services/notebook_commit_service.dart';
 import 'package:lumen/services/turn_journal_service.dart';
 
@@ -204,6 +205,18 @@ void main() {
       await journal.persistTurn(_turn());
       await finisher.finishNotebook(_notebook);
       expect(saved.single.text, 'I work at Acme with Maya.');
+    });
+
+    test('a phone that needs the recovery phrase is not a network failure: the '
+        'run is told, and the turn stays in the journal', () async {
+      finisher = build(saveTranscript: (_, __) async {
+        throw const KeysMissingException();
+      });
+      await journal.persistTurn(_turn());
+      await expectLater(finisher.finishNotebook(_notebook),
+          throwsA(isA<KeysMissingException>()));
+      expect(server.commitCalls, 0);
+      expect(await journal.listNotebookIdsWithTurns(), [_notebook]);
     });
 
     test('a failed transcript save leaves the turn for later, uncommitted',

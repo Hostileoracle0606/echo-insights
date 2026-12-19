@@ -12,8 +12,11 @@ import '../../models/conversation_mode.dart';
 import '../../models/entity.dart' show EntityType;
 import '../../models/session_card.dart';
 import '../../providers/export_provider.dart';
-import '../../providers/journal_provider.dart' show removeUndoWindow;
+import '../../providers/journal_provider.dart'
+    show NotebookTransitionResult, removeUndoWindow;
+import '../../crypto_ui/key_gate.dart';
 import '../../providers/leaving_notebooks_provider.dart';
+import '../../services/key_errors.dart';
 import '../../providers/supabase_provider.dart';
 import '../../services/markdown_export.dart';
 import '../../services/notebook_commit_service.dart';
@@ -55,6 +58,9 @@ class _ClosingCardScreenState extends ConsumerState<ClosingCardScreen> {
   // A draft written while the conversation went on is showing, and the
   // final card (with the last few moments) is still on its way.
   bool _updating = false;
+
+  // The card could not be opened or written because this phone has no key.
+  bool _needsKeys = false;
 
   // Bumped by Try again, so a slower earlier attempt can't land late.
   int _attempt = 0;
@@ -148,6 +154,10 @@ class _ClosingCardScreenState extends ConsumerState<ClosingCardScreen> {
     final SessionCard? stored;
     try {
       stored = await loading;
+    } on KeysMissingException {
+      // Not "unreadable": the phrase is needed.
+      if (_current(attempt)) setState(() => _needsKeys = true);
+      return;
     } catch (error) {
       debugPrint('Stored closing card unreadable: $error');
       return;
@@ -188,11 +198,12 @@ class _ClosingCardScreenState extends ConsumerState<ClosingCardScreen> {
         _updating = false;
       });
     } catch (error) {
-      debugPrint('Closing card failed: $error');
+      debugPrint('Closing card failed: ${error.runtimeType}');
       if (!_current(attempt)) return;
       // A stored card (current, or a draft) is already showing: keep it.
       setState(() {
         _updating = false;
+        _needsKeys = error is KeysMissingException;
         if (_phase != _Phase.ready) _phase = _Phase.failed;
       });
     }
@@ -219,8 +230,24 @@ class _ClosingCardScreenState extends ConsumerState<ClosingCardScreen> {
 
   void _tryAgain() {
     unawaited(HapticFeedback.lightImpact());
-    setState(() => _phase = _Phase.loading);
+    setState(() {
+      _phase = _Phase.loading;
+      _needsKeys = false;
+    });
     _load();
+  }
+
+  /// The phrase screen (asked once per notebook; a cancel is remembered), then
+  /// the card is asked for again.
+  Future<void> _enterPhraseThenRetry() async {
+    unawaited(HapticFeedback.lightImpact());
+    final outcome =
+        await restoreIfNeeded(context, ref, scope: widget.notebookId);
+    if (!mounted) return;
+    if (outcome == RestoreOutcome.restored ||
+        outcome == RestoreOutcome.notNeeded) {
+      _tryAgain();
+    }
   }
 
   /// Leaves again (it tracks the new attempt), then asks for the card as
@@ -491,10 +518,13 @@ class _ClosingCardScreenState extends ConsumerState<ClosingCardScreen> {
         return const _StatusMessage(text: 'Your conversation is saved.');
       case _Phase.failed:
         return _StatusMessage(
-          text: "Couldn't write your card. Your conversation is saved.",
+          text: _needsKeys
+              ? NotebookTransitionResult.needsKeysMessage
+              : "Couldn't write your card. Your conversation is saved.",
           action: _TextAction(
             label: 'Try again',
-            onTap: _tryAgain,
+            // With the key missing, "Try again" first asks for the phrase.
+            onTap: _needsKeys ? _enterPhraseThenRetry : _tryAgain,
             // Lines up with the message above it.
             padding: const EdgeInsets.only(right: 12),
           ),

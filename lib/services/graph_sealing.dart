@@ -289,8 +289,19 @@ class GraphSealer
     if (!_keys.isUnlocked || _keys.currentUserId != user) {
       // Throws [KeyManagementException] while the phone has not been unlocked
       // since restart (the caller waits and retries).
-      if (!await _keys.unlock(user)) {
-        throw const KeysMissingException();
+      try {
+        if (!await _keys.unlock(user)) throw const KeysMissingException();
+      } on KeyManagementException catch (e) {
+        // A wrapping key that is gone means this phone has no usable key: the
+        // phrase is needed, as for no key at all. A phone not yet unlocked
+        // since restart has the key and only has to wait.
+        if (e.failure == KeyFailure.deviceKeyLost) {
+          throw const KeysMissingException();
+        }
+        if (e.failure == KeyFailure.deviceLocked) {
+          throw const KeysLockedException();
+        }
+        rethrow;
       }
     }
     return user;

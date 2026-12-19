@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumen/services/catch_up_service.dart';
+import 'package:lumen/services/key_errors.dart';
 import 'package:lumen/services/headless_turn_finisher.dart';
 import 'package:lumen/services/session_brief_service.dart';
 import 'package:lumen/services/unfinished_work_service.dart';
@@ -343,6 +344,20 @@ void main() {
         'CardStep(b, r1) done',
       ]);
       expect(await rig.skips.read(), isEmpty);
+    });
+
+    test('a step that needs the recovery phrase stops the run: the rest would '
+        'fail the same way, and it is not counted as a transient failure',
+        () async {
+      final rig = Rig(work: [
+        work(cards: [card('a', 1), card('b', 1)]),
+      ]);
+      rig.cardErrors['a'] = const KeysMissingException();
+      final report = await rig.runner().run();
+      expect(rig.calls, ['card:a'], reason: 'b is not tried');
+      expect(outcomes(report), isEmpty,
+          reason: 'not recorded as a failed step');
+      expect(await rig.skips.read(), isEmpty, reason: 'nothing marked terminal');
     });
 
     test('never throws: an unreadable work list ends the run quietly',

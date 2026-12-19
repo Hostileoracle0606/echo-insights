@@ -9,3 +9,15 @@ class KeysMissingException implements Exception {
   @override
   String toString() => 'KeysMissingException: this phone holds no key for the account';
 }
+
+/// The phone has the key but cannot use it yet: it has not been unlocked since
+/// it restarted. Not a missing key and not a connection problem: unlock the
+/// phone once and try again.
+class KeysLockedException implements Exception {
+  const KeysLockedException();
+
+  static const message = 'Unlock your phone once, then try again.';
+
+  @override
+  String toString() => 'KeysLockedException';
+}

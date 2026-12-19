@@ -127,6 +127,8 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
     if (oldWidget.notebookId != widget.notebookId ||
         oldWidget.autoStart != widget.autoStart ||
         oldWidget.compose != widget.compose) {
+      // Another notebook is asked about its key afresh.
+      if (oldWidget.notebookId != widget.notebookId) _askedForKeys = false;
       _scheduleNotebookEntry();
     }
   }
@@ -144,7 +146,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
       if (!mounted || widget.notebookId != id) return;
       // A new phone with no key: ask for the recovery phrase before the
       // sealed notebook is read, not after it fails.
-      await restoreIfNeeded(context, ref);
+      await restoreIfNeeded(context, ref, scope: id);
       if (!mounted || widget.notebookId != id) return;
       final notifier = ref.read(journalProvider.notifier);
       // Anything that starts a conversation gets the same first-time screen
@@ -163,11 +165,17 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
       if (!mounted || widget.notebookId != id) return;
       if (result.needsKeys && !_askedForKeys) {
         // The check said the keys were here but a row still needed one
-        // (restore not done, or another account's keys): ask once, then retry.
+        // (restore not done, or another account's keys): ask once and, if the
+        // phrase is entered, try again. A cancel was remembered for this
+        // notebook, so it falls through to the message below.
         _askedForKeys = true;
-        await restoreIfNeeded(context, ref);
-        if (mounted && widget.notebookId == id) _scheduleNotebookEntry();
-        return;
+        final outcome = await restoreIfNeeded(context, ref, scope: id);
+        if (outcome == RestoreOutcome.restored &&
+            mounted &&
+            widget.notebookId == id) {
+          _scheduleNotebookEntry();
+          return;
+        }
       }
       if (result.succeeded) {
         if ((autoStart || compose) && await firstTime() && mounted) {

@@ -42,8 +42,41 @@ void _say(BuildContext context, String message) {
     ..showSnackBar(SnackBar(content: Text(message)));
 }
 
+/// What asking for the phrase came to.
+enum RestoreOutcome {
+  /// This phone already has the keys (or nobody is signed in): nothing to do.
+  notNeeded,
+
+  /// The phrase was entered and this phone is ready.
+  restored,
+
+  /// The user closed the phrase screen. Remembered for that notebook, so the
+  /// screen is not opened again and again.
+  cancelled,
+
+  /// The key check could not be made (offline, a locked phone).
+  checkFailed,
+
+  /// Another ask is already open.
+  busy,
+}
+
+/// Keeps one phrase screen open at a time and remembers who closed it, per
+/// account and notebook, so a cancel is respected until the user moves to
+/// another notebook.
+class KeyRestoreGuard {
+  bool inFlight = false;
+  String? scope;
+  final cancelled = <String>{};
+}
+
+final keyRestoreGuardProvider = Provider<KeyRestoreGuard>((ref) {
+  ref.watch(authProvider.select((u) => u.valueOrNull?.id));
+  return KeyRestoreGuard();
+});
+
 /// The phrase entry screen for a phone that has no key for this account.
-/// True once this phone is restored.
+/// True once this phone is restored. Says so when the check after it fails.
 Future<bool> _restore(BuildContext context, WidgetRef ref) async {
   final user = ref.read(authProvider).valueOrNull;
   if (user == null || !context.mounted) return false;
@@ -59,19 +92,50 @@ Future<bool> _restore(BuildContext context, WidgetRef ref) async {
       false;
   controller.dispose();
   if (!done) return false;
-  return await ref.read(keyStatusProvider.notifier).refresh() ==
-      KeyStatus.ready;
+  final after = await ref.read(keyStatusProvider.notifier).refresh();
+  if (after == null && context.mounted) _say(context, keyCheckFailedMessage);
+  return after == KeyStatus.ready;
 }
 
 /// On a new phone, opening the app or a notebook asks for the recovery phrase
-/// at once instead of failing later with "check your connection". Does
-/// nothing when this phone has the keys, when there is no account yet (that is
-/// for [ensureKeysReady]), or when the check cannot be made.
-Future<void> restoreIfNeeded(BuildContext context, WidgetRef ref) async {
-  if (ref.read(authProvider).valueOrNull == null) return;
-  final status = await _status(ref);
-  if (status != KeyStatus.needsRestore || !context.mounted) return;
-  await _restore(context, ref);
+/// at once instead of failing later with "check your connection".
+///
+/// [scope] names what asked (a notebook id, or `app`): a cancel is remembered
+/// per account and scope, a change of scope asks afresh, and only one phrase
+/// screen is ever open.
+Future<RestoreOutcome> restoreIfNeeded(
+  BuildContext context,
+  WidgetRef ref, {
+  String scope = 'app',
+}) async {
+  final user = ref.read(authProvider).valueOrNull;
+  if (user == null) return RestoreOutcome.notNeeded;
+  final guard = ref.read(keyRestoreGuardProvider);
+  if (guard.inFlight) return RestoreOutcome.busy;
+  if (guard.scope != scope) {
+    // A different notebook: what was cancelled for the last one is forgotten.
+    guard.scope = scope;
+    guard.cancelled.clear();
+  }
+  if (guard.cancelled.contains('${user.id}/$scope')) {
+    return RestoreOutcome.cancelled;
+  }
+  guard.inFlight = true;
+  try {
+    final status = await _status(ref);
+    if (status == null) return RestoreOutcome.checkFailed;
+    if (status != KeyStatus.needsRestore) return RestoreOutcome.notNeeded;
+    if (!context.mounted) return RestoreOutcome.cancelled;
+    final restored = await _restore(context, ref);
+    if (restored) {
+      guard.cancelled.clear();
+      return RestoreOutcome.restored;
+    }
+    guard.cancelled.add('${user.id}/$scope');
+    return RestoreOutcome.cancelled;
+  } finally {
+    guard.inFlight = false;
+  }
 }
 
 /// Asks for the phrase when a signed-in user's phone has no key (dashboard).
@@ -89,8 +153,15 @@ class _KeyRestorePromptState extends ConsumerState<KeyRestorePrompt> {
     final user = ref.read(authProvider).valueOrNull;
     if (user == null || _asked == user.id) return;
     _asked = user.id;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) restoreIfNeeded(context, ref);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final outcome = await restoreIfNeeded(context, ref);
+      // A check that could not be made is asked again later (the next sign-in
+      // event or the next time this screen is shown), not given up on.
+      if (outcome == RestoreOutcome.checkFailed ||
+          outcome == RestoreOutcome.busy) {
+        _asked = null;
+      }
     });
   }
 

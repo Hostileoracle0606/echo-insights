@@ -2021,6 +2021,8 @@ class JournalNotifier extends Notifier<JournalState> {
     } on KeysMissingException {
       // Not "unavailable": the phrase is needed (enterNotebook asks for it).
       rethrow;
+    } on KeysLockedException {
+      rethrow;
     } catch (error) {
       vlog('session', 'saved transcript unavailable: $error');
       return const [];
@@ -2068,6 +2070,9 @@ class JournalNotifier extends Notifier<JournalState> {
         } on KeysMissingException {
           vlog('session', 'open notebook: this phone has no key');
           return const NotebookTransitionResult.needsKeys();
+        } on KeysLockedException {
+          return const NotebookTransitionResult.failure(
+              KeysLockedException.message);
         } catch (error, stack) {
           vlog('session', 'open notebook failed: $error');
           debugPrintStack(stackTrace: stack);
