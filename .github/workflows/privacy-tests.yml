@@ -24,6 +24,10 @@ jobs:
       # jest (CDK assertions) + node tests, including log-privacy.test.mjs
       - run: npm test
         working-directory: infra
+      # jest runs through @swc/jest, which doesn't check types; cdk synth does.
+      # Type-check here so a stack that can't synth fails CI, not the deploy.
+      - run: npx tsc --noEmit -p .
+        working-directory: infra
 
   edge-functions:
     runs-on: ubuntu-latest

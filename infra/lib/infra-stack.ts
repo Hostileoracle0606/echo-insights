@@ -183,7 +183,6 @@ export class InfraStack extends cdk.Stack {
     const mem0Bundling = (): nodejs.BundlingOptions => ({
       format: nodejs.OutputFormat.ESM,
       target: "node22",
-      outputFileName: "index.mjs",
       externalModules: mem0ExternalModules(),
       banner:
         "import { createRequire as __createRequire } from 'node:module';const require = __createRequire(import.meta.url);",
