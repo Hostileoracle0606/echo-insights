@@ -1,13 +1,12 @@
 // Builds the Mem0 memory for a Lambda, once per warm container, and only when MEM0_ENABLED=true.
 // Shared by the extraction Lambda (index.mjs, shadow writes) and the recall route (memory-search-index.mjs).
 //
-// Storage (MP-02): mem0ai's PGVector store has no `schema` option; it creates `mem0_memories` and
-// `memory_migrations` with unqualified names (and looks for existing tables only in `public`), so the schema is
-// chosen by the connecting role's search_path. Connect as a dedicated role whose search_path is
-// `mem0, extensions` (ALTER ROLE mem0_app SET search_path = mem0, extensions), which owns the `mem0` schema and
-// has no access to anon/authenticated. The tables then land in `mem0` and stay out of PostgREST's exposed
-// schemas. `extensions` keeps the pgvector type resolvable. Role-level search_path (not a `?options=` startup
-// parameter) is used because Supabase's pooler rejects startup options.
+// Storage (MP-02): mem0ai's PGVector SQL uses unqualified names. Its tables are created by migration
+// 20261220000000 in the `mem0` schema (owned by mem0_app) and mem0ai's own start-up DDL is skipped
+// (mem0.mjs installNoDdlInit). The roles' search_path is `<vector's schema>, mem0`: the extension's type and
+// operators are found first, the tables in mem0. Writers connect as mem0_app; search and export as mem0_ro
+// (SELECT only). Role-level search_path (not a `?options=` startup parameter) because Supabase's pooler
+// rejects startup options.
 
 // First, before anything can load mem0ai: telemetry off and the console guarded (mem0-guard.mjs).
 import "./mem0-guard.mjs";

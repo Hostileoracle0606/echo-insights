@@ -185,10 +185,28 @@ export function createMem0Memory({ memory, limit = 8, now = () => Date.now() }) 
   };
 }
 
+/**
+ * mem0ai's PGVector store runs DDL every time it starts (CREATE EXTENSION, CREATE TABLE IF NOT EXISTS for
+ * memory_migrations and the collection). The tables are created by migration 20261220000000 instead, with
+ * exactly that DDL, so here the store only connects: the read-only role (mem0_ro, no CREATE on mem0) works,
+ * and nothing changes the schema at run time. Patches the class's initializer once per process.
+ */
+export function installNoDdlInit(PGVector, loadPg = () => import("pg")) {
+  PGVector.prototype._doInitialize = async function noDdlInit() {
+    const pg = await loadPg();
+    const { Client } = pg.default ?? pg;
+    const connectionString = String(this.config?.connectionString ?? "").trim();
+    if (!connectionString) throw new Error("Mem0 store needs a connection string");
+    this.client = new Client({ connectionString, ...(this.config.ssl !== undefined ? { ssl: this.config.ssl } : {}) });
+    await this.client.connect();
+  };
+}
+
 /** The real Mem0 (open source), on Gemini and the project's own Postgres (pgvector). */
 export async function createMem0FromConfig({ geminiKey, connectionString, collectionName = "mem0_memories" }) {
   installMem0Guard(); // telemetry off, console guarded: before mem0ai is evaluated
-  const { Memory } = await import("mem0ai/oss");
+  const { Memory, PGVector } = await import("mem0ai/oss");
+  installNoDdlInit(PGVector);
   return new Memory({
     llm: { provider: "gemini", config: { apiKey: geminiKey, model: "gemini-2.5-flash", temperature: 0 } },
     embedder: { provider: "gemini", config: { apiKey: geminiKey, model: "gemini-embedding-001", embeddingDims: 768 } },

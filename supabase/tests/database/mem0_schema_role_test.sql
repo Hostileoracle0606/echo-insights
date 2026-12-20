@@ -10,9 +10,9 @@ select plan(17);
 select has_schema('mem0', 'the mem0 schema exists');
 select is((select rolcanlogin from pg_roles where rolname = 'mem0_app'), false,
   'mem0_app cannot log in until the owner sets its password');
-select is((select setconfig[1] like 'search_path=mem0,%' from pg_db_role_setting s
+select is((select setconfig[1] like 'search_path=%, mem0' from pg_db_role_setting s
              join pg_roles r on r.oid = s.setrole where r.rolname = 'mem0_app'), true,
-  'mem0_app''s search path starts with mem0, so unqualified Mem0 tables land there');
+  'mem0_app''s search path ends with mem0 (the extension''s schema first, 20261220000000), so unqualified Mem0 tables resolve there');
 select ok(has_schema_privilege('mem0_app', 'mem0', 'CREATE'),
   'mem0_app can create its tables in mem0');
 select ok(not has_schema_privilege('mem0_app', 'public', 'CREATE'),
