@@ -14,6 +14,8 @@ import { installMem0Guard } from "./mem0-guard.mjs";
 import { callReadOnly, redactTexts } from "./mem0-redact.mjs";
 
 const MAX_TEXT = 4000;
+/** The longest search query (characters); a longer one is refused with 400. */
+const MAX_QUERY = 2000;
 
 /** "2023-11-30T09:00:00-05:00" → "2023-11-30"; anything else → today (UTC). */
 export function memoryDate(spokenAt, nowMs = Date.now()) {
@@ -117,7 +119,15 @@ export function createMem0Memory({ memory, limit = 8, now = () => Date.now() }) 
       const metadata = { date: memoryDate(spokenAt, now()) };
       if (notebookId) metadata.notebookId = String(notebookId);
       const entry = entryId ?? turnId;
-      if (entry) metadata.entryId = String(entry);
+      if (entry) {
+        metadata.entryId = String(entry);
+        // Idempotent per turn: a retried or resumed add finds the turn's memory and adds nothing.
+        if (typeof memory.getAll === "function") {
+          const res = await memory.getAll({ filters: { user_id: userId, entryId: String(entry) }, topK: 1, showExpired: true });
+          const found = Array.isArray(res) ? res : res?.results ?? [];
+          if (found.length > 0) return;
+        }
+      }
       await memory.add([{ role: "user", content }], { userId, metadata });
     },
     /** The memory tool's context: each memory as a dated line (what was compared in eval/longmemeval). */
@@ -213,7 +223,7 @@ export function createMem0SearchHandler({ mem0, authorizedUserId, supabaseUrl, p
     } catch {
       return reply(400, { error: "invalidRequest" });
     }
-    if (typeof query !== "string") return reply(400, { error: "invalidRequest" });
+    if (typeof query !== "string" || query.length > MAX_QUERY) return reply(400, { error: "invalidRequest" });
     if (!supabaseUrl || !publishableKey || typeof fetchImpl !== "function") {
       return reply(503, { status: "rejected", code: "providerUnavailable" });
     }

@@ -447,8 +447,11 @@ export function createExtractGraphHandler({
   newOwnerToken = () => randomUUID(),
   sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
   // Optional second memory (mem0.mjs createMem0Memory): each newly extracted turn is also added to it.
-  // Fail-open and never changes the reply; settled before the handler returns (a Lambda freezes after).
+  // Started only once the extraction has completed; fail-open and never changes the reply. The reply
+  // waits for it at most mem0WaitMs (a Lambda freezes after it returns, so an unfinished add resumes or
+  // is lost with the container; addTurn is idempotent per turn id, so nothing is added twice).
   mem0 = null,
+  mem0WaitMs = 8000,
 }) {
   async function handle(event, pending = []) {
     const userId = authorizedUserId(event);
@@ -539,17 +542,6 @@ export function createExtractGraphHandler({
       return jsonResponse(503, { status: "rejected", code: "providerUnavailable" });
     }
 
-    if (mem0) {
-      // The same text the extractor gets: pseudonymized and forget-redacted on the phone (LM-94).
-      // Written to Mem0's own schema through the mem0_app role (mem0-runtime.mjs), never through
-      // Supabase REST: this handler still reads no text from and writes nothing to Lumen's tables.
-      pending.push(
-        Promise.resolve()
-          .then(() => mem0.addTurn({ userId, text: redacted.text, spokenAt: body.spokenAt, notebookId, turnId: body.turnId }))
-          .catch(() => {}),
-      );
-    }
-
     const factKeys = Array.isArray(body.factKeys) ? body.factKeys : [];
 
     const providerBody = {
@@ -624,6 +616,17 @@ export function createExtractGraphHandler({
         }
         const normalizedCompletedPatch = normalizePatch(completion.patch);
         if (completion.status === "completed" && validPatch(normalizedCompletedPatch)) {
+          if (mem0) {
+            // After the extraction completed, so a failed or refused turn adds nothing. The same text the
+            // extractor got: pseudonymized and forget-redacted on the phone (LM-94). Written to Mem0's own
+            // schema through the mem0_app role (mem0-runtime.mjs), never through Supabase REST: this
+            // handler still reads no text from and writes nothing to Lumen's tables.
+            pending.push(
+              Promise.resolve()
+                .then(() => mem0.addTurn({ userId, text: redacted.text, spokenAt: body.spokenAt, notebookId, turnId: body.turnId }))
+                .catch(() => {}),
+            );
+          }
           return jsonResponse(200, { patch: normalizedCompletedPatch });
         }
         if (completion.status === "pending") {
@@ -654,7 +657,16 @@ export function createExtractGraphHandler({
     try {
       return await handle(event, pending);
     } finally {
-      await Promise.allSettled(pending);
+      if (pending.length) {
+        let timer;
+        await Promise.race([
+          Promise.allSettled(pending),
+          new Promise((resolve) => {
+            timer = setTimeout(resolve, mem0WaitMs);
+          }),
+        ]);
+        clearTimeout(timer);
+      }
     }
   }
 

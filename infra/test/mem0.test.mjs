@@ -50,14 +50,18 @@ const geminiOk = {
   }),
 };
 
-function handler({ mem0, acquire = { status: "acquired" }, calls = [] } = {}) {
+function handler({ mem0, acquire = { status: "acquired" }, calls = [], mem0WaitMs, provider = geminiOk, order = [] } = {}) {
   return createExtractGraphHandler({
     supabaseUrl: "https://example.supabase.co",
     publishableKey: "public-test-key",
     getPermanentCredential: async () => "permanent-test-key",
     acquireExtraction: async () => acquire,
-    completeExtraction: async ({ patch }) => ({ status: "completed", patch }),
+    completeExtraction: async ({ patch }) => {
+      order.push("completeExtraction");
+      return { status: "completed", patch };
+    },
     newOwnerToken: () => "owner-test",
+    ...(mem0WaitMs === undefined ? {} : { mem0WaitMs }),
     now: () => 1_800_000_000_000,
     sleep: async () => {},
     mem0,
@@ -66,7 +70,7 @@ function handler({ mem0, acquire = { status: "acquired" }, calls = [] } = {}) {
       calls.push(new URL(u).pathname);
       if (u.includes("/rest/v1/notebooks")) return { ok: true, json: async () => [{ id: notebookId }] };
       if (u.includes("/rest/v1/")) throw new Error(`unexpected database call ${u}`);
-      return geminiOk;
+      return provider;
     },
   });
 }
@@ -237,4 +241,51 @@ test("the search function routes GET /v1/memory/export to the export handler", a
   const route = routeMemoryRead({ search: async () => "search", exportAll: async () => "export" });
   assert.equal(await route({ routeKey: "GET /v1/memory/export" }), "export");
   assert.equal(await route({ routeKey: "POST /v1/memory/search" }), "search");
+});
+
+test("the extraction reply waits on a slow Mem0 add for a bounded time only", async () => {
+  const mem0 = { addTurn: () => new Promise(() => {}) }; // never settles
+  const started = Date.now();
+  const res = await handler({ mem0, mem0WaitMs: 50 })(event(turn()));
+  assert.equal(res.statusCode, 200);
+  assert.ok(Date.now() - started < 2000);
+});
+
+test("the Mem0 add starts only after the extraction has completed, and not when it failed", async () => {
+  const order = [];
+  const mem0 = { addTurn: async () => order.push("addTurn") };
+  await handler({ mem0, order })(event(turn()));
+  assert.deepEqual(order, ["completeExtraction", "addTurn"]);
+
+  const failed = [];
+  const down = { ok: false, status: 500, json: async () => ({}) };
+  const res = await handler({ mem0: { addTurn: async () => failed.push("addTurn") }, provider: down })(event(turn()));
+  assert.equal(res.statusCode, 503);
+  assert.deepEqual(failed, []);
+});
+
+test("addTurn is idempotent per turn id: a turn already in Mem0 is not added again", async () => {
+  const stored = [];
+  const memory = {
+    add: async (messages, options) => stored.push({ ...options.metadata, user_id: options.userId }),
+    getAll: async ({ filters, topK }) => ({
+      results: stored
+        .filter((m) => Object.entries(filters).every(([k, v]) => m[k] === v))
+        .slice(0, topK)
+        .map((m, i) => ({ id: `m${i}`, metadata: m })),
+    }),
+  };
+  const mem0 = createMem0Memory({ memory });
+  await mem0.addTurn({ userId: "u1", text: "I bought a coin", notebookId, turnId: "turn-1" });
+  await mem0.addTurn({ userId: "u1", text: "I bought a coin", notebookId, turnId: "turn-1" });
+  await mem0.addTurn({ userId: "u2", text: "I bought a coin", notebookId, turnId: "turn-1" });
+  assert.equal(stored.length, 2);
+});
+
+test("search refuses a query over 2000 characters", async () => {
+  let searched = false;
+  const memory = { ...fakeMemory(), search: async () => { searched = true; return { results: [] }; } };
+  const res = await searchHandler(memory, searchDb())(event({ query: "x".repeat(2001) }));
+  assert.equal(res.statusCode, 400);
+  assert.equal(searched, false);
 });
