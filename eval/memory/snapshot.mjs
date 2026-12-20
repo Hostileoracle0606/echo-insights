@@ -1,5 +1,7 @@
 // A scenario's committed graph, saved so probes can be rerun without spending
-// extraction quota. Ids that belong to the throwaway user are replaced by
+// extraction quota. Version 1 is one notebook (the older single-notebook
+// replay); version 2 is the user's whole memory, one notebook per session, as
+// the app stores it. Ids that belong to the throwaway user are replaced by
 // placeholders, so the same graph has the same digest whoever owned it.
 // Entity and relation ids are content slugs and turn ids are scripted, so
 // they are kept as they are.
@@ -20,6 +22,10 @@ const ORDER = {
   conversation_turns: (r) => `${r.spoken_at}\u0000${r.turn_id}`,
 };
 const CHILD_TABLES = SNAPSHOT_TABLES.filter((t) => t !== 'notebooks');
+// Per-notebook tables; entity_suppressions belong to the user.
+const SESSION_TABLES = CHILD_TABLES.filter((t) => t !== 'entity_suppressions');
+const sortRows = (table, rows = []) => [...rows]
+  .sort((a, b) => (ORDER[table](a) < ORDER[table](b) ? -1 : ORDER[table](a) > ORDER[table](b) ? 1 : 0));
 
 function canonicalJson(value) {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
@@ -58,9 +64,38 @@ export function toSnapshot({ userId, notebook, rows, suppressionKey = null }) {
   }, ids);
 }
 
+/**
+ * Pure: every notebook of one user → a version-2 snapshot with no owner ids.
+ * Sessions are ordered by start time; user-level suppressions are kept once.
+ */
+export function toUserSnapshot({ userId, notebooks, suppressions = [], suppressionKey = null }) {
+  const ordered = [...notebooks].sort((a, b) =>
+    String(a.notebook.started_at).localeCompare(String(b.notebook.started_at)) || a.notebook.id.localeCompare(b.notebook.id));
+  const ids = new Map([[userId, '$user']]);
+  const strip = (row) => Object.fromEntries(Object.entries(row).filter(([k]) => !DROPPED.has(k)));
+  const sessions = ordered.map(({ notebook, rows }, n) => {
+    ids.set(notebook.id, `$notebook-${n + 1}`);
+    const tables = Object.fromEntries(SESSION_TABLES.map((t) => [t, sortRows(t, rows[t])]));
+    tables.journal_entries.forEach((e, i) => ids.set(e.id, `$entry-${n + 1}-${i + 1}`));
+    return {
+      notebook: Object.fromEntries(NOTEBOOK_FIELDS.filter((k) => notebook[k] !== undefined).map((k) => [k, notebook[k]])),
+      tables: Object.fromEntries(SESSION_TABLES.map((t) => [t, tables[t].map(strip)])),
+    };
+  });
+  return rewrite({
+    version: 2,
+    suppressionKey,
+    suppressions: sortRows('entity_suppressions', suppressions).map(strip),
+    sessions,
+  }, ids);
+}
+
 export function snapshotDigest(snapshot) {
-  const { version, notebook, suppressionKey, tables } = snapshot;
-  return createHash('sha256').update(canonicalJson({ version, notebook, suppressionKey, tables })).digest('hex');
+  const { version } = snapshot;
+  const hashed = version === 2
+    ? { version, suppressionKey: snapshot.suppressionKey, suppressions: snapshot.suppressions, sessions: snapshot.sessions }
+    : { version, notebook: snapshot.notebook, suppressionKey: snapshot.suppressionKey, tables: snapshot.tables };
+  return createHash('sha256').update(canonicalJson(hashed)).digest('hex');
 }
 
 async function rest(url, adminHeaders, path, { method = 'GET', body, prefer } = {}) {
@@ -109,4 +144,51 @@ export async function restoreSnapshot({ url, adminHeaders, userId, snapshot }) {
     if (rows.length) await rest(url, adminHeaders, table, { method: 'POST', body: rewrite(rows, ids) });
   }
   return { notebookId: notebook.id };
+}
+
+/** Every notebook the user has, as a version-2 snapshot. */
+export async function takeUserSnapshot({ url, adminHeaders, userId }) {
+  const notebooks = await rest(url, adminHeaders, `notebooks?select=*&user_id=eq.${userId}`);
+  if (!notebooks.length) throw new Error('expected at least one notebook, found none');
+  const withRows = [];
+  for (const notebook of notebooks) {
+    const rows = {};
+    for (const table of SESSION_TABLES) {
+      rows[table] = await rest(url, adminHeaders, `${table}?select=*&notebook_id=eq.${notebook.id}`);
+    }
+    withRows.push({ notebook, rows });
+  }
+  const suppressions = await rest(url, adminHeaders, `entity_suppressions?select=*&user_id=eq.${userId}`);
+  const keys = await rest(url, adminHeaders, `suppression_keys?select=key&user_id=eq.${userId}`);
+  return toUserSnapshot({ userId, notebooks: withRows, suppressions, suppressionKey: keys[0]?.key ?? null });
+}
+
+/** Restores a version-2 snapshot: one notebook per session, in order. */
+export async function restoreUserSnapshot({ url, adminHeaders, userId, snapshot }) {
+  if (snapshot.version !== 2) throw new Error(`restoreUserSnapshot needs a version-2 snapshot, got ${snapshot.version}`);
+  const ids = new Map([['$user', userId]]);
+  const notebookIds = [];
+  for (const [n, session] of snapshot.sessions.entries()) {
+    const [notebook] = await rest(url, adminHeaders, 'notebooks', {
+      method: 'POST', prefer: 'return=representation', body: { ...session.notebook, user_id: userId },
+    });
+    ids.set(`$notebook-${n + 1}`, notebook.id);
+    notebookIds.push(notebook.id);
+    // Parents before children: entities before the relations that point at them.
+    for (const table of ['entities', 'relations', 'journal_entries', 'conversation_turns']) {
+      const rows = session.tables[table].map((row) => {
+        const { id, ...rest } = row;
+        return { ...(table === 'journal_entries' ? rest : row), user_id: userId, notebook_id: notebook.id };
+      });
+      if (rows.length) await rest(url, adminHeaders, table, { method: 'POST', body: rewrite(rows, ids) });
+    }
+  }
+  if (snapshot.suppressionKey) {
+    await rest(url, adminHeaders, 'suppression_keys?on_conflict=user_id', {
+      method: 'POST', prefer: 'resolution=merge-duplicates', body: { user_id: userId, key: snapshot.suppressionKey },
+    });
+  }
+  const suppressions = snapshot.suppressions.map((row) => ({ ...row, user_id: userId }));
+  if (suppressions.length) await rest(url, adminHeaders, 'entity_suppressions', { method: 'POST', body: rewrite(suppressions, ids) });
+  return { notebookIds };
 }

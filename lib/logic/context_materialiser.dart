@@ -35,6 +35,7 @@ class WorkingFact {
     this.unit,
     required this.status,
     this.eventAt,
+    this.change = 'set',
   });
 
   final String entityId;
@@ -44,6 +45,10 @@ class WorkingFact {
   final String? unit;
   final String status;
   final String? eventAt;
+
+  /// 'set' (a total) or 'increment' (a change: "one more", "sold two"). A
+  /// missing field from an older database reads as 'set'.
+  final String change;
 
   /// Null when [json] is not a fact row.
   static WorkingFact? tryFromJson(Object? json) {
@@ -63,6 +68,7 @@ class WorkingFact {
       unit: json['unit'] is String ? json['unit'] as String : null,
       status: status,
       eventAt: json['eventAt'] is String ? json['eventAt'] as String : null,
+      change: json['change'] == 'increment' && value != null ? 'increment' : 'set',
     );
   }
 
@@ -75,6 +81,13 @@ class WorkingFact {
 
   /// "amount: 8000 USD", "amount (planned): 10000 USD by 2027-01-01".
   String render() {
+    if (change == 'increment' && valueNum != null) {
+      // A change with no total said: never shown as the value itself.
+      final n = valueNum!;
+      final body = n == n.roundToDouble() ? n.toInt().abs().toString() : n.abs().toString();
+      final signed = '${n < 0 ? '-' : '+'}$body${unit == null ? '' : ' $unit'}';
+      return '$attribute: $signed (a change, no total said)';
+    }
     final label = switch (status) {
       'proposed' => '$attribute (planned)',
       'cancelled' => '$attribute (called off)',

@@ -8,7 +8,8 @@ import {
   retrieveMemoryResponseV1,
   retrieveMemoryResponseV2,
 } from "../_shared/retrieve-memory-contract.ts";
-import { buildContext } from "./context.ts";
+import { buildContext, type ContextFacts } from "./context.ts";
+import { factLines } from "./fact-answers.ts";
 import { graphEvidence } from "./graph-evidence.ts";
 import { isMemoryFactHistory, type MemoryFact } from "../_shared/memory-fact-contract.ts";
 import { selectRelevant } from "./select.ts";
@@ -348,8 +349,11 @@ export function createHandler(deps: RetrieveMemoryDeps): (req: Request) => Promi
         }
         // The live tool: only what is close in meaning to the query (select.ts).
         const result = selectRelevant(g, query, extraSeeds);
-        const context = buildContext(result);
         const entityIds = result.entities.map((entity) => entity.id);
+        // Stored facts (EC-02/03) for what was selected, as v3 reads them: values with when they
+        // were true. Fail-open: a failed read answers from the graph alone, as before.
+        const facts = await loadFactLines(supa, result.entities);
+        const context = buildContext(result, facts);
         const quotes = entityIds.length === 0 ? [] : await loadQuotes(supa, entityIds, notebookId);
         logTelemetry({
           ok: true,
@@ -415,4 +419,20 @@ export function createHandler(deps: RetrieveMemoryDeps): (req: Request) => Promi
       return json(500, { error: "retrieve failed" });
     }
   };
+}
+
+async function loadFactLines(
+  supa: DbClient,
+  entities: { id: string; name: string }[],
+): Promise<ContextFacts> {
+  const none: ContextFacts = { lines: [], entityIds: new Set() };
+  if (!entities.length) return none;
+  try {
+    const { data, error } = await supa.rpc("get_entity_fact_history", { p_entity_ids: entities.map((e) => e.id) });
+    if (error || !isMemoryFactHistory({ facts: data })) return none;
+    const facts = data as MemoryFact[];
+    return { lines: factLines(entities, facts), entityIds: new Set(facts.map((f) => f.entityId)) };
+  } catch {
+    return none;
+  }
 }

@@ -164,7 +164,11 @@ export function mergeExtraction(
   prev: JournalState,
   text: string,
   payload: ExtractedPayload,
+  options: { known?: Record<string, Entity> } = {},
 ): { next: JournalState; entryId: string; change: NotebookChange } {
+  // LM-130: entities from the user's earlier sessions (eval/memory/earlier-sessions.ts; the web wiring was reverted). A turn that refers to one
+  // declares it in this notebook under the same id, with its known name, type and description.
+  const known = options.known ?? {};
   const now = new Date().toISOString();
   const entities = { ...prev.entities };
   const relations = { ...prev.relations };
@@ -196,9 +200,9 @@ export function mergeExtraction(
         }
       : {
           id,
-          name: e.name,
-          type: e.type ?? "other",
-          description: e.description,
+          name: known[id]?.name ?? e.name,
+          type: e.type && e.type !== "other" ? e.type : (known[id]?.type ?? e.type ?? "other"),
+          description: e.description || known[id]?.description,
           metadata: e.metadata ?? {},
           mentions: 1,
           firstSeen: now,
@@ -221,8 +225,10 @@ export function mergeExtraction(
     // nobody declared, so declare a missing endpoint as a plain entity.
     for (const [id, name] of [[src, r.source], [tgt, r.target]] as const) {
       if (entities[id]) continue;
+      const k = known[id];
       entities[id] = {
-        id, name: name.trim(), type: "other", metadata: {}, mentions: 1, firstSeen: now, lastSeen: now,
+        id, name: k?.name ?? name.trim(), type: k?.type ?? "other", ...(k?.description ? { description: k.description } : {}),
+        metadata: {}, mentions: 1, firstSeen: now, lastSeen: now,
       };
       explicitlyTaggedIds.add(id);
       entryEntityIds.push(id);

@@ -70,7 +70,7 @@ select is((select j->>'version' from a_export), '1', 'version is 1');
 select ok((select (j->>'exportedAt')::timestamptz is not null from a_export),
   'exportedAt is a timestamp');
 select is((select array(select jsonb_object_keys(j) order by 1) from a_export),
-  array['exportedAt', 'notebooks', 'version'], 'top level has exactly three keys');
+  array['exportedAt', 'mem0', 'notebooks', 'version'], 'top level has exactly four keys (mem0 is a note: Mem0 exports via the Lambda)');
 select is((select jsonb_array_length(j->'notebooks') from a_export), 2,
   'both of A''s notebooks, and only those');
 select is((select array(select jsonb_object_keys(j->'notebooks'->0) order by 1) from a_export),
@@ -118,6 +118,7 @@ select ok((select position('A brief line' in j::text) = 0 and position('audio' i
 select is(
   public.export_my_data(array['b2222222-0000-0000-0000-000000000003']::uuid[]),
   (select jsonb_build_object('version', 1, 'exportedAt', public.export_my_data()->'exportedAt',
+                             'mem0', public.export_my_data()->'mem0',
                              'notebooks', '[]'::jsonb)),
   'asking for another user''s notebook id returns no notebooks');
 

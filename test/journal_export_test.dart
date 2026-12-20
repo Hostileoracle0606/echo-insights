@@ -187,5 +187,40 @@ void main() {
       expect(export.notebooks, isEmpty);
       expect(export.version, 1);
     });
+
+    test('Mem0 memories fill the export\'s mem0 line, names restored',
+        () async {
+      final service = JournalExportService(
+        listNotebookIds: () async => const [],
+        rpc: (fn, params) async => {
+          ...response(const []),
+          'mem0': {'included': false, 'note': 'exported through the Lambda route'},
+        },
+        mem0Export: () async => [
+          {'id': 'm1', 'memory': 'User met Ava', 'metadata': {'date': '2023-11-30'}},
+        ],
+      );
+      final export = await service.fetch();
+      expect(export.extra['mem0'], {
+        'included': true,
+        'memories': [
+          {'id': 'm1', 'memory': 'User met Ava', 'metadata': {'date': '2023-11-30'}},
+        ],
+      });
+    });
+
+    test('a failed Mem0 export says so instead of leaving it out silently',
+        () async {
+      final service = JournalExportService(
+        listNotebookIds: () async => const [],
+        rpc: (fn, params) async => response(const []),
+        mem0Export: () async => throw StateError('503'),
+      );
+      final export = await service.fetch();
+      expect(export.extra['mem0'], {
+        'included': false,
+        'note': 'Mem0 memories could not be fetched for this export. Export again to include them.',
+      });
+    });
   });
 }

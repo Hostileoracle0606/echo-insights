@@ -90,6 +90,24 @@ void main() {
           reason: 'ids are the name slugs again, so user_entities merges by id');
     });
 
+    test('the sealed entry carries its turn id (Mem0 erasure), and only with one',
+        () async {
+      final phone = await SealedPhone.create();
+      final change =
+          merge(JournalState.empty(), _turnText, _patch, readableIds: true)
+              .change;
+      final withTurn = await phone.sealer.sealTurn(
+          notebookId: notebookId,
+          requestId: 'r-turn',
+          change: change.withTurnId('turn-7'));
+      final entry = (withTurn.toJson()['entry'] as Map);
+      expect(entry['turnId'], 'turn-7');
+      expect(jsonEncode(entry), isNot(contains('Saturday')));
+      final without = await phone.sealer
+          .sealTurn(notebookId: notebookId, requestId: 'r-none', change: change);
+      expect((without.toJson()['entry'] as Map).containsKey('turnId'), isFalse);
+    });
+
     test('the sealed entry carries readable entity and relation ids, no words',
         () async {
       final phone = await SealedPhone.create();

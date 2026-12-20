@@ -15,6 +15,8 @@ import '../services/extract_graph_service.dart';
 import '../services/fresh_access_token.dart';
 import '../services/memory_control_service.dart';
 import '../services/memory_correction_service.dart';
+import '../services/mem0_memory_service.dart';
+import '../services/mem0_rebuild_service.dart';
 import '../services/memory_fact_service.dart';
 import '../services/model_inputs.dart';
 import '../services/notebook_commit_service.dart';
@@ -119,6 +121,72 @@ final notebookRuntimeServiceProvider = Provider<NotebookRuntimeService>((ref) {
     baseUrl: Env.notebookRuntimeUrl,
     accessTokenProvider: () => _accessToken(client),
   );
+});
+
+/// Mem0 recall for the live memory tool (MEM0_RECALL_ENABLED). The live
+/// tool's budget (3.5 s, name swap included) is enforced by recallMemory; the
+/// service's own timeout is only a backstop.
+final mem0MemoryServiceProvider = Provider<Mem0MemoryService>((ref) {
+  final client = ref.watch(supabaseClientProvider);
+  return Mem0MemoryService(
+    baseUrl: Env.notebookRuntimeUrl,
+    accessTokenProvider: () => _accessToken(client),
+    timeout: const Duration(seconds: 5),
+  );
+});
+
+/// MEM0_RECALL_ENABLED, as a provider so tests can turn it on.
+final mem0RecallEnabledProvider = Provider<bool>((ref) => mem0RecallEnabled);
+
+/// The signed-in user's id, or null.
+final mem0SignedInUserIdProvider = Provider<String?>(
+    (ref) => ref.watch(authProvider).valueOrNull?.id);
+
+/// Calls mem0_recall_status() as the signed-in user.
+final mem0RecallStatusFetchProvider = Provider<Future<Object?> Function()>((ref) {
+  final client = ref.watch(supabaseClientProvider);
+  return () async => client.rpc('mem0_recall_status');
+});
+
+/// True when Mem0 recall is paused for the signed-in user (an erasure at its
+/// attempt cap; see mem0_recall_status). False with the flag off, signed out,
+/// or on any failure. Rebuilt when the user changes, so another account's
+/// state is never shown; auto-disposed, and invalidated when the app resumes
+/// (Mem0PausedNotice), so the notice clears once the erasure is resolved.
+final mem0RecallPausedProvider = FutureProvider.autoDispose<bool>((ref) async {
+  if (!ref.watch(mem0RecallEnabledProvider)) return false;
+  final userId = ref.watch(mem0SignedInUserIdProvider);
+  if (userId == null) return false;
+  final fetch = ref.watch(mem0RecallStatusFetchProvider);
+  try {
+    return mem0RecallPausedFrom(await fetch());
+  } catch (_) {
+    return false;
+  }
+});
+
+/// Skips Mem0 for 60 s after two timeouts in a row (one per app run).
+final mem0BreakerProvider = Provider<Mem0CircuitBreaker>((ref) => Mem0CircuitBreaker());
+
+/// Rebuilds and first-time backfills Mem0 from this phone's journal
+/// (MEM0_RECALL_ENABLED). Pseudonymization happens here, never on the server.
+final mem0RebuildRunnerProvider = Provider<Mem0RebuildRunner>((ref) {
+  final client = ref.watch(supabaseClientProvider);
+  final forgotten = ref.watch(forgetRedactorProvider);
+  final pseudonyms = ref.watch(pseudonymServiceProvider);
+  final runner = Mem0RebuildRunner(Mem0RebuildService(
+    gateway: SupabaseMem0RebuildGateway(client,
+        sealer: ref.watch(graphSealerProvider)),
+    store: FileMem0RebuildStore(),
+    baseUrl: Env.notebookRuntimeUrl,
+    accessTokenProvider: () => _accessToken(client),
+    userId: () => client.auth.currentUser?.id,
+    dehydrateAll: pseudonyms.dehydrateAll,
+    redact: forgotten.redact,
+    ensureRedactorLoaded: forgotten.ensureLoaded,
+  ));
+  ref.onDispose(runner.stop);
+  return runner;
 });
 
 /// Forget on ciphertext (MVP): opens, redacts, reseals and uploads the sealed

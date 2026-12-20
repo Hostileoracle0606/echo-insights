@@ -134,6 +134,10 @@ class ApplyTurnChange extends NotebookChange {
   final FollowUpContent? followUp;
   final AskedQuestionContent? askedQuestion;
 
+  /// The conversation turn this entry comes from. Stored on the entry so
+  /// deleting it can erase that turn's Mem0 memories (tagged by turn id).
+  final String? turnId;
+
   /// LM-94: ids and the time are made on the phone (the server cannot look
   /// inside a sealed row, so it no longer makes them). Null in a change that
   /// has not been through the merge yet; `applyTurnChange` fills them in.
@@ -159,7 +163,10 @@ class ApplyTurnChange extends NotebookChange {
     this.followUpId,
     this.askedQuestionId,
     this.deleteAskedQuestionIds = const [],
+    this.turnId,
   });
+
+  ApplyTurnChange withTurnId(String? turnId) => copyWith(turnId: turnId);
 
   ApplyTurnChange copyWith({
     String? entryText,
@@ -176,6 +183,7 @@ class ApplyTurnChange extends NotebookChange {
     String? followUpId,
     String? askedQuestionId,
     List<String>? deleteAskedQuestionIds,
+    String? turnId,
   }) =>
       ApplyTurnChange(
         entryText: entryText ?? this.entryText,
@@ -192,6 +200,7 @@ class ApplyTurnChange extends NotebookChange {
         askedQuestionId: askedQuestionId ?? this.askedQuestionId,
         deleteAskedQuestionIds:
             deleteAskedQuestionIds ?? this.deleteAskedQuestionIds,
+        turnId: turnId ?? this.turnId,
       );
 
   factory ApplyTurnChange.fromJson(Map<String, dynamic> json) {
@@ -231,6 +240,7 @@ class ApplyTurnChange extends NotebookChange {
       deleteAskedQuestionIds:
           (json['deleteAskedQuestionIds'] as List?)?.cast<String>() ??
               const [],
+      turnId: entry['turnId'] as String?,
     );
   }
 
@@ -243,6 +253,7 @@ class ApplyTurnChange extends NotebookChange {
           'entityIds': entryEntityIds,
           'relationIds': entryRelationIds,
           if (createdAt != null) 'createdAt': createdAt!.toUtc().toIso8601String(),
+          if (turnId != null) 'turnId': turnId,
         },
         // Absent, never null: the server's upsert reads `value->'questions'`,
         // and a JSON null there is not SQL NULL — it raises 22023 inside the

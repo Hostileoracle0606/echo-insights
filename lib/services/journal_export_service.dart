@@ -22,14 +22,21 @@ class JournalExportService {
   final Future<Map<String, dynamic>> Function(Map<String, dynamic> chunk)?
       _unseal;
 
+  /// MP-04: the user's Mem0 memories (GET /v1/memory/export, names
+  /// restored). They fill `export_my_data`'s `mem0` line, which says they are
+  /// exported through the Lambda route. Null when Mem0 is off.
+  final Future<List<Map<String, dynamic>>> Function()? _mem0Export;
+
   const JournalExportService({
     required Future<dynamic> Function(String, Map<String, dynamic>) rpc,
     required Future<List<String>> Function() listNotebookIds,
     this.chunkSize = 10,
     Future<Map<String, dynamic>> Function(Map<String, dynamic> chunk)? unseal,
+    Future<List<Map<String, dynamic>>> Function()? mem0Export,
   }) : _rpc = rpc,
        _listNotebookIds = listNotebookIds,
-       _unseal = unseal;
+       _unseal = unseal,
+       _mem0Export = mem0Export;
 
   final int chunkSize;
 
@@ -66,11 +73,25 @@ class JournalExportService {
     first ??= JournalExport.fromJson(
       await _rpc('export_my_data', const {}) as Map<String, dynamic>,
     );
+    final extra = {...first.extra};
+    final mem0Export = _mem0Export;
+    if (mem0Export != null) {
+      try {
+        extra['mem0'] = {'included': true, 'memories': await mem0Export()};
+      } catch (_) {
+        // Never silently left out (MP-04).
+        extra['mem0'] = {
+          'included': false,
+          'note': 'Mem0 memories could not be fetched for this export. '
+              'Export again to include them.',
+        };
+      }
+    }
     return JournalExport(
       version: first.version,
       exportedAt: first.exportedAt,
       notebooks: notebooks,
-      extra: first.extra,
+      extra: extra,
     );
   }
 

@@ -515,6 +515,9 @@ void main() {
       final acmeId = ((change['entities'] as List).single as Map)['id'];
       expect(acmeId, 'acme');
       expect((change['entry'] as Map)['entityIds'], [acmeId]);
+      // The entry is linked to its turn, so deleting it can erase that
+      // turn's Mem0 memories.
+      expect((change['entry'] as Map)['turnId'], 'turn-1');
       expect(server.revision, 6);
       expect(await journal.loadCheckpoints(_notebook), isEmpty);
     });

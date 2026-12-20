@@ -18,6 +18,8 @@ export type MemoryFact = {
   provenance: typeof FACT_PROVENANCES[number];
   sourceNotebookId: string | null;
   sourceEntryId: string | null;
+  /** set: a total. increment: a change added to the last total (20261218100000). Absent on older rows. */
+  change?: "set" | "increment";
 };
 
 const isDate = (value: unknown) =>
@@ -38,7 +40,8 @@ export function isMemoryFact(value: unknown): value is MemoryFact {
     (f.eventAt === null || isDate(f.eventAt)) && isDate(f.statedAt) &&
     nullableString(f.supersedesFactId) &&
     (FACT_PROVENANCES as readonly unknown[]).includes(f.provenance) &&
-    nullableString(f.sourceNotebookId) && nullableString(f.sourceEntryId);
+    nullableString(f.sourceNotebookId) && nullableString(f.sourceEntryId) &&
+    (f.change === undefined || f.change === "set" || f.change === "increment");
 }
 
 export function isMemoryFactResult(value: unknown): value is { fact: MemoryFact | null } {

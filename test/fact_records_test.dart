@@ -71,6 +71,21 @@ void main() {
         ),
       });
 
+  test('an increment keeps its change type to the saved row; set is the default', () {
+    final patch = GraphPatch.fromJson({
+      'entities': [],
+      'relations': [],
+      'facts': [
+        {'entity': 'Postcards', 'attribute': 'count', 'valueNum': 5, 'status': 'confirmed', 'change': 'increment'},
+        {'entity': 'Postcards', 'attribute': 'count', 'valueNum': 25, 'status': 'confirmed', 'change': 'bogus'},
+      ],
+    });
+    expect(patch.facts.map((f) => f.change), ['increment', 'set']);
+    final rows = factRecords(patch, state: withEntity('postcards', 'Postcards'));
+    expect(rows[0]['change'], 'increment');
+    expect(rows[1].containsKey('change'), isFalse);
+  });
+
   test('facts are keyed by the id of the entity with that name', () {
     final rows = factRecords(
       const GraphPatch(

@@ -386,6 +386,9 @@ class GraphSealer
         // The words stay inside the payload.
         'entityIds': change.entryEntityIds,
         'relationIds': change.entryRelationIds,
+        // An id, not text: deleting this entry erases that turn's Mem0
+        // memories (they are tagged with the turn id).
+        if (change.turnId != null) 'turnId': change.turnId,
       },
       'entities': readable['entities'],
       'relations': readable['relations'],

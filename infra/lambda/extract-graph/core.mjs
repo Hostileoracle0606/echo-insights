@@ -14,6 +14,11 @@
 //   days (see acquireExtraction in index.mjs). That is the decided exception
 //   (spec section 7: kept until the Phase 3 rollout, LM-111, then removed);
 //   until then it must be named wherever the handover is described.
+// - With MEM0_ENABLED (MP-02, off by default) it also adds the turn's text, as
+//   received (stand-ins, forgotten names already redacted on the phone), to
+//   Mem0. Mem0 stores it, readable, in its own `mem0` schema through the
+//   `mem0_app` role, never in Lumen's tables (docs/mvp-known-limitations.md:
+//   Mem0 notes are not encrypted).
 import { createHash, randomUUID } from "node:crypto";
 
 import { guardHandler } from "./safe-log.mjs";
@@ -44,12 +49,12 @@ function jsonResponse(statusCode, body) {
   };
 }
 
-function authorizedUserId(event) {
+export function authorizedUserId(event) {
   const value = event?.requestContext?.authorizer?.lambda?.userId;
   return typeof value === "string" && value.length > 0 ? value : null;
 }
 
-function bearerAuthorization(headers = {}) {
+export function bearerAuthorization(headers = {}) {
   const value = headers.authorization ?? headers.Authorization;
   return typeof value === "string" && /^Bearer\s+\S+/i.test(value) ? value : null;
 }
@@ -179,6 +184,12 @@ function sanitizeFacts(value) {
         !placeholderValues.has(raw.previousValueText.trim().toLowerCase()) &&
         raw.previousValueText.trim().toLowerCase() !== fact.valueText?.toLowerCase()) {
       fact.previousValueText = raw.previousValueText.trim();
+    }
+    // An increment is a numeric change to the last total, never a total itself (event log).
+    if (raw.change === "increment" && fact.valueNum !== undefined && fact.status === "confirmed") {
+      fact.change = "increment";
+      delete fact.previousValueNum;
+      delete fact.previousValueText;
     }
     facts.push(fact);
   }
@@ -435,8 +446,14 @@ export function createExtractGraphHandler({
   now = () => Date.now(),
   newOwnerToken = () => randomUUID(),
   sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
+  // Optional second memory (mem0.mjs createMem0Memory): each newly extracted turn is also added to it.
+  // Started only once the extraction has completed; fail-open and never changes the reply. The reply
+  // waits for it at most mem0WaitMs (a Lambda freezes after it returns, so an unfinished add resumes or
+  // is lost with the container; addTurn is idempotent per turn id, so nothing is added twice).
+  mem0 = null,
+  mem0WaitMs = 8000,
 }) {
-  async function handle(event) {
+  async function handle(event, pending = []) {
     const userId = authorizedUserId(event);
     if (!userId) return jsonResponse(401, { error: "unauthorized" });
 
@@ -599,6 +616,17 @@ export function createExtractGraphHandler({
         }
         const normalizedCompletedPatch = normalizePatch(completion.patch);
         if (completion.status === "completed" && validPatch(normalizedCompletedPatch)) {
+          if (mem0) {
+            // After the extraction completed, so a failed or refused turn adds nothing. The same text the
+            // extractor got: pseudonymized and forget-redacted on the phone (LM-94). Written to Mem0's own
+            // schema through the mem0_app role (mem0-runtime.mjs), never through Supabase REST: this
+            // handler still reads no text from and writes nothing to Lumen's tables.
+            pending.push(
+              Promise.resolve()
+                .then(() => mem0.addTurn({ userId, text: redacted.text, spokenAt: body.spokenAt, notebookId, turnId: body.turnId }))
+                .catch(() => {}),
+            );
+          }
           return jsonResponse(200, { patch: normalizedCompletedPatch });
         }
         if (completion.status === "pending") {
@@ -624,7 +652,25 @@ export function createExtractGraphHandler({
     return jsonResponse(503, { status: "rejected", code: "providerUnavailable" });
   }
 
-  return guardHandler("extract-graph", handle, () =>
+  async function handleSettled(event) {
+    const pending = [];
+    try {
+      return await handle(event, pending);
+    } finally {
+      if (pending.length) {
+        let timer;
+        await Promise.race([
+          Promise.allSettled(pending),
+          new Promise((resolve) => {
+            timer = setTimeout(resolve, mem0WaitMs);
+          }),
+        ]);
+        clearTimeout(timer);
+      }
+    }
+  }
+
+  return guardHandler("extract-graph", handleSettled, () =>
     jsonResponse(503, { status: "rejected", code: "providerUnavailable" }),
   );
 }

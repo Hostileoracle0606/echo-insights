@@ -1,0 +1,967 @@
+{
+  "ios-v2": {
+    "10e09553": {
+      "context": "## Entities\n- Alex (person): Alex's property [mentions: 4]\n- fishing (activity) [mentions: 4]\n- fishing trip (activity): Fishing activity from Illinois [mentions: 3]\n- tree stand (concept): Tree stand setup for deer hunting [mentions: 5]\n- Lake Michigan (place): Lake where the user went on a fishing trip [mentions: 3]\n- largemouth bass (concept): Species caught by the user [mentions: 4]\n## Facts (newest value first; earlier values with when they were true)\n- Largemouth bass catch count: 7 fish (true from 10 Jul 2023, said 11 Dec 2026)\n- Largemouth bass fish caught count: 9 fish (true from 22 Jul 2023, said 11 Dec 2026)\n## Relations\n- Alex --helps--> tree stand\n- Alex --mentioned_with--> Lake Michigan\n- fishing --related_to--> Lake Michigan\n- fishing --related_to--> largemouth bass\n- fishing trip --at--> Lake Michigan\n- fishing trip --caught--> largemouth bass\n- fishing trip --to--> Lake Michigan\n- fishing trip --with_person--> Alex\n- largemouth bass --caught_by--> Alex",
+      "quotes": [
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I've been thinking about trying out some new lures for bass fishing. Do you have any recommendations for lures that are good for catching largemouth bass?"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I was thinking of getting a tree stand for deer hunting this season. Can you tell me what to consider when buying one, and do you have any recommendations for a good beginner stand? Oh, and by the way, I caught 7 largemouth bass on my trip to Lake Michigan with Alex on 7/10 - tha"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I've been getting back into fishing and hunting, and I'm trying to keep track of my gear and experiences. Can you recommend some good apps or tools to help me organize my fishing and hunting trips, like logging my catches and noting what worked well?"
+        }
+      ]
+    },
+    "5c40ec5b": {
+      "context": "## Entities\n- Alex (person): A person the user met at a music festival [mentions: 4]\n- Germany (place): A place Alex is from [mentions: 2]\n- indie rock music (concept): A musical genre Alex and the user bonded over [mentions: 3]\n- cafes or bars (activity): Cafes or bars in Kreuzberg mentioned for meeting Alex [mentions: 1]\n- music festival (event): A music festival where the user met Alex [mentions: 3]\n## Relations\n- Alex --bonded_over--> indie rock music\n- Alex --from--> Germany\n- Alex --likes--> indie rock music\n- Alex --met_at--> cafes or bars\n- Alex --met_at--> music festival\n- Germany --related_to--> music festival",
+      "quotes": [
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm going to ask Alex if he has any favorite indie rock bands or musicians. That way, we can bond over our shared love of music and maybe even attend a concert together when he's in town."
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "Actually, I'm also curious about the music festival where I met Alex. Do you have any recommendations for indie rock bands or musicians I should check out?"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm loving this list! I'm particularly interested in The Particular Sadness of Lemon Cake. I've heard great things about magical realism. Speaking of which, I met this guy Alex from Germany at a music festival a few weeks ago, and we bonded over our shared love of indie rock musi"
+        }
+      ]
+    },
+    "a2f3aa27": {
+      "context": "## Entities\n- followers (concept): Current number of followers the user has on Instagram [mentions: 1]\n- Instagram (organization) [mentions: 4]\n## Facts (newest value first; earlier values with when they were true)\n- Followers count: 1250 people (true from 11 Dec 2026, said 11 Dec 2026)\n## Relations\n- Instagram --has_metric--> followers",
+      "quotes": [
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm actually thinking of trying out Instagram Live more often. Do you have any tips on how to make my live streams more engaging and interactive?"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I've been doing some of these already, like posting regularly and using a consistent aesthetic. It's great to know I'm on the right track. Speaking of which, I'm curious to know if there's a way to see which posts are performing well and which ones aren't. Do you know if Instagra"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm looking to optimize my Instagram content strategy, can you give me some tips on how to increase engagement and grow my audience?"
+        }
+      ]
+    },
+    "c6853660": {
+      "context": "## Entities\n- coffee consumption (activity): Limit of one cup in the morning [mentions: 1]\n- morning coffee limit (concept) [mentions: 2]\n- morning routine (activity): Recurring morning routine to be made more efficient [mentions: 3]\n## Facts (newest value first; earlier values with when they were true)\n- Coffee consumption cups: 1 cups (true from 11 Dec 2026, said 11 Dec 2026)\n- Morning coffee limit limit: 2 cups (true from 11 Dec 2026, said 11 Dec 2026)\n## Relations\n- coffee consumption --part_of--> morning routine",
+      "quotes": [
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I've been trying to make my morning routine more intentional, you know? Instead of just mindlessly scrolling through my phone, I've been trying to use that time to read or catch up on emails or even just sit outside and enjoy the fresh air. It's been really nice, actually. Althou"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm actually thinking of investing in a milk frother to improve my latte game. Do you have any recommendations for a good milk frother that's easy to use and clean?"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm trying to make my morning routine more efficient. Can you give me some tips on how to optimize my coffee brewing method? By the way, I've switched to a darker roast and cut back to just one cup in the morning, which has been really helping me feel more focused."
+        }
+      ]
+    },
+    "0ddfec37": {
+      "context": "## Entities\n- autographed baseballs (other): Autographed baseballs being considered for sale to make room for new additions to the collection [mentions: 2]\n- collection (concept): A collection of sports memorabilia including autographed baseballs [mentions: 4]\n- sports memorabilia resources (concept): Resources for determining the value of autographed baseballs and potentially selling them [mentions: 1]\n## Facts (newest value first; earlier values with when they were true)\n- Autographed baseballs count: 20 items (true from 11 Dec 2026, said 11 Dec 2026)\n## Relations\n- autographed baseballs --part_of--> collection\n- autographed baseballs --related_to--> sports memorabilia resources",
+      "quotes": []
+    },
+    "5831f84d": {
+      "context": "## Entities\n- Crash Course (organization): Educational video series watched by the user [mentions: 4]\n- computer science video (project): Computer science educational video in the Crash Course series [mentions: 1]\n- educational activities (activity): Educational activities tracked by the user [mentions: 1]\n- natural_language_processing (concept): Field of artificial intelligence focused on the interaction between computers and human language [mentions: 5]\n## Facts (newest value first; earlier values with when they were true)\n- Crash Course videos watched: 15 videos (true from 11 Dec 2026, said 11 Dec 2026); earlier: 12 videos (11 Dec 2026 until 11 Dec 2026), 10 videos (11 Dec 2026 until 11 Dec 2026)\n## Relations\n- computer science video --part_of--> Crash Course\n- Crash Course --includes__crash-course--> computer science video\n- Crash Course --part_of--> educational activities\n- educational activities --includes--> Crash Course\n- natural_language_processing --related_to--> Crash Course",
+      "quotes": [
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I've been following your recommendations and I'm making good progress on my AWS and machine learning journey. I've also been continuing to watch Crash Course videos - I just finished my 12th video on computer science!"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm trying to learn more about cloud computing and was wondering if you could recommend some online courses or tutorials on AWS. By the way, I've been keeping track of my educational activities and noticed I've watched a lot of Crash Course videos lately - I've already finished 1"
+        }
+      ]
+    },
+    "59524333": {
+      "context": "## Entities\n- gym (activity): recurring fitness activity usually done on Mondays, Wednesdays, and Fridays [mentions: 2]\n- meeting (event) [mentions: 5]\n- Friday (concept) [mentions: 1]\n- Monday (concept) [mentions: 1]\n## Facts (newest value first; earlier values with when they were true)\n- Gym time: 6:00 pm (true from 11 Dec 2026, said 11 Dec 2026)\n- Meeting time: planned Tuesday afternoon at 2:00 pm (for 11 Dec 2026, said 11 Dec 2026)\n## Relations\n- gym --avoided_for--> meeting\n- gym --occurs_on--> Friday\n- gym --occurs_on--> Monday\n- meeting --before--> gym",
+      "quotes": []
+    },
+    "603deb26": {
+      "context": "## Entities\n- Emma (person) [mentions: 4]\n- Negroni (concept): A type of drink made with gin, vermouth, and Campari [mentions: 6]\n## Facts (newest value first; earlier values with when they were true)\n- Negroni attempts: 10 times (true from 11 Dec 2026, said 11 Dec 2026); earlier: 5 times (11 Dec 2026 until 11 Dec 2026)\n## Relations\n- Negroni --taught_by--> Emma",
+      "quotes": [
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "That's really interesting, I'll definitely try out some of those bitter liqueurs and see how they change the flavor profile of my Negroni. I've been meaning to experiment with a White Negroni, actually. I've heard it's a great way to showcase the gin and bitter liqueur. Do you ha"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "That's really helpful, thanks! I'll definitely try out that lavender syrup recipe and experiment with the cocktails you suggested. By the way, speaking of experimenting with cocktails, I've been trying to perfect my Negroni recipe and I've found that using Hendrick's gin and Carp"
+        }
+      ]
+    },
+    "69fee5aa": {
+      "context": "## Entities\n- coins (concept) [mentions: 6]\n- pre-1920 American coins (concept): Collection of pre-1920 American coins owned by the user [mentions: 2]\n- 1913 Liberty Head nickel (project): A 1913 Liberty Head nickel being collected [mentions: 1]\n- coin collection (activity): coin collection [mentions: 4]\n- Coin Collector's Assistant (project): Software for cataloging coins [mentions: 1]\n## Facts (newest value first; earlier values with when they were true)\n- 1913 Liberty Head nickel manufacture year: 1913 (true from 11 Dec 2026, said 11 Dec 2026)\n- Pre-1920 American coins count: 37 coins (true from 11 Dec 2026, said 11 Dec 2026)\n## Relations\n- 1913 Liberty Head nickel --example_of--> coins\n- coin collection --related_to--> coins\n- Coin Collector's Assistant --used_for--> coins\n- pre-1920 American coins --example_of--> coins\n- pre-1920 American coins --part_of--> coin collection",
+      "quotes": [
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm excited to start organizing and displaying my coins. Do you have any recommendations for coin display cases or albums that can hold all the coins?"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "By the way, I was thinking of organizing my pre-1920 American coins by denomination and mint mark. I have a total of 37 coins in that collection, and I think it would be cool to see them all displayed together. Do you have any tips on how to properly store and display them?"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I've got another question about my coin collection. I've been meaning to get my 1913 Liberty Head nickel appraised, but I'm not sure where to start. Can you recommend any reputable coin appraisal services or experts in the field?"
+        }
+      ]
+    },
+    "7a87bd0c": {
+      "context": "## Entities\n- daily tidying routine (activity): Recurring daily habit for maintaining tidiness [mentions: 5]\n- apartment (place): Living space affected by the tidying routine [mentions: 1]\n- garage (place): A place or property being cleaned out this weekend [mentions: 9]\n- one-touch rule (concept): Strategy or principle for cleaning and tidying up [mentions: 2]\n## Facts (newest value first; earlier values with when they were true)\n- Daily tidying routine duration: 4 weeks (true from 11 Dec 2026, said 11 Dec 2026)\n- Daily tidying routine streak duration: 3 weeks (true from 11 Dec 2026, said 11 Dec 2026)\n## Relations\n- daily tidying routine --takes_place_at--> apartment\n- garage --involves--> daily tidying routine\n- one-touch rule --related_to--> daily tidying routine",
+      "quotes": [
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm planning to keep a variety of cleaning supplies at my workstation, including all-purpose cleaners, disinfectants, dusters, and paper towels. I've also got a few specialized tools like a cordless vacuum and a microfiber mop that I use regularly. As for specific products, I've"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm thinking of turning that space into a little workstation for my daily tidying routine. I've been doing it on the kitchen counter, but it would be nice to have a dedicated area where I can keep all my cleaning supplies and focus on getting things organized. Plus, it'll be a gr"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "That's really helpful, thanks! I think I'll start with purging and categorizing all the items in my garage. Do you have any tips on how to decide what to keep and what to get rid of?"
+        }
+      ]
+    },
+    "9bbe84a2": {
+      "context": "## Entities\n- Apex Legends (project): Apex Legends gameplay and communication [mentions: 7]\n- aim (concept) [mentions: 1]\n- FPS games (concept): first-person shooter video games [mentions: 3]\n- communication (concept) [mentions: 2]\n## Facts (newest value first; earlier values with when they were true)\n- Apex Legends target level: 150 level (true from 11 Dec 2026, said 11 Dec 2026)\n## Relations\n- aim --related_to--> Apex Legends\n- Apex Legends --example_of--> FPS games\n- Apex Legends --genre--> FPS games\n- Apex Legends --involves--> communication",
+      "quotes": [
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm still thinking about getting the Cloud II, but I also want to make sure I'm focusing on my gameplay skills. Speaking of which, do you have any tips for improving my aim in Apex Legends?"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I see what you mean about the surround sound. Yeah, I've heard some similar things about the Cloud II. But I'm still pretty interested in it, especially since it's so comfortable and has a great mic. Do you think the surround sound issue would be a dealbreaker for playing Apex Le"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm leaning towards the HyperX Cloud II, but I've heard some people say that the surround sound can be a bit wonky in some games. Have you heard anything about that?"
+        }
+      ]
+    },
+    "b6019101": {
+      "context": "## Entities\n- films (concept) [mentions: 1]\n- MCU films (concept) [mentions: 3]\n## Facts (newest value first; earlier values with when they were true)\n- Films watched count: 12 films (true from 11 Dec 2026, said 11 Dec 2026)\n- MCU films films watched count: 4 films (true from 11 Dec 2026, said 11 Dec 2026)\n- MCU films watched count: 5 films (true from 11 Dec 2026, said 11 Dec 2026)\n## Relations\n- films --includes--> MCU films",
+      "quotes": [
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I've actually watched 4 MCU films in the last 3 months, and I think Spider-Man: Homecoming would be a great choice for our family movie night. Can you give me some suggestions for snacks and activities that would complement the movie?"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "Can you suggest some MCU films that are suitable for my family movie night as well? I've been on a Marvel binge recently and I'd love to share that with my family."
+        }
+      ]
+    },
+    "ba61f0b9": {
+      "context": "## Entities\n- Rachel (person): User's former manager who leads a team of 10 people [mentions: 3]\n- Rachel's team (organization): A former manager and example of a diverse team with 6 women out of 10 people [mentions: 4]\n## Facts (newest value first; earlier values with when they were true)\n- Rachel's team team size: 10 people (true from 11 Dec 2026, said 11 Dec 2026)\n- Rachel's team women count: 6 people (true from 11 Dec 2026, said 11 Dec 2026)\n## Relations\n- Rachel --leads--> Rachel's team\n- Rachel's team --has_member--> Rachel",
+      "quotes": [
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "Can you tell me more about the specific roles of the 5 women on Rachel's team of 10 people? Are they distributed across different functions, or are they concentrated in certain areas?"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "That's really valuable information. Going back to my former manager Rachel's team, I'm curious to know more about the women on her team. Are there any specific roles or areas where the women are concentrated?"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "That's really helpful! Speaking of diverse teams, I just caught up with my former manager, Rachel, who's now leading a team of 10 people, and I was impressed to learn that half of them are women. Do you think that's a good representation of women in leadership positions in my ind"
+        }
+      ]
+    },
+    "cc5ded98": {
+      "context": "## Entities\n- coding exercises (activity): Coding exercises the user dedicates time to daily [mentions: 9]\n- coding skills (concept): Coding skills the user is trying to improve [mentions: 3]\n- learning journey (concept): The user's ongoing process of acquiring knowledge and skills [mentions: 3]\n- Pluralsight (organization): Pluralsight used for Python tutorials [mentions: 2]\n## Facts (newest value first; earlier values with when they were true)\n- Coding exercises daily time spent: 2 hours (true from 11 Dec 2026, said 11 Dec 2026)\n- Coding exercises time spent: 1 hours/day (true from 11 Dec 2026, said 11 Dec 2026)\n## Relations\n- coding exercises --involves--> coding skills\n- coding exercises --related_to--> learning journey\n- Pluralsight --related_to--> coding exercises",
+      "quotes": [
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "That makes sense. I think I'll focus on building a broad understanding of Python first, and then start exploring data science and machine learning. Do you have any tips on how to approach learning data science and machine learning with Python?"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "That's a lot of resources! I'll definitely check them out. I've been using Pluralsight for my Python tutorials, and I really like their interactive exercises. Do you think it's a good idea to focus on a specific area of Python, like data science or machine learning, or should I t"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I've been dedicating about an hour each day to coding exercises, which has been helpful in making progress. Do you have any recommendations for online resources or courses that can help me improve my Python skills?"
+        }
+      ]
+    },
+    "cf22b7bf": {
+      "context": "## Entities\n- gym (place): Physical facility where the user works out [mentions: 1]\n- cardio days (activity) [mentions: 2]\n## Relations\n- cardio days --performed_at--> gym",
+      "quotes": []
+    },
+    "dfde3500": {
+      "context": "## Entities\n- Juan (person): Colombian tutor named Juan who helps the user with Spanish pronunciation and grammar [mentions: 5]\n- tutor (person): Juan's role as a tutor helping with Spanish pronunciation and grammar [mentions: 1]\n- language exchange class (activity): Language exchange class with Juan meeting every Wednesday evening [mentions: 5]\n- Spanish (concept): Spanish language learning and conversational practice [mentions: 5]\n## Relations\n- Juan --involves--> language exchange class\n- Juan --meets_with--> language exchange class\n- Juan --related_to--> Spanish\n- Juan --teaches--> Spanish\n- language exchange class --with--> Juan",
+      "quotes": [
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I had a language exchange class at a local language school, where I'm paired with a Colombian tutor named Juan. We meet every Wednesday evening, and he helps me with my Spanish pronunciation and grammar while I assist him with his English vocabulary. Now I remember! My language e"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I remember that Juan and I always meet in the evening, and I usually have dinner plans with friends on Thursdays. I'm pretty sure it's not Thursday."
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm trying to remember when I meet with Juan. I know it's a weekday, but I'm not sure which one. Is it Tuesday or Thursday?"
+        }
+      ]
+    },
+    "01493427": {
+      "context": "## Entities\n- collecting (activity): Hobby and activity of collecting items [mentions: 1]\n- postcards (concept): 17 new postcards added to the collection [mentions: 5]\n- photography (activity): Art and practice of taking photographs [mentions: 1]\n- forums and social media groups (concept): Online communities and discussion platforms for collectors [mentions: 2]\n## Facts (newest value first; earlier values with when they were true)\n- Postcards count: 17 items (true from 11 Dec 2026, said 11 Dec 2026)\n## Relations\n- collecting --related_to--> photography\n- forums and social media groups --related_to--> collecting\n- postcards --related_to--> collecting\n- postcards --related_to--> forums and social media groups",
+      "quotes": [
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "Here's the list of my 17 new postcards. I'll fill in the details as much as I can remember:\n\n| Postcard Title/Description | Date | Publisher | Condition | Acquisition Date | Acquisition Source | Unique Identifier |\n| --- | --- | --- | --- | --- | --- | --- |\n| 1920s Paris Postcar"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I didn't know there were so many online communities dedicated to collecting and photography. I'll definitely check some of these out. By the way, speaking of my collection, I was wondering if you could help me generate a list of my postcards? I've added 17 new ones since I starte"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm also trying to connect with other collectors online, do you know any good forums or social media groups dedicated to collecting and photography?"
+        }
+      ]
+    },
+    "031748ae": {
+      "context": "## Entities\n- engineers (person): engineers on the team for whom an outing is being planned [mentions: 4]\n- team outing (event): A team outing being planned [mentions: 13]\n- Rachel (person): Rachel, the manager invited to the team outing [mentions: 1]\n## Facts (newest value first; earlier values with when they were true)\n- Team outing group size: 6 people (true from 11 Dec 2026, said 11 Dec 2026); earlier: 5 people (11 Dec 2026 until 11 Dec 2026), 6 people (11 Dec 2026 until 11 Dec 2026)\n## Relations\n- engineers --has_event--> team outing\n- Rachel --manager_of--> engineers",
+      "quotes": [
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I apologize for the confusion! I lead a team of 4 engineers in my new role as Senior Software Engineer. So, we'll have 4 engineers, plus my manager Rachel, making it a total of 5 people from our team attending the outing."
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'll reach out to Samantha and ask about the Corporate Team Building Package for 6 people. I'll also consider the format and agenda for the team outing, and possibly plan for some structured activities to encourage teamwork and collaboration. By the way, how many engineers do I l"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I think City View Rooftop sounds like a great option. Do you think they have any discounts or packages for corporate teams? Also, by the way, I'm planning to invite my manager Rachel to join us, so we'll be a group of 5 engineers and a manager."
+        }
+      ]
+    },
+    "06db6396": {
+      "context": "## Entities\n- painting (activity) [mentions: 6]\n- painting classes (activity): Painting classes taken by the user [mentions: 2]\n- abstract expressions (concept): Abstract expressions as a theme for painting [mentions: 1]\n- art studio (project): A small art studio the user is considering setting up in their spare bedroom [mentions: 1]\n- galaxy effect using acrylics (concept): A technique for creating a galaxy effect using acrylics [mentions: 1]\n## Facts (newest value first; earlier values with when they were true)\n- Painting classes completed projects count: 5 projects (true from 11 Dec 2026, said 11 Dec 2026); earlier: 4 projects (11 Dec 2026 until 11 Dec 2026)\n## Relations\n- abstract expressions --example_of--> painting\n- art studio --involves--> painting\n- galaxy effect using acrylics --related_to--> painting\n- painting classes --part_of--> painting",
+      "quotes": [
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm thinking of reaching out to @artbylisa, who posted a tutorial on creating a galaxy effect using acrylics. I tried it out last Tuesday evening, and it didn't turn out perfectly, but I'm planning to experiment more with that technique. Would it be okay to share my attempt with"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I've heard that it's also important to sign and date the painting. Do you have any advice on how to do that without detracting from the overall piece?"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm actually working on a painting right now that I think my sister will love - it's a sunset scene. I've completed 4 projects since starting painting classes, and I'm feeling pretty confident about my skills. Do you have any tips on how to properly varnish and protect a painting"
+        }
+      ]
+    },
+    "07741c44": {
+      "context": "## Entities\n- sneakers (concept): Old sneakers the user wants to get rid of [mentions: 9]\n- closet (place): An organization task or space the user needs to organize this weekend [mentions: 4]\n- cobbler (person): A person or place named cobbler the user is asking about for sneaker care [mentions: 2]\n- dress shoes (concept): Old dress shoes the user is planning to donate [mentions: 4]\n## Facts (newest value first; earlier values with when they were true)\n- Dress shoes donation date: Saturday (true from 2 Dec 2023, said 11 Dec 2026)\n## Relations\n- closet --involves--> sneakers\n- closet --organizes--> sneakers\n- cobbler --polishes--> sneakers\n- dress shoes --related_to--> sneakers\n- sneakers --repaired_at--> cobbler",
+      "quotes": [
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm thinking of organizing my closet by type, so all my boots are together, all my sneakers are together, and so on. Do you think that's a good idea?"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm also planning to take inventory of my shoe collection and see what else I can get rid of. I have a feeling I have a few pairs hidden away in my closet that I haven't worn in ages."
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'll definitely take your tips into consideration. I need to get my old sneakers polished and conditioned, so I'll drop them off at the cobbler this weekend."
+        }
+      ]
+    },
+    "0862e8bf_abs": {
+      "context": "## Entities\n- Luna (person): The name of the user's cat. [mentions: 1]\n- cat (other): A cat that the user owns, which has had digestive health issues and is currently taking probiotic supplements recommended by a vet. [mentions: 6]\n- litter box (other): A new litter box with low sides purchased for the cat. [mentions: 2]\n## Relations\n- cat --has_issue_with--> litter box\n- cat --is_named--> Luna\n- cat --uses--> litter box",
+      "quotes": []
+    },
+    "15745da0_abs": {
+      "context": "## Entities\n- vintage cameras (concept): A collection of vintage cameras [mentions: 3]\n- Brownie Hawkeye (concept): A vintage camera model recently added to the collection [mentions: 1]\n## Facts (newest value first; earlier values with when they were true)\n- Vintage cameras count: 17 cameras (true from 11 Dec 2026, said 11 Dec 2026)\n- Vintage cameras duration: 3 months (true from 11 Dec 2026, said 11 Dec 2026)\n## Relations\n- vintage cameras --includes--> Brownie Hawkeye",
+      "quotes": []
+    },
+    "19b5f2b3_abs": {
+      "context": "## Entities\n- South Korea (place) [mentions: 3]\n- Seoul (place) [mentions: 1]\n- Japan (place): Country the user is considering visiting [mentions: 6]\n- Asia (place): Trip being planned by the user [mentions: 3]\n- Demilitarized Zone (place): Demilitarized Zone between North and South Korea [mentions: 1]\n## Facts (newest value first; earlier values with when they were true)\n- Japan trip duration: 2 weeks (true from 11 Dec 2026, said 11 Dec 2026)\n## Relations\n- Asia --after--> Japan\n- Asia --considers_visiting--> Japan\n- Asia --considers_visiting--> South Korea\n- Asia --trip_to--> Japan\n- Demilitarized Zone --located_in--> South Korea\n- Demilitarized Zone --related_to--> South Korea\n- South Korea --contains--> Seoul\n- South Korea --part_of--> Asia",
+      "quotes": []
+    },
+    "29f2956b_abs": {
+      "context": "## Entities\n- guitar practicing (activity) [mentions: 1]\n- guitar (concept) [mentions: 2]\n## Facts (newest value first; earlier values with when they were true)\n- Guitar practicing practice duration: 30 minutes per day (true from 11 Dec 2026, said 11 Dec 2026)\n## Relations\n- guitar practicing --example_of--> guitar",
+      "quotes": []
+    },
+    "bc8a6e93_abs": {
+      "context": "## Entities\n- lemon blueberry cake (project): lemon blueberry cake made for niece's birthday party [mentions: 1]\n- niece's birthday party (event): niece's birthday party event [mentions: 1]\n- lemon-based desserts (concept): lemon-based desserts planned for a dinner party [mentions: 5]\n- sweet blueberries (concept): sweet blueberries flavor in dessert [mentions: 1]\n- tangy lemon (concept): tangy lemon flavor in dessert [mentions: 1]\n## Relations\n- lemon blueberry cake --example_of--> lemon-based desserts\n- lemon blueberry cake --made_for--> niece's birthday party\n- lemon blueberry cake --uses_ingredient--> sweet blueberries\n- lemon blueberry cake --uses_ingredient--> tangy lemon",
+      "quotes": []
+    },
+    "f4f1d8a4_abs": {
+      "context": "## Entities\n- stand mixer (concept): A new stand mixer received as a birthday gift from the user's sister last month [mentions: 2]\n- coffee grinder (concept): A new coffee grinder acquired by the user for coffee experiments [mentions: 1]\n- baking recipes (activity): Baking recipes the user has been experimenting with [mentions: 5]\n- caramel sauce recipe (concept): A caramel sauce recipe involving melting sugar and butter together and adding heavy cream [mentions: 4]\n- caramel pastries (concept): Pastries featuring caramel as a main ingredient [mentions: 4]\n- whisk attachment (concept): A whisk attachment used with the stand mixer when making caramel [mentions: 1]\n## Relations\n- baking recipes --related_to--> caramel pastries\n- caramel sauce recipe --example_of--> baking recipes\n- stand mixer --related_to--> caramel sauce recipe\n- stand mixer --used_for--> caramel pastries\n- whisk attachment --part_of--> stand mixer",
+      "quotes": []
+    },
+    "2311e44b_abs": {
+      "context": "## Entities\n- Sapiens (concept): Book titled Sapiens being read by the user [mentions: 2]\n- non-fiction (concept) [mentions: 1]\n- reading speed (concept) [mentions: 3]\n- non-fiction books (concept) [mentions: 2]\n## Facts (newest value first; earlier values with when they were true)\n- Sapiens reading speed: 15 pages per week (true from 11 Dec 2026, said 11 Dec 2026)\n## Relations\n- non-fiction --related_to--> Sapiens\n- reading speed --reading_speed_for--> Sapiens\n- Sapiens --example_of--> non-fiction books",
+      "quotes": [
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "That's a great calculation, thanks. I think my reading speed is a bit slower than that, especially since I've been reading a mix of dense non-fiction and graphic novels. Can you help me adjust the calculation based on my reading speed? For example, I've been reading \"Sapiens\" at"
+        }
+      ]
+    },
+    "edced276_abs": {
+      "context": "## Entities\n- Hawaii trip (event): A past island-hopping trip to Hawaii [mentions: 2]\n- trip (activity): A trip being planned [mentions: 6]\n- family (person): Friend or companion of the user, mentioned in relation to trips [mentions: 2]\n## Facts (newest value first; earlier values with when they were true)\n- Hawaii trip duration: 10 days (true from 11 Dec 2026, said 11 Dec 2026)\n- Trip duration: 5 days (true from 11 Dec 2026, said 11 Dec 2026)\n- Trip duration: planned 10 days (for 11 Dec 2026, said 11 Dec 2026)\n## Relations\n- family --involved_in--> Hawaii trip\n- Hawaii trip --involves--> family\n- trip --has_event--> Hawaii trip\n- trip --related_to--> family",
+      "quotes": [
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I've always been fascinated by Japan. I've heard the food is amazing and the culture is so unique. What's the best time to visit Japan, and are there any specific festivals or events I should try to catch?"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I think flexibility is a big one for me. With my family, we had to plan everything out for the 10-day so far in advance, and it was hard to make changes on the fly. I'm curious, are there any destinations that are particularly well-suited for solo travel?"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm trying to plan my next trip and I'm having a hard time deciding whether to go solo or with family. Can you help me weigh the pros and cons of each? By the way, I just got back from an amazing island-hopping trip to Hawaii with my family and it got me thinking about this."
+        }
+      ]
+    },
+    "09ba9854_abs": {
+      "context": "## Entities\n- airport (place): Point of origin or reference location [mentions: 7]\n- hotel (place): A booked hotel destination [mentions: 10]\n- taxi (activity): A method of transportation mentioned for the trip [mentions: 2]\n- Tokyo (place): A booked hotel destination [mentions: 3]\n- Narita International Airport (place): An airport serving Tokyo [mentions: 1]\n- train (activity): A method of transportation mentioned as a possibility for the trip [mentions: 5]\n## Facts (newest value first; earlier values with when they were true)\n- Taxi cost: 60 USD (true from 11 Dec 2026, said 11 Dec 2026)\n- Train cost: 10 USD (true from 11 Dec 2026, said 11 Dec 2026)\n## Relations\n- airport --related_to--> hotel\n- airport --travel_from--> Tokyo\n- hotel --located_in--> Tokyo\n- hotel --travel_from--> airport\n- Narita International Airport --related_to--> airport\n- taxi --alternative_to--> train\n- taxi --cost_around--> hotel\n- taxi --related_to--> airport\n- train --related_to--> hotel\n- train --transportation_for--> hotel\n- train --travel_from--> airport",
+      "quotes": [
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "Wait, I think I remember my friend saying something about it being a special deal or something. Maybe it's a discounted ticket or a package deal with the hotel? Do you think that could be the case?"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "No, I'm pretty sure my friend said it's $10 to get from the airport to the hotel by train. Maybe it's a special deal or something? Can you just tell me how to get to my hotel from the airport by train then?"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I was thinking of taking the train from the airport to my hotel, my friend told me it's only around $10."
+        }
+      ]
+    },
+    "0ddfec37_abs": {
+      "context": "## Entities\n- collection (concept) [mentions: 7]\n- 1943 Lincoln Wheat Cent (concept): 1943 Lincoln Wheat Cent with a copper planchet error [mentions: 1]\n- autographed baseballs (concept): Autographed baseballs owned by the user, considered for selling to make room in the collection [mentions: 3]\n- signed baseball (concept) [mentions: 1]\n## Facts (newest value first; earlier values with when they were true)\n- 1943 Lincoln Wheat Cent count: 1 item (true from 11 Dec 2026, said 11 Dec 2026)\n- Autographed baseballs autographed baseball count: 15 ball (true from 11 Dec 2026, said 11 Dec 2026)\n- Autographed baseballs count: 20 items (true from 11 Dec 2026, said 11 Dec 2026)\n## Relations\n- 1943 Lincoln Wheat Cent --adds_to--> collection\n- autographed baseballs --adds_to--> collection\n- autographed baseballs --part_of--> collection\n- signed baseball --part_of--> collection",
+      "quotes": [
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm actually thinking of selling some of my vintage cameras to make room for new additions to my collection. Do you know of any reputable online marketplaces or forums where I can sell my Leica camera and other vintage cameras?"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm looking for some information on Mike Trout's latest stats. Can you tell me his current batting average and how many home runs he has this season? By the way, I just got a signed baseball of his last week and it's a great addition to my collection - that's 15 autographed baseb"
+        }
+      ]
+    }
+  },
+  "ios-v2-trace": [
+    {
+      "questionId": "10e09553",
+      "factsSaved": 2,
+      "lostTurns": []
+    },
+    {
+      "questionId": "5c40ec5b",
+      "factsSaved": 0,
+      "lostTurns": []
+    },
+    {
+      "questionId": "a2f3aa27",
+      "factsSaved": 2,
+      "lostTurns": []
+    },
+    {
+      "questionId": "c6853660",
+      "factsSaved": 3,
+      "lostTurns": []
+    },
+    {
+      "questionId": "0ddfec37",
+      "factsSaved": 3,
+      "lostTurns": []
+    },
+    {
+      "questionId": "5831f84d",
+      "factsSaved": 3,
+      "lostTurns": []
+    },
+    {
+      "questionId": "59524333",
+      "factsSaved": 4,
+      "lostTurns": []
+    },
+    {
+      "questionId": "603deb26",
+      "factsSaved": 3,
+      "lostTurns": []
+    },
+    {
+      "questionId": "69fee5aa",
+      "factsSaved": 4,
+      "lostTurns": []
+    },
+    {
+      "questionId": "7a87bd0c",
+      "factsSaved": 2,
+      "lostTurns": []
+    },
+    {
+      "questionId": "9bbe84a2",
+      "factsSaved": 4,
+      "lostTurns": []
+    },
+    {
+      "questionId": "b6019101",
+      "factsSaved": 3,
+      "lostTurns": []
+    },
+    {
+      "questionId": "ba61f0b9",
+      "factsSaved": 4,
+      "lostTurns": []
+    },
+    {
+      "questionId": "cc5ded98",
+      "factsSaved": 3,
+      "lostTurns": []
+    },
+    {
+      "questionId": "cf22b7bf",
+      "factsSaved": 7,
+      "lostTurns": []
+    },
+    {
+      "questionId": "dfde3500",
+      "factsSaved": 1,
+      "lostTurns": []
+    },
+    {
+      "questionId": "01493427",
+      "factsSaved": 4,
+      "lostTurns": []
+    },
+    {
+      "questionId": "031748ae",
+      "factsSaved": 10,
+      "lostTurns": []
+    },
+    {
+      "questionId": "06db6396",
+      "factsSaved": 5,
+      "lostTurns": []
+    },
+    {
+      "questionId": "07741c44",
+      "factsSaved": 2,
+      "lostTurns": []
+    },
+    {
+      "questionId": "0862e8bf_abs",
+      "factsSaved": 2,
+      "lostTurns": []
+    },
+    {
+      "questionId": "15745da0_abs",
+      "factsSaved": 3,
+      "lostTurns": []
+    },
+    {
+      "questionId": "19b5f2b3_abs",
+      "factsSaved": 1,
+      "lostTurns": []
+    },
+    {
+      "questionId": "29f2956b_abs",
+      "factsSaved": 1,
+      "lostTurns": []
+    },
+    {
+      "questionId": "bc8a6e93_abs",
+      "factsSaved": 0,
+      "lostTurns": []
+    },
+    {
+      "questionId": "f4f1d8a4_abs",
+      "factsSaved": 0,
+      "lostTurns": []
+    },
+    {
+      "questionId": "2311e44b_abs",
+      "factsSaved": 7,
+      "lostTurns": []
+    },
+    {
+      "questionId": "edced276_abs",
+      "factsSaved": 5,
+      "lostTurns": []
+    },
+    {
+      "questionId": "09ba9854_abs",
+      "factsSaved": 5,
+      "lostTurns": []
+    },
+    {
+      "questionId": "0ddfec37_abs",
+      "factsSaved": 3,
+      "lostTurns": []
+    }
+  ],
+  "ios-v3": {
+    "10e09553": {
+      "status": "supported",
+      "answer": "These are the user's own past words that match. Answer from them in your own words.",
+      "quotes": [
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I was thinking of getting a tree stand for deer hunting this season. Can you tell me what to consider when buying one, and do you have any recommendations for a good beginner stand? Oh, and by the way, I caught 7 largemouth bass on my trip to Lake Michigan with Alex on 7/10 - tha"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm planning to fish from Illinois, probably around the Waukegan harbor area. By the way, I'm thinking of using spinnerbaits and plastic worms as lures again, since they worked so well when I was there with Alex on 7/22 - we caught 9 largemouth bass that day."
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm planning to help Alex set up some more tree stands on his property soon. Do you have any recommendations for the best types of deer calls to use during hunting season?"
+        }
+      ]
+    },
+    "5c40ec5b": {
+      "status": "supported",
+      "answer": "These are the user's own past words that match. Answer from them in your own words.",
+      "quotes": [
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm planning a trip to Germany soon and was wondering if you could recommend some indie rock music venues in Berlin. By the way, speaking of Germany, I've got a friend Alex from there who I met at a music festival, and we've met up twice already - he's really cool."
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm loving this list! I'm particularly interested in The Particular Sadness of Lemon Cake. I've heard great things about magical realism. Speaking of which, I met this guy Alex from Germany at a music festival a few weeks ago, and we bonded over our shared love of indie rock musi"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm going to ask Alex if he has any favorite indie rock bands or musicians. That way, we can bond over our shared love of music and maybe even attend a concert together when he's in town."
+        }
+      ]
+    },
+    "a2f3aa27": {
+      "status": "supported",
+      "answer": "Followers follower count: 1250 followers (latest stored, said 11 Dec 2026)."
+    },
+    "c6853660": {
+      "status": "supported",
+      "answer": "Morning coffee limit went from 1 cups to 2 cups: up 1 cups."
+    },
+    "0ddfec37": {
+      "status": "clarification",
+      "answer": "Those values are in different units (ITEMS, BASEBALLS), so I can't combine them."
+    },
+    "5831f84d": {
+      "status": "supported",
+      "answer": "Crash Course videos watched 15 videos + Crash Course videos watched count 12 videos = 27 VIDEOS."
+    },
+    "59524333": {
+      "status": "supported",
+      "answer": "These are the user's own past words that match. Answer from them in your own words.",
+      "quotes": [
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I think Tuesday afternoon at 2:00 pm could work well. I need to make sure I'm done with the meeting before I head to the gym, which is usually at 6:00 pm."
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm pretty flexible, but I do have a few commitments already. I usually go to the gym on Mondays, Wednesdays, and Fridays, so I'd prefer to avoid scheduling the meeting during those times. How about we focus on Tuesday or Thursday?"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'll send the email with the file link and a brief note. Do you think I should also confirm the meeting details, like the time and date, in the email?"
+        }
+      ]
+    },
+    "603deb26": {
+      "status": "supported",
+      "answer": "Negroni attempt count 5 times + Negroni attempts 10 times = 15 TIMES."
+    },
+    "69fee5aa": {
+      "status": "supported",
+      "answer": "Pre-1920 American coins total count: 37 coins (latest stored, said 11 Dec 2026)."
+    },
+    "7a87bd0c": {
+      "status": "supported",
+      "answer": "Daily tidying routine duration 4 weeks + tidying routine duration 3 weeks = 7 WEEKS."
+    },
+    "9bbe84a2": {
+      "status": "supported",
+      "answer": "Apex Legends target level before that: 100 level (said 11 Dec 2026)."
+    },
+    "b6019101": {
+      "status": "supported",
+      "answer": "MCU films films watched 5 films + films films watched 12 films = 17 FILMS."
+    },
+    "ba61f0b9": {
+      "status": "clarification",
+      "answer": "Those values are in different units (PEOPLE, %), so I can't combine them."
+    },
+    "cc5ded98": {
+      "status": "supported",
+      "answer": "These are the user's own past words that match. Answer from them in your own words.",
+      "quotes": [
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm looking for resources that can help me with problem-solving and coding challenges, especially in Python. Do you have any recommendations for platforms or websites that can provide me with a wide range of coding challenges and exercises?"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm trying to improve my coding skills and I was wondering if you could recommend some resources for learning data structures and algorithms. By the way, I've been dedicating about two hours each day to coding exercises and I'm excited to see progress in my skills over the next f"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'll keep that in mind. I'm excited to dive deeper into data science and machine learning with Python. Thanks for the tips and resources!"
+        }
+      ]
+    },
+    "cf22b7bf": {
+      "status": "clarification",
+      "answer": "I only have one value stored for that, so there is no earlier one."
+    },
+    "dfde3500": {
+      "status": "supported",
+      "answer": "These are the user's own past words that match. Answer from them in your own words.",
+      "quotes": [
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I had a language exchange class at a local language school, where I'm paired with a Colombian tutor named Juan. We meet every Wednesday evening, and he helps me with my Spanish pronunciation and grammar while I assist him with his English vocabulary. Now I remember! My language e"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I remember Juan mentioned that we're meeting this week to practice some conversational dialogues. Do you think you could give me some tips on how to improve my conversational flow in Spanish?"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm trying to remember when I meet with Juan. I know it's a weekday, but I'm not sure which one. Is it Tuesday or Thursday?"
+        }
+      ]
+    },
+    "01493427": {
+      "status": "supported",
+      "answer": "Postcards count: 17 pieces (latest stored, said 11 Dec 2026)."
+    },
+    "031748ae": {
+      "status": "supported",
+      "answer": "Engineers group size: 4 people (latest stored, said 11 Dec 2026)."
+    },
+    "06db6396": {
+      "status": "supported",
+      "answer": "Painting classes completed projects count: 5 projects (latest stored, said 11 Dec 2026)."
+    },
+    "07741c44": {
+      "status": "supported",
+      "answer": "These are the user's own past words that match. Answer from them in your own words.",
+      "quotes": [
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm thinking of organizing my closet by type, so all my boots are together, all my sneakers are together, and so on. Do you think that's a good idea?"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm thinking of getting a new pair of sandals with better quality straps. Can you recommend some good brands or stores that offer durable sandals? By the way, I need to organize my closet this weekend, and I'm looking forward to storing my old sneakers in a shoe rack, they're cur"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'll definitely check out those brands and stores. Do you have any suggestions for a good cobbler to get my old sneakers polished and conditioned?"
+        }
+      ]
+    },
+    "0862e8bf_abs": {
+      "status": "supported",
+      "answer": "These are the user's own past words that match. Answer from them in your own words.",
+      "quotes": [
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "By the way, my cat's name is Luna, and she's been such a sweetie throughout all the changes we've been making to her environment. I'm just glad I can provide her with a happy and healthy home."
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I've actually already started giving my cat a probiotic supplement, and it seems to be helping. The vet recommended it to me during a follow-up appointment we had on January 15th. By the way, do you have any recommendations for good cat litter that's easy to clean and odor-free?"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I've been meaning to get my cat microchipped for a while now, especially since we've been having some issues with our front door not closing properly and I've been worried about her getting out."
+        }
+      ]
+    },
+    "15745da0_abs": {
+      "status": "supported",
+      "answer": "These are the user's own past words that match. Answer from them in your own words.",
+      "quotes": [
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm also curious about the best way to display my cameras. I recently organized my collection and have 17 cameras now, including the new Brownie Hawkeye I got last week. I've got them on a shelf, but I'm not sure if that's the best way to show them off."
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I've been collecting vintage cameras for three months now, and I've already amassed a pretty impressive collection. Do you have any advice on how to keep my cameras organized and easily accessible for maintenance and cleaning?"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm looking for some advice on how to properly store and maintain my growing collection of vintage cameras. Do you have any tips on how to keep them in good condition and prevent damage?"
+        }
+      ]
+    },
+    "19b5f2b3_abs": {
+      "status": "supported",
+      "answer": "These are the user's own past words that match. Answer from them in your own words.",
+      "quotes": [
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm actually thinking of visiting South Korea. I've heard great things about Seoul and the food there. Do you have any recommendations for must-try dishes or restaurants in Seoul?"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm thinking of visiting the Demilitarized Zone (DMZ) between North and South Korea. Do you have any recommendations for guided tours or attractions in the area?"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm actually considering visiting other parts of Asia after Japan. Do you have any recommendations for must-see destinations in Asia?"
+        }
+      ]
+    },
+    "29f2956b_abs": {
+      "status": "supported",
+      "answer": "These are the user's own past words that match. Answer from them in your own words.",
+      "quotes": [
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm looking to improve my guitar playing and was wondering if you could recommend some online resources for learning more about music theory and fingerpicking techniques. By the way, I've been practicing guitar for 30 minutes daily, and it's been helping me progress nicely."
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm thinking of upgrading my guitar setup and was wondering if you could recommend some online resources for learning about guitar amplifiers and effects pedals? I've been reading about the history of the electric guitar and I'm fascinated by the evolution of guitar gear."
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm also interested in learning more about jazz music, especially saxophone. Can you recommend some online resources for learning jazz theory and improvisation?"
+        }
+      ]
+    },
+    "bc8a6e93_abs": {
+      "status": "supported",
+      "answer": "These are the user's own past words that match. Answer from them in your own words.",
+      "quotes": [
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "That's really helpful, thanks! I've actually had a lot of success with lemon-based desserts in the past - I recently made a lemon blueberry cake for my niece's birthday party and it was a huge hit. I was a bit nervous about how it would turn out, but the combination of the tangy"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "That's really helpful, thanks! I've been experimenting with different types of flour lately, and I've been wondering if there's a particular type of flour that's best suited for lemon-based desserts. Would bread flour or all-purpose flour work better for a lemon cake or tart crus"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I've had a lot of success with honey in lemon desserts, and I think it's because of the way the flavors complement each other. The rich, caramel-like flavor of the honey pairs really well with the brightness of the lemon. I've also found that using honey in combination with other"
+        }
+      ]
+    },
+    "f4f1d8a4_abs": {
+      "status": "supported",
+      "answer": "These are the user's own past words that match. Answer from them in your own words.",
+      "quotes": [
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I actually got my new stand mixer as a birthday gift from my sister last month, and it's been a game-changer for making caramel. I've been using a recipe that involves melting sugar and butter together, then slowly adding heavy cream to create a smooth caramel sauce. It's worked"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I usually use the whisk attachment when making caramel, I find it helps to incorporate the cream more evenly. I haven't tried using different types of sugar yet, but that's a great idea - I'll have to experiment with that soon. As for using the caramel sauce, I've been using it m"
+        },
+        {
+          "when": "Thu, Dec 10 (today)",
+          "text": "I'm more of a DIY coffee enthusiast, and I've been experimenting with different coffee recipes at home. I recently got a new coffee grinder and a milk frother, so I've been having fun trying out different coffee drinks and flavor combinations. I've also been thinking of starting"
+        }
+      ]
+    },
+    "2311e44b_abs": {
+      "status": "clarification",
+      "answer": "Those values are in different units (PAGES, PAGES/WEEK), so I can't combine them."
+    },
+    "edced276_abs": {
+      "status": "supported",
+      "answer": "Hawaii duration: 10 days (latest stored, said 11 Dec 2026)."
+    },
+    "09ba9854_abs": {
+      "status": "supported",
+      "answer": "Train cost 10 USD + taxi cost 60 USD = 70 USD."
+    },
+    "0ddfec37_abs": {
+      "status": "supported",
+      "answer": "Error coins count 1 items + autographed baseballs count 20 items = 21 ITEMS."
+    }
+  },
+  "ios-v3-trace": [
+    {
+      "questionId": "10e09553",
+      "factsSaved": 2,
+      "lostTurns": []
+    },
+    {
+      "questionId": "5c40ec5b",
+      "factsSaved": 0,
+      "lostTurns": []
+    },
+    {
+      "questionId": "a2f3aa27",
+      "factsSaved": 2,
+      "lostTurns": []
+    },
+    {
+      "questionId": "c6853660",
+      "factsSaved": 3,
+      "lostTurns": []
+    },
+    {
+      "questionId": "0ddfec37",
+      "factsSaved": 3,
+      "lostTurns": []
+    },
+    {
+      "questionId": "5831f84d",
+      "factsSaved": 3,
+      "lostTurns": []
+    },
+    {
+      "questionId": "59524333",
+      "factsSaved": 2,
+      "lostTurns": []
+    },
+    {
+      "questionId": "603deb26",
+      "factsSaved": 2,
+      "lostTurns": []
+    },
+    {
+      "questionId": "69fee5aa",
+      "factsSaved": 2,
+      "lostTurns": []
+    },
+    {
+      "questionId": "7a87bd0c",
+      "factsSaved": 2,
+      "lostTurns": []
+    },
+    {
+      "questionId": "9bbe84a2",
+      "factsSaved": 4,
+      "lostTurns": []
+    },
+    {
+      "questionId": "b6019101",
+      "factsSaved": 3,
+      "lostTurns": []
+    },
+    {
+      "questionId": "ba61f0b9",
+      "factsSaved": 5,
+      "lostTurns": []
+    },
+    {
+      "questionId": "cc5ded98",
+      "factsSaved": 2,
+      "lostTurns": []
+    },
+    {
+      "questionId": "cf22b7bf",
+      "factsSaved": 5,
+      "lostTurns": []
+    },
+    {
+      "questionId": "dfde3500",
+      "factsSaved": 3,
+      "lostTurns": []
+    },
+    {
+      "questionId": "01493427",
+      "factsSaved": 4,
+      "lostTurns": []
+    },
+    {
+      "questionId": "031748ae",
+      "factsSaved": 11,
+      "lostTurns": []
+    },
+    {
+      "questionId": "06db6396",
+      "factsSaved": 4,
+      "lostTurns": []
+    },
+    {
+      "questionId": "07741c44",
+      "factsSaved": 0,
+      "lostTurns": []
+    },
+    {
+      "questionId": "0862e8bf_abs",
+      "factsSaved": 1,
+      "lostTurns": []
+    },
+    {
+      "questionId": "15745da0_abs",
+      "factsSaved": 4,
+      "lostTurns": []
+    },
+    {
+      "questionId": "19b5f2b3_abs",
+      "factsSaved": 1,
+      "lostTurns": []
+    },
+    {
+      "questionId": "29f2956b_abs",
+      "factsSaved": 1,
+      "lostTurns": []
+    },
+    {
+      "questionId": "bc8a6e93_abs",
+      "factsSaved": 0,
+      "lostTurns": []
+    },
+    {
+      "questionId": "f4f1d8a4_abs",
+      "factsSaved": 1,
+      "lostTurns": []
+    },
+    {
+      "questionId": "2311e44b_abs",
+      "factsSaved": 8,
+      "lostTurns": []
+    },
+    {
+      "questionId": "edced276_abs",
+      "factsSaved": 6,
+      "lostTurns": []
+    },
+    {
+      "questionId": "09ba9854_abs",
+      "factsSaved": 5,
+      "lostTurns": []
+    },
+    {
+      "questionId": "0ddfec37_abs",
+      "factsSaved": 3,
+      "lostTurns": []
+    }
+  ]
+}

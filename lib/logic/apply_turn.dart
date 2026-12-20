@@ -441,6 +441,7 @@ AppliedTurn applyTurnChange({
     followUpId: followUpId,
     askedQuestionId: askedId,
     deleteAskedQuestionIds: deleteAsked,
+    turnId: change.turnId,
   );
 
   validate(

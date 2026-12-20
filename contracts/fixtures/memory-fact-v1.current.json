@@ -12,6 +12,7 @@
     "supersedesFactId": "0b1c2d3e-4f50-4617-8899-aabbccddeeff",
     "provenance": "extracted",
     "sourceNotebookId": "33333333-3333-3333-3333-333333333333",
-    "sourceEntryId": "55555555-5555-5555-5555-555555555555"
+    "sourceEntryId": "55555555-5555-5555-5555-555555555555",
+    "change": "set"
   }
 }

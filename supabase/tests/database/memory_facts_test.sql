@@ -93,7 +93,7 @@ select is(public.get_memory_fact('savings-goal', 'amount') -> 'fact' ->> 'valueN
   'current is the latest confirmed value');
 select is(
   (select array_agg(k order by k) from jsonb_object_keys(public.get_memory_fact('savings-goal', 'amount') -> 'fact') k),
-  array['attribute','entityId','eventAt','id','provenance','sourceEntryId','sourceNotebookId',
+  array['attribute','change','entityId','eventAt','id','provenance','sourceEntryId','sourceNotebookId',
         'statedAt','status','supersedesFactId','unit','valueNum','valueText'],
   'a fact has exactly the fields of contracts/memory-fact-v1.schema.json');
 select is(public.get_memory_fact('savings-goal', 'AMOUNT') -> 'fact' ->> 'valueNum', '8000',

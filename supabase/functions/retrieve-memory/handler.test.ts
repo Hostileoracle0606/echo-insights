@@ -490,3 +490,36 @@ Deno.test("user scope with no close match returns empty memory", async () => {
   assertEquals(res.body.context, "");
   assertEquals(res.body.quotes, []);
 });
+
+const fact = (id: string, valueNum: number, at: string) => ({
+  id, entityId: "priya", attribute: "postcard_count", valueNum, valueText: null, unit: null,
+  status: "confirmed", eventAt: at, statedAt: at, supersedesFactId: null, provenance: "extracted",
+  sourceNotebookId: "nb-b", sourceEntryId: null,
+});
+
+Deno.test("user-scope v2 context carries the selected entities' facts: newest value, then earlier with when", async () => {
+  const h = harness({
+    ...userScopeRpcs,
+    get_entity_fact_history: () => ({
+      data: [fact("f1", 17, "2023-08-11T00:00:00Z"), fact("f2", 25, "2023-11-30T00:00:00Z")],
+      error: null,
+    }),
+  });
+  const res = await h.call({ query: "Priya", notebookId: OPEN_NB, scope: "user" });
+
+  assertEquals(res.status, 200);
+  assert(isRetrieveMemoryResponseV2(res.body));
+  assert(res.body.context.includes(
+    "- Priya postcard count: 25 (true from 30 Nov 2023, said 30 Nov 2023); earlier: 17 (11 Aug 2023 until 30 Nov 2023)",
+  ), res.body.context);
+});
+
+Deno.test("user-scope v2 answers from the graph alone when the fact read fails", async () => {
+  const h = harness(userScopeRpcs); // no get_entity_fact_history fake: the rpc errors
+  const res = await h.call({ query: "Priya", notebookId: OPEN_NB, scope: "user" });
+
+  assertEquals(res.status, 200);
+  assert(isRetrieveMemoryResponseV2(res.body));
+  assert(res.body.context.includes("Priya (person)"));
+  assert(!res.body.context.includes("## Facts"));
+});

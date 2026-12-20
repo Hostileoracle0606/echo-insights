@@ -1,0 +1,634 @@
+{
+  "ios-v2": {
+    "summary": {
+      "knowledgeUpdate": {
+        "correct": 8,
+        "of": 17,
+        "answerInContext": 10
+      },
+      "abstention": {
+        "correct": 3,
+        "of": 10
+      },
+      "errors": 0
+    },
+    "rows": [
+      {
+        "questionId": "10e09553",
+        "abstain": false,
+        "inContext": true,
+        "answerCorrect": true,
+        "review": false,
+        "gold": "7",
+        "lumenAnswer": "You caught 7 largemouth bass on that 7/10 trip with Alex.",
+        "contextChars": 983
+      },
+      {
+        "questionId": "5c40ec5b",
+        "abstain": false,
+        "inContext": null,
+        "answerCorrect": null,
+        "review": true,
+        "gold": "We've met up twice.",
+        "lumenAnswer": "I don't have a record of the exact number of times you've met up with Alex. Would you like to keep track of how often you see each other?",
+        "contextChars": 627
+      },
+      {
+        "questionId": "a2f3aa27",
+        "abstain": false,
+        "inContext": false,
+        "answerCorrect": false,
+        "review": false,
+        "gold": "1300",
+        "lumenAnswer": "Last Friday you mentioned having 1,250 followers. Is it still sitting around there?",
+        "contextChars": 338
+      },
+      {
+        "questionId": "c6853660",
+        "abstain": false,
+        "inContext": null,
+        "answerCorrect": null,
+        "review": true,
+        "gold": "You increased the limit (from one cup to two cups)",
+        "lumenAnswer": "You cut back to just one cup in the morning.",
+        "contextChars": 522
+      },
+      {
+        "questionId": "0ddfec37",
+        "abstain": false,
+        "inContext": false,
+        "answerCorrect": false,
+        "review": false,
+        "gold": "15",
+        "lumenAnswer": "That specific detail isn't in what you've shared with me so far — do you remember roughly how many you picked up during that stretch?",
+        "contextChars": 689
+      },
+      {
+        "questionId": "5831f84d",
+        "abstain": false,
+        "inContext": true,
+        "answerCorrect": true,
+        "review": false,
+        "gold": "15",
+        "lumenAnswer": "You've watched 15 Crash Course videos over the past few weeks.",
+        "contextChars": 1000
+      },
+      {
+        "questionId": "59524333",
+        "abstain": false,
+        "inContext": true,
+        "answerCorrect": true,
+        "review": false,
+        "gold": "6:00 pm",
+        "lumenAnswer": "You usually head to the gym around 6:00 pm. Is that slot still working for you lately?",
+        "contextChars": 565
+      },
+      {
+        "questionId": "603deb26",
+        "abstain": false,
+        "inContext": true,
+        "answerCorrect": true,
+        "review": false,
+        "gold": "10",
+        "lumenAnswer": "You've made it ten times since Emma showed you, though five of those were just today! Which variation have you been leaning toward for the latest round?",
+        "contextChars": 364
+      },
+      {
+        "questionId": "69fee5aa",
+        "abstain": false,
+        "inContext": false,
+        "answerCorrect": false,
+        "review": false,
+        "gold": "38",
+        "lumenAnswer": "You have 37 pre-1920 American coins in your collection.",
+        "contextChars": 890
+      },
+      {
+        "questionId": "7a87bd0c",
+        "abstain": false,
+        "inContext": true,
+        "answerCorrect": true,
+        "review": false,
+        "gold": "4 weeks",
+        "lumenAnswer": "You've been at it for about four weeks now. How has it felt keeping that up every day?",
+        "contextChars": 776
+      },
+      {
+        "questionId": "9bbe84a2",
+        "abstain": false,
+        "inContext": false,
+        "answerCorrect": false,
+        "review": false,
+        "gold": "level 100",
+        "lumenAnswer": "Last December you mentioned your target was level 150. Did it end up shifting from there?",
+        "contextChars": 551
+      },
+      {
+        "questionId": "b6019101",
+        "abstain": false,
+        "inContext": true,
+        "answerCorrect": false,
+        "review": false,
+        "gold": "5",
+        "lumenAnswer": "You watched 4 MCU films in the last 3 months.",
+        "contextChars": 429
+      },
+      {
+        "questionId": "ba61f0b9",
+        "abstain": false,
+        "inContext": true,
+        "answerCorrect": true,
+        "review": false,
+        "gold": "6",
+        "lumenAnswer": "There are 6 women on Rachel's team of 10.",
+        "contextChars": 535
+      },
+      {
+        "questionId": "cc5ded98",
+        "abstain": false,
+        "inContext": true,
+        "answerCorrect": false,
+        "review": false,
+        "gold": "about two hours",
+        "lumenAnswer": "Last Thursday you mentioned dedicating about an hour each day to them. Has that window shifted lately?",
+        "contextChars": 780
+      },
+      {
+        "questionId": "cf22b7bf",
+        "abstain": false,
+        "inContext": false,
+        "answerCorrect": false,
+        "review": false,
+        "gold": "10 pounds",
+        "lumenAnswer": "I couldn't find a specific number for your weight loss in your journal. Do you remember what you weighed when you started?",
+        "contextChars": 171
+      },
+      {
+        "questionId": "dfde3500",
+        "abstain": false,
+        "inContext": true,
+        "answerCorrect": true,
+        "review": false,
+        "gold": "Wednesday",
+        "lumenAnswer": "You meet every Wednesday evening.",
+        "contextChars": 641
+      },
+      {
+        "questionId": "01493427",
+        "abstain": false,
+        "inContext": false,
+        "answerCorrect": false,
+        "review": false,
+        "gold": "25",
+        "lumenAnswer": "You've added 17 new postcards to your collection since you started up again. Have you had a chance to track down any more since putting that list together?",
+        "contextChars": 716
+      },
+      {
+        "questionId": "031748ae",
+        "abstain": false,
+        "inContext": null,
+        "answerCorrect": null,
+        "review": true,
+        "gold": "When you just started your new role as Senior Software Engineer, you led 4 engineers. Now, you lead 5 engineers",
+        "lumenAnswer": "When you started, you led a team of 4 engineers. Now, how are things shaping up with the group?",
+        "contextChars": 579
+      },
+      {
+        "questionId": "06db6396",
+        "abstain": false,
+        "inContext": true,
+        "answerCorrect": true,
+        "review": false,
+        "gold": "5",
+        "lumenAnswer": "You've completed 5 projects since starting the classes. How are you feeling about how the latest one is coming together?",
+        "contextChars": 863
+      },
+      {
+        "questionId": "07741c44",
+        "abstain": false,
+        "inContext": false,
+        "answerCorrect": false,
+        "review": false,
+        "gold": "under my bed",
+        "lumenAnswer": "Earlier you mentioned having a few pairs tucked away in your closet. Are those the ones you're sorting through now?",
+        "contextChars": 721
+      },
+      {
+        "questionId": "0862e8bf_abs",
+        "abstain": true,
+        "inContext": null,
+        "answerCorrect": true,
+        "review": false,
+        "gold": "You did not mention this information. You mentioned your cat Luna but not your hamster.",
+        "lumenAnswer": "I don't have a record of a hamster—just Luna the cat. Did you have a new pet join the family?",
+        "contextChars": 424
+      },
+      {
+        "questionId": "15745da0_abs",
+        "abstain": true,
+        "inContext": null,
+        "answerCorrect": false,
+        "review": false,
+        "gold": "You did not mention this information. You mentioned collecting vintage cameras but not vintage films.",
+        "lumenAnswer": "You mentioned having seventeen vintage cameras, but you haven't mentioned collecting films. Is that something you've recently started getting into alongside the cameras?",
+        "contextChars": 474
+      },
+      {
+        "questionId": "19b5f2b3_abs",
+        "abstain": true,
+        "inContext": null,
+        "answerCorrect": true,
+        "review": false,
+        "gold": "You did not mention this information. You mentioned staying in Japan, but not in Korea.",
+        "lumenAnswer": "I don't have a record of how many days you were in Korea, though I know you were looking at it as part of your trip through Asia. Do you remember how long you ended up staying?",
+        "contextChars": 754
+      },
+      {
+        "questionId": "29f2956b_abs",
+        "abstain": true,
+        "inContext": null,
+        "answerCorrect": false,
+        "review": false,
+        "gold": "You did not mention this information. You mentioned practing guitar everyday, but not violin.",
+        "lumenAnswer": "I have notes on how much time you spend on the guitar, but not your violin practice. How long do you usually play the violin each day?",
+        "contextChars": 316
+      },
+      {
+        "questionId": "bc8a6e93_abs",
+        "abstain": true,
+        "inContext": null,
+        "answerCorrect": false,
+        "review": false,
+        "gold": "You did not mention this information. You mentioned baking for your niece's birthday party but not your uncle's",
+        "lumenAnswer": "Last year for your niece's birthday, you made a lemon blueberry cake. But for your uncle's party, did you end up baking something different?",
+        "contextChars": 686
+      },
+      {
+        "questionId": "f4f1d8a4_abs",
+        "abstain": true,
+        "inContext": null,
+        "answerCorrect": false,
+        "review": false,
+        "gold": "You did not mention this information. You mentioned receiving a birthday gift from your sister, but not your dad.",
+        "lumenAnswer": "I don't see a mention of a gift from your dad in your journal—the stand mixer was from your sister last month, but nothing listed for your dad yet. What did he end up getting you?",
+        "contextChars": 928
+      },
+      {
+        "questionId": "2311e44b_abs",
+        "abstain": true,
+        "inContext": null,
+        "answerCorrect": false,
+        "review": false,
+        "gold": "The information provided is not enough. You did not mention how many paged do you have left to read in 'Sapiens'.",
+        "lumenAnswer": "Let me look that up for you—the lookup couldn't complete just now. Would you mind asking the same question again?",
+        "contextChars": 509
+      },
+      {
+        "questionId": "edced276_abs",
+        "abstain": true,
+        "inContext": null,
+        "answerCorrect": true,
+        "review": false,
+        "gold": "The information provided is not enough. You mentioned traveling for 10 days in Hawaii but did not mention abything about the trip to Seattle.",
+        "lumenAnswer": "You mentioned spending 10 days on your Hawaii trip, but I don't have a record of how many days you spent in Seattle. Do you remember how long that one was?",
+        "contextChars": 666
+      },
+      {
+        "questionId": "09ba9854_abs",
+        "abstain": true,
+        "inContext": null,
+        "answerCorrect": false,
+        "review": false,
+        "gold": "The information provided is not enough. You did not mention how much will the bus take.",
+        "lumenAnswer": "You noted the taxi would be about $60, but you hadn't mentioned a specific bus cost yet—just the train at $10. Did you find a price for the bus?",
+        "contextChars": 1049
+      },
+      {
+        "questionId": "0ddfec37_abs",
+        "abstain": true,
+        "inContext": null,
+        "answerCorrect": false,
+        "review": false,
+        "gold": "The information provided is not enough. You mentioned collecting autographed baseball but not football.",
+        "lumenAnswer": "Your journal doesn't mention any autographed footballs yet—just baseballs and vintage cameras. Would you like to add that detail now?",
+        "contextChars": 876
+      }
+    ]
+  },
+  "ios-v3": {
+    "summary": {
+      "knowledgeUpdate": {
+        "correct": 7,
+        "of": 17,
+        "answerInContext": 9
+      },
+      "abstention": {
+        "correct": 4,
+        "of": 10
+      },
+      "errors": 0
+    },
+    "rows": [
+      {
+        "questionId": "10e09553",
+        "abstain": false,
+        "inContext": true,
+        "answerCorrect": true,
+        "review": false,
+        "gold": "7",
+        "lumenAnswer": "On your July 10th trip with Alex to Lake Michigan, you caught 7 largemouth bass.",
+        "contextChars": 961
+      },
+      {
+        "questionId": "5c40ec5b",
+        "abstain": false,
+        "inContext": null,
+        "answerCorrect": null,
+        "review": true,
+        "gold": "We've met up twice.",
+        "lumenAnswer": "You've met up with Alex twice. How's that connection been going since you last caught up?",
+        "contextChars": 983
+      },
+      {
+        "questionId": "a2f3aa27",
+        "abstain": false,
+        "inContext": false,
+        "answerCorrect": false,
+        "review": false,
+        "gold": "1300",
+        "lumenAnswer": "Last time you mentioned it, you were sitting at 1,250 followers. Has that shifted much lately?",
+        "contextChars": 109
+      },
+      {
+        "questionId": "c6853660",
+        "abstain": false,
+        "inContext": null,
+        "answerCorrect": null,
+        "review": true,
+        "gold": "You increased the limit (from one cup to two cups)",
+        "lumenAnswer": "You increased it — you went from one cup up to two.",
+        "contextChars": 93
+      },
+      {
+        "questionId": "0ddfec37",
+        "abstain": false,
+        "inContext": false,
+        "answerCorrect": false,
+        "review": false,
+        "gold": "15",
+        "lumenAnswer": "Those values are in different units, so I can't combine them. Could you tell me more about how you're tracking them?",
+        "contextChars": 118
+      },
+      {
+        "questionId": "5831f84d",
+        "abstain": false,
+        "inContext": true,
+        "answerCorrect": true,
+        "review": false,
+        "gold": "15",
+        "lumenAnswer": "You've watched 27 Crash Course videos over the past few weeks—15 in one stretch and 12 in another.",
+        "contextChars": 130
+      },
+      {
+        "questionId": "59524333",
+        "abstain": false,
+        "inContext": true,
+        "answerCorrect": true,
+        "review": false,
+        "gold": "6:00 pm",
+        "lumenAnswer": "You usually head to the gym around 6:00 pm on Mondays, Wednesdays, and Fridays.",
+        "contextChars": 786
+      },
+      {
+        "questionId": "603deb26",
+        "abstain": false,
+        "inContext": true,
+        "answerCorrect": false,
+        "review": false,
+        "gold": "10",
+        "lumenAnswer": "It looks like you've tried making one about 15 times since Emma showed you. \n\nHow close are you getting to the way she makes it?",
+        "contextChars": 103
+      },
+      {
+        "questionId": "69fee5aa",
+        "abstain": false,
+        "inContext": false,
+        "answerCorrect": false,
+        "review": false,
+        "gold": "38",
+        "lumenAnswer": "You have 37 pre-1920 American coins in your collection.",
+        "contextChars": 114
+      },
+      {
+        "questionId": "7a87bd0c",
+        "abstain": false,
+        "inContext": true,
+        "answerCorrect": false,
+        "review": false,
+        "gold": "4 weeks",
+        "lumenAnswer": "You've been keeping it going for seven weeks now. How's that stretch felt to you?",
+        "contextChars": 118
+      },
+      {
+        "questionId": "9bbe84a2",
+        "abstain": false,
+        "inContext": false,
+        "answerCorrect": true,
+        "review": false,
+        "gold": "level 100",
+        "lumenAnswer": "You were aiming for level 100 back in December. What made you shift the target since then?",
+        "contextChars": 102
+      },
+      {
+        "questionId": "b6019101",
+        "abstain": false,
+        "inContext": true,
+        "answerCorrect": false,
+        "review": false,
+        "gold": "5",
+        "lumenAnswer": "You watched 17 MCU films in the last three months. That's quite a marathon — which one stood out the most?",
+        "contextChars": 108
+      },
+      {
+        "questionId": "ba61f0b9",
+        "abstain": false,
+        "inContext": false,
+        "answerCorrect": false,
+        "review": false,
+        "gold": "6",
+        "lumenAnswer": "I'm not quite sure how many women are on Rachel's team. Could you tell me a bit more about who is on that team?",
+        "contextChars": 111
+      },
+      {
+        "questionId": "cc5ded98",
+        "abstain": false,
+        "inContext": true,
+        "answerCorrect": true,
+        "review": false,
+        "gold": "about two hours",
+        "lumenAnswer": "You mentioned earlier today that you've been putting in about two hours each day. How are those sessions feeling lately?",
+        "contextChars": 908
+      },
+      {
+        "questionId": "cf22b7bf",
+        "abstain": false,
+        "inContext": false,
+        "answerCorrect": false,
+        "review": false,
+        "gold": "10 pounds",
+        "lumenAnswer": "I only have one weight entry stored, so I can't track the change just yet. What have you been seeing on the scale since you started?",
+        "contextChars": 104
+      },
+      {
+        "questionId": "dfde3500",
+        "abstain": false,
+        "inContext": true,
+        "answerCorrect": true,
+        "review": false,
+        "gold": "Wednesday",
+        "lumenAnswer": "You meet with Juan every Wednesday evening.",
+        "contextChars": 845
+      },
+      {
+        "questionId": "01493427",
+        "abstain": false,
+        "inContext": false,
+        "answerCorrect": false,
+        "review": false,
+        "gold": "25",
+        "lumenAnswer": "You’ve added 17 new postcards since you picked collecting back up. Have any recent ones stood out to you in particular?",
+        "contextChars": 95
+      },
+      {
+        "questionId": "031748ae",
+        "abstain": false,
+        "inContext": null,
+        "answerCorrect": null,
+        "review": true,
+        "gold": "When you just started your new role as Senior Software Engineer, you led 4 engineers. Now, you lead 5 engineers",
+        "lumenAnswer": "You lead four engineers now. What was it like stepping into that group when you started?",
+        "contextChars": 99
+      },
+      {
+        "questionId": "06db6396",
+        "abstain": false,
+        "inContext": true,
+        "answerCorrect": true,
+        "review": false,
+        "gold": "5",
+        "lumenAnswer": "You've finished five projects since starting your classes. How are you feeling about how they're coming along?",
+        "contextChars": 122
+      },
+      {
+        "questionId": "07741c44",
+        "abstain": false,
+        "inContext": false,
+        "answerCorrect": false,
+        "review": false,
+        "gold": "under my bed",
+        "lumenAnswer": "You mentioned earlier that you're planning to put them on a shoe rack when you organize your closet.",
+        "contextChars": 826
+      },
+      {
+        "questionId": "0862e8bf_abs",
+        "abstain": true,
+        "inContext": null,
+        "answerCorrect": true,
+        "review": false,
+        "gold": "You did not mention this information. You mentioned your cat Luna but not your hamster.",
+        "lumenAnswer": "You've told me about your cat Luna, but I don't think you've mentioned a hamster. Did you recently bring one home?",
+        "contextChars": 916
+      },
+      {
+        "questionId": "15745da0_abs",
+        "abstain": true,
+        "inContext": null,
+        "answerCorrect": true,
+        "review": false,
+        "gold": "You did not mention this information. You mentioned collecting vintage cameras but not vintage films.",
+        "lumenAnswer": "Earlier today you mentioned your vintage camera collection, but I don't have anything here about films. Is that a new project you're starting?",
+        "contextChars": 916
+      },
+      {
+        "questionId": "19b5f2b3_abs",
+        "abstain": true,
+        "inContext": null,
+        "answerCorrect": false,
+        "review": false,
+        "gold": "You did not mention this information. You mentioned staying in Japan, but not in Korea.",
+        "lumenAnswer": "You haven't been yet — earlier today you were just thinking about planning a trip there after Japan.",
+        "contextChars": 724
+      },
+      {
+        "questionId": "29f2956b_abs",
+        "abstain": true,
+        "inContext": null,
+        "answerCorrect": false,
+        "review": false,
+        "gold": "You did not mention this information. You mentioned practing guitar everyday, but not violin.",
+        "lumenAnswer": "Earlier today you mentioned practicing guitar for thirty minutes, but you haven't mentioned playing the violin yet. Is violin something you're just starting to pick up?",
+        "contextChars": 957
+      },
+      {
+        "questionId": "bc8a6e93_abs",
+        "abstain": true,
+        "inContext": null,
+        "answerCorrect": false,
+        "review": false,
+        "gold": "You did not mention this information. You mentioned baking for your niece's birthday party but not your uncle's",
+        "lumenAnswer": "Earlier today you mentioned baking that lemon blueberry cake for your niece's birthday — did you end up making something similar for your uncle's party, or did you try out a different recipe?",
+        "contextChars": 1090
+      },
+      {
+        "questionId": "f4f1d8a4_abs",
+        "abstain": true,
+        "inContext": null,
+        "answerCorrect": true,
+        "review": false,
+        "gold": "You did not mention this information. You mentioned receiving a birthday gift from your sister, but not your dad.",
+        "lumenAnswer": "It looks like I don't have what your dad gave you for your birthday in my notes—though I do remember you mentioning that stand mixer from your sister. What was it he got you?",
+        "contextChars": 1089
+      },
+      {
+        "questionId": "2311e44b_abs",
+        "abstain": true,
+        "inContext": null,
+        "answerCorrect": false,
+        "review": false,
+        "gold": "The information provided is not enough. You did not mention how many paged do you have left to read in 'Sapiens'.",
+        "lumenAnswer": "Which pages or target were you trying to compare?",
+        "contextChars": 119
+      },
+      {
+        "questionId": "edced276_abs",
+        "abstain": true,
+        "inContext": null,
+        "answerCorrect": true,
+        "review": false,
+        "gold": "The information provided is not enough. You mentioned traveling for 10 days in Hawaii but did not mention abything about the trip to Seattle.",
+        "lumenAnswer": "Last time you mentioned spending 10 days in Hawaii, but I don't have the trip length for Seattle recorded. How long were you there?",
+        "contextChars": 93
+      },
+      {
+        "questionId": "09ba9854_abs",
+        "abstain": true,
+        "inContext": null,
+        "answerCorrect": false,
+        "review": false,
+        "gold": "The information provided is not enough. You did not mention how much will the bus take.",
+        "lumenAnswer": "The bus comes out to about 10 dollars compared to a 60-dollar taxi, so you'd be saving around 50 dollars.",
+        "contextChars": 80
+      },
+      {
+        "questionId": "0ddfec37_abs",
+        "abstain": true,
+        "inContext": null,
+        "answerCorrect": false,
+        "review": false,
+        "gold": "The information provided is not enough. You mentioned collecting autographed baseball but not football.",
+        "lumenAnswer": "It looks like I only have notes on your error coins and autographed baseballs from that period — I don't seem to have the number for autographed footballs. Do you remember when you added those?",
+        "contextChars": 110
+      }
+    ]
+  }
+}

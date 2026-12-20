@@ -57,11 +57,13 @@ GraphPatch? checkpointedPatch(FinalizedTurn turn) {
     prepared: PreparedTurnCommit(
       expectedRevision: expectedRevision,
       // The words stored in the entry lose the names of people forgotten (two
-      // or more words, R34): nothing sealed afterwards names them.
-      change: forgotten.isEmpty
-          ? result.change
-          : result.change.copyWith(
-              entryText: forgotten.redactSaved(result.change.entryText)),
+      // or more words, R34): nothing sealed afterwards names them. The turn id
+      // goes on the entry so deleting it erases that turn's Mem0 memories.
+      change: (forgotten.isEmpty
+              ? result.change
+              : result.change.copyWith(
+                  entryText: forgotten.redactSaved(result.change.entryText)))
+          .withTurnId(turn.turnId),
       entryId: result.entryId,
     ),
     next: result.next,

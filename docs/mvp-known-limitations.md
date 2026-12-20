@@ -12,7 +12,7 @@ This is the list of known limits, open risks and deferred work for the MVP branc
 | `mvp/brief-forget` | `c3b399d`..`0d2833c` | `origin/main` | Removed and forgotten names never reach the session brief |
 | `mvp/ios-cross-session` | `058391f`, `bd6fafa`, `1dffc78` | `317fb5f` (PR #56) | LM-130 on iOS: extraction and retrieval see earlier sessions |
 | `mvp/conversation-encryption` | `e4962d2`..`cf349b9` (23 commits) | `phase3/base` | Conversations encrypted on the phone; memory graph readable on the server |
-| Mem0 (other session) | not reported yet | `eval/longmemeval` | Mem0 notes + typed facts + running totals (13/17 on the LongMemEval slice) |
+| `mvp/mem0-merge` | PR #58 + main (#63) | `eval/longmemeval` | Mem0 notes + typed facts + running totals (13/17 on the LongMemEval slice); see "Mem0" below |
 
 All are pushed with PRs #59–#62, merged together in #63 (`mvp/integration`). Nothing is deployed.
 
@@ -84,6 +84,20 @@ All four PRs merged in order (#59, #60, #56, #61, #62) with conflicts resolved; 
 - **The card trusts the server-side check, not only the phone:** turns and candidate names are redacted, fail-closed.
 - **Catch-up waits for earlier memory** when a turn corrects an earlier-session fact, for a bounded number of attempts, then commits without that correction (logged).
 - **A forgotten person is no longer added back even as a bare relation end.**
+
+## Mem0 (`mvp/mem0-merge`, PR #58 merged with #63)
+
+Behind `MEM0_ENABLED` (Lambdas) and `MEM0_RECALL_ENABLED` (app), both off by default.
+
+- **Notes are server-side free text.** Mem0 stores each turn as its own sentences in the `mem0` schema (pseudonymized, forgotten names redacted). They are not encrypted. Only policy and database roles protect them: `mem0_app` writes, `mem0_ro` reads for search and export, and neither can reach Lumen's tables. The API roles can't reach the `mem0` schema.
+- **A first-time rebuild sends opened turns to the server.** For an encrypted account the phone opens its sealed turns with its own key, redacts and pseudonymizes them, and sends them to `/v1/memory/backfill`. The route redacts again (removed and forgotten names) and adds them to Mem0. This is the same text extraction already receives turn by turn, but sent again in bulk.
+- **Remove and Forget both erase and rebuild.** Either one queues an erasure of the user's whole Mem0 store, and the phone then re-sends its journal. Each costs extra Gemini calls, about one Mem0 add per saved user turn. A repeated Forget (the unfinished-Forget re-run) does it again.
+- **The erasure window.** Between a deletion, Remove or Forget and the end of its erasure, Mem0 recall and backfill are off for that user: search answers nothing and backfill returns a retryable `erasureOpen`. The queue is drained when an erasure is queued and swept every 5 minutes. A new turn naming a removed person can still add a note; search redacts it when the note is read.
+- **The alerts.** An erasure that fails 10 times is not dropped; it is retried every 6 hours. `Mem0ErasureStuck` fires on such a row and `Mem0ErasureOverdue` on any erasure open longer than 15 minutes. pg_cron also wakes the drain every 15 minutes, and every run reports a heartbeat. `Mem0DrainHeartbeatAlarm` fires when none arrives for 30 minutes, which covers a broken pg_net, pg_cron or erase secret. It only exists when Mem0 is on.
+- **A capped erasure blocks recall until someone fixes it by hand (release risk).** While an erasure of a user's store is at the attempt cap, Mem0 recall and backfill stay off for that user. The home screen shows "Memory recall is paused; we're looking into it." (`mem0_recall_status`). The graph's recall still answers. Retries every 6 hours may clear it; otherwise an operator has to find the cause (the stuck alarm), run the erasure and mark the row done.
+- **Mem0's tables are made by migration.** `20261220000000` creates mem0ai 3.3.1's tables (owned by `mem0_app`), and the Lambdas skip mem0ai's start-up DDL. `mem0_ro` has USAGE and SELECT only. A mem0ai upgrade that changes its DDL needs a matching migration.
+- **Owner setup.** Turn on login and set passwords for `mem0_app` and `mem0_ro`, then fill `echo-insights/mem0-db-connection` and `echo-insights/mem0-ro-connection`.
+- **Telemetry and logs.** mem0ai's PostHog telemetry is off (`MEM0_TELEMETRY=false`). Its `console.*` output is reduced to a level and an error class.
 
 ## Memory quality
 

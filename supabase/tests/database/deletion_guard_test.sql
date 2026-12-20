@@ -52,8 +52,9 @@
 create extension if not exists pgtap;
 
 begin;
--- 27 inventory tables: #60's brief_name_hashes and LM-92's three key tables.
-select plan(2 + 3 * 27 + 1 + 2 + 3 * 7 + 3);
+-- 28 inventory tables: #60's brief_name_hashes, LM-92's three key tables and
+-- Mem0's rebuild flag; +2: the exempt Mem0 erase queue's column pin.
+select plan(2 + 3 * 28 + 2 + 2 + 3 * 7 + 3);
 
 -- ── inventory: table → predicate selecting one user's rows ─────────────────
 -- Placeholders: %U% user id, %N% that user's notebook id, %S% runtime session id.
@@ -80,6 +81,7 @@ insert into inventory values
   ('memory_fact_corrections',      'user_id = ''%U%'''),
   ('conversation_state',           'user_id = ''%U%'''),
   ('memory_backfill_progress',     'user_id = ''%U%'''),
+  ('mem0_rebuild_requests',        'user_id = ''%U%'''),
   -- LM-92: the key tables and the encrypted forget list. A key is deleted
   -- with its owner; an orphan key would outlive the data it protects.
   ('key_bundles',                  'user_id = ''%U%'''),
@@ -100,7 +102,15 @@ insert into exempt values
   -- deletion and when it was carried out, so it must survive the delete it
   -- triggers (no FK to auth.users). It holds ids, timestamps, a retry count
   -- and a SQLSTATE code only; the column pin below keeps it that way.
-  ('account_deletion_requests', 'deletion queue: proof of the request, outlives the user');
+  ('account_deletion_requests', 'deletion queue: proof of the request, outlives the user'),
+  -- Mem0 erase queue: filled by the deletion itself (a BEFORE DELETE
+  -- trigger on auth.users) and drained by the Lambda, so it must outlive the user (no FK);
+  -- finished rows are purged after a day. Ids and a SQLSTATE-ish error only.
+  ('mem0_erasures', 'Mem0 erase queue: outlives the user until the Lambda drains it');
+
+select columns_are('public', 'mem0_erasures',
+  array['id', 'user_id', 'kind', 'target', 'attempts', 'last_error', 'claimed_at', 'created_at', 'done_at', 'retry_after'],
+  'exempt mem0_erasures holds ids and a retry state only (pinned)');
 
 select columns_are('public', 'account_deletion_requests',
   array['user_id', 'request_id', 'requested_at', 'completed_at', 'attempts', 'last_error'],
@@ -230,6 +240,9 @@ insert into public.conversation_state (notebook_id, user_id, state)
   select nid, uid, '{}'::jsonb from who;
 insert into public.memory_backfill_progress (user_id, last_created_at, last_entry_id)
   select uid, now(), gen_random_uuid() from who;
+insert into public.mem0_rebuild_requests (user_id, requested_at)
+  select uid, now() from who
+  on conflict (user_id) do nothing;  -- a 'removed' suppression above may have flagged it already
 insert into public.key_bundles (user_id, wrapped_master, kdf, mk_version, check_ct)
   select uid, '\x00', '{}'::jsonb, 1, '\x00' from who;
 insert into public.wrapped_keys (key_id, user_id, purpose, wrapped)

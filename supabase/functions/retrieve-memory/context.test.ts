@@ -34,3 +34,20 @@ Deno.test("buildContext falls back to the (source-free) global context when no e
   const ctx = buildContext(result);
   assertEquals(ctx, "## Relevant areas of memory\n- area (1 entities): A");
 });
+
+Deno.test("buildContext leaves out a bare entity: no description, fact or relation, mentioned once", () => {
+  const e = (id: string, mentions: number, description?: string) =>
+    ({ id, name: id, type: "concept" as const, metadata: {}, mentions, firstSeen: "", lastSeen: "", description });
+  const result: RetrievalResult = {
+    entities: [e("rachel", 4, "former manager"), e("women", 1), e("team", 1), e("goal", 1)],
+    relations: [{ id: "r1", source: "rachel", target: "team", label: "manages", metadata: {}, createdAt: "" }],
+    entries: [], seeds: [], context: "",
+  };
+  const ctx = buildContext(result, { lines: ["- Goal amount: 7000"], entityIds: new Set(["goal"]) });
+  assert(ctx.includes("- rachel (concept)"));
+  assert(ctx.includes("- team (concept)"), "kept: it is in a relation");
+  assert(ctx.includes("- goal (concept)"), "kept: it has a fact");
+  assert(!ctx.includes("- women"), "bare entity left out");
+  assert(ctx.includes("## Facts"));
+  assert(ctx.includes("- Goal amount: 7000"));
+});
