@@ -25,22 +25,56 @@ async function contentHash(name: string, description: string | null, facts: stri
 type EntityRow = { id: string; name: string; description: string | null };
 type FactRow = {
   entity_id: string; attribute: string; value_num: number | null; value_text: string | null;
-  unit: string | null; event_at: string | null; stated_at: string;
+  unit: string | null; event_at: string | null; stated_at: string; created_at?: string | null;
+  /** 'set' (a total) or 'increment' (a change); missing on rows from before 20261218100000. */
+  change?: string | null;
 };
 
-/** Each entity's latest confirmed value per attribute, as "attribute: value unit" (sorted). */
+const num = (n: number) => (Number.isInteger(n) ? String(n) : String(Number(n.toFixed(6))));
+
+/**
+ * Each entity's current confirmed value per attribute, as "attribute: value unit" (sorted), computed as
+ * get_current_facts does (20261218100200): the last total (by event time, then stated time, then
+ * created time) plus every increment said after it with a compatible unit; increments with no total are
+ * one change ("+10 (a change, no total said)"), never a total. Rows are confirmed and not retracted.
+ */
 function currentFactText(rows: FactRow[]): Map<string, string[]> {
-  const latest = new Map<string, FactRow>();
-  const at = (f: FactRow) => Date.parse(f.event_at ?? f.stated_at);
+  const when = (f: FactRow) => Date.parse(f.event_at ?? f.stated_at);
+  const later = (a: FactRow, b: FactRow) => {
+    const d = when(a) - when(b) || Date.parse(a.stated_at) - Date.parse(b.stated_at) ||
+      Date.parse(a.created_at ?? a.stated_at) - Date.parse(b.created_at ?? b.stated_at);
+    return d > 0;
+  };
+  const groups = new Map<string, FactRow[]>();
   for (const f of rows) {
     const k = `${f.entity_id}\u0000${f.attribute}`;
-    const cur = latest.get(k);
-    if (!cur || at(f) > at(cur) || (at(f) === at(cur) && Date.parse(f.stated_at) > Date.parse(cur.stated_at))) latest.set(k, f);
+    groups.set(k, [...(groups.get(k) ?? []), f]);
   }
   const out = new Map<string, string[]>();
-  for (const f of latest.values()) {
-    const v = f.value_num !== null ? String(f.value_num) : f.value_text ?? "";
-    out.set(f.entity_id, [...(out.get(f.entity_id) ?? []), `${f.attribute.replace(/_/g, " ")}: ${f.unit ? `${v} ${f.unit}` : v}`]);
+  const add = (entity: string, line: string) => out.set(entity, [...(out.get(entity) ?? []), line]);
+  for (const facts of groups.values()) {
+    const { entity_id, attribute } = facts[0];
+    const label = attribute.replace(/_/g, " ");
+    const increments = facts.filter((f) => f.change === "increment" && f.value_num !== null);
+    let total: FactRow | null = null;
+    for (const f of facts) if (f.change !== "increment" && (!total || later(f, total))) total = f;
+    if (total) {
+      const unitFits = (i: FactRow) => !i.unit || !total!.unit || i.unit.toLowerCase() === total!.unit.toLowerCase();
+      if (total.value_num !== null) {
+        const sum = increments
+          .filter((i) => unitFits(i) && when(i) > when(total!))
+          .reduce((acc, i) => acc + (i.value_num as number), total.value_num);
+        add(entity_id, `${label}: ${total.unit ? `${num(sum)} ${total.unit}` : num(sum)}`);
+      } else {
+        const v = total.value_text ?? "";
+        add(entity_id, `${label}: ${total.unit ? `${v} ${total.unit}` : v}`);
+      }
+    } else if (increments.length) {
+      const sum = increments.reduce((acc, i) => acc + (i.value_num as number), 0);
+      const unit = increments.map((i) => i.unit).filter(Boolean).sort().pop();
+      const signed = `${sum < 0 ? "-" : "+"}${num(Math.abs(sum))}${unit ? ` ${unit}` : ""}`;
+      add(entity_id, `${label}: ${signed} (a change, no total said)`);
+    }
   }
   for (const lines of out.values()) lines.sort();
   return out;
@@ -113,7 +147,7 @@ export function createHandler(deps: EmbedEntitiesDeps): (req: Request) => Promis
     if (rows.length) {
       const { data: factRows, error: factErr } = await admin
         .from("memory_facts")
-        .select("entity_id,attribute,value_num,value_text,unit,event_at,stated_at,status,retracted_at")
+        .select("entity_id,attribute,value_num,value_text,unit,event_at,stated_at,created_at,change,status,retracted_at")
         .eq("user_id", owner)
         .in("entity_id", rows.map((r) => r.id));
       if (!factErr) {

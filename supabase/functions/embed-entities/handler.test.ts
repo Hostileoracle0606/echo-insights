@@ -221,3 +221,35 @@ Deno.test("facts: an entity is embedded with its current confirmed facts, and a 
   assertEquals(out.embedded, 1);
   assertEquals(db.embeddings[0].content_hash, await sha("Postcards\nPostcards collected by the user\nnew since restart: 25"));
 });
+
+Deno.test("facts: the current value is the last total plus every later increment, as get_current_facts computes it", async () => {
+  const { db, run, addEntity } = setup();
+  addEntity("coins", "Coins", "Pre-1920 coins");
+  const f = (id: string, value_num: number, at: string, extra: Row = {}) => ({
+    id, user_id: OWNER, entity_id: "coins", attribute: "count", value_num, value_text: null,
+    unit: null, event_at: at, stated_at: at, status: "confirmed", retracted_at: null, change: "set",
+    created_at: at, ...extra,
+  });
+  db.facts.push(
+    f("inc-before", 5, "2023-01-01T00:00:00Z", { change: "increment" }), // before the total: not added
+    f("total", 37, "2023-02-01T00:00:00Z", { unit: "coins" }),
+    f("inc-1", 1, "2023-03-01T00:00:00Z", { change: "increment" }),
+    f("inc-2", 2, "2023-04-01T00:00:00Z", { change: "increment" }),
+    f("inc-other-unit", 9, "2023-04-02T00:00:00Z", { change: "increment", unit: "kg" }),
+    f("inc-retracted", 50, "2023-04-03T00:00:00Z", { change: "increment", retracted_at: "2023-04-04T00:00:00Z" }),
+  );
+  await run();
+  assertEquals(db.embeddings[0].content_hash, await sha("Coins\nPre-1920 coins\ncount: 40 coins"));
+});
+
+Deno.test("facts: increments with no total before them are shown as a change, never as a total", async () => {
+  const { db, run, addEntity } = setup();
+  addEntity("postcards", "Postcards", "");
+  const f = (id: string, value_num: number, at: string) => ({
+    id, user_id: OWNER, entity_id: "postcards", attribute: "count", value_num, value_text: null,
+    unit: null, event_at: at, stated_at: at, status: "confirmed", retracted_at: null, change: "increment", created_at: at,
+  });
+  db.facts.push(f("a", 8, "2023-03-01T00:00:00Z"), f("b", 2, "2023-04-01T00:00:00Z"));
+  await run();
+  assertEquals(db.embeddings[0].content_hash, await sha("Postcards\n\ncount: +10 (a change, no total said)"));
+});
