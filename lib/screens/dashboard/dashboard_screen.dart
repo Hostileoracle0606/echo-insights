@@ -18,6 +18,7 @@ import '../../widgets/delete_session.dart';
 import '../../widgets/finishing_up.dart';
 import '../../widgets/transcript_retention.dart';
 import '../privacy/shared_log_screen.dart';
+import 'mem0_paused_notice.dart';
 import 'privacy_sheet.dart';
 
 // Matches the iPhone's display corner radius so the docked button's curvature
@@ -122,6 +123,7 @@ class DashboardScreen extends ConsumerWidget {
                   subtitle: subtitle,
                   colors: colors,
                 ),
+                const Mem0PausedNotice(),
                 Expanded(
                   child: isEmpty
                       ? _emptyHint(colors)

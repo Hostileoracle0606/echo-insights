@@ -125,6 +125,12 @@ class Mem0CircuitBreaker {
   void recordSuccess() => _timeouts = 0;
 }
 
+/// Whether `mem0_recall_status()` says Mem0 recall is paused for this user:
+/// an erasure of their Mem0 store reached its attempt cap, so recall stays
+/// off until it is fixed by hand. Anything unexpected reads as not paused.
+bool mem0RecallPausedFrom(Object? status) =>
+    status is Map && status['paused'] == true;
+
 /// The `## Facts` section of a retrieve-memory context, or ''.
 String factsSection(String context) {
   final at = context.indexOf('## Facts');

@@ -135,6 +135,18 @@ final mem0MemoryServiceProvider = Provider<Mem0MemoryService>((ref) {
   );
 });
 
+/// True when Mem0 recall is paused for this user (an erasure at its attempt
+/// cap; see mem0_recall_status). False with the flag off or on any failure.
+final mem0RecallPausedProvider = FutureProvider<bool>((ref) async {
+  if (!mem0RecallEnabled) return false;
+  final client = ref.watch(supabaseClientProvider);
+  try {
+    return mem0RecallPausedFrom(await client.rpc('mem0_recall_status'));
+  } catch (_) {
+    return false;
+  }
+});
+
 /// Skips Mem0 for 60 s after two timeouts in a row (one per app run).
 final mem0BreakerProvider = Provider<Mem0CircuitBreaker>((ref) => Mem0CircuitBreaker());
 
