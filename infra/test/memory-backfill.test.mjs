@@ -6,7 +6,7 @@ import { createMemoryBackfillHandler } from "../lambda/extract-graph/memory-back
 const SEP = "\u0001";
 const entry = (n, extra = {}) => ({ text: `text ${n}`, spokenAt: "2026-01-02T10:00:00Z", notebookId: "nb1", entryId: `e${n}`, ...extra });
 
-function setup({ existing = [], redact = (t) => t, redactFails = false, addFails = [] } = {}) {
+function setup({ existing = [], redact = (t) => t, redactFails = false, addFails = [], blocked = false, blockedFails = false } = {}) {
   const added = [];
   const redactCalls = [];
   const mem0 = {
@@ -17,8 +17,12 @@ function setup({ existing = [], redact = (t) => t, redactFails = false, addFails
     },
   };
   const fetchImpl = async (url, init) => {
-    assert.equal(new URL(url).pathname, "/rest/v1/rpc/redact_forgotten_text");
     assert.equal(init.headers.authorization, "Bearer user-token");
+    if (new URL(url).pathname === "/rest/v1/rpc/mem0_recall_blocked") {
+      return blockedFails ? new Response("no", { status: 500 }) : Response.json(blocked);
+    }
+    // Removed AND forgotten names: a rebuild after a Remove must not add the person back.
+    assert.equal(new URL(url).pathname, "/rest/v1/rpc/redact_suppressed_text");
     if (redactFails) return new Response("no", { status: 500 });
     const parts = JSON.parse(init.body).p_text.split(SEP);
     redactCalls.push(parts);
@@ -110,4 +114,19 @@ test("503 when Mem0 is off", async () => {
   });
   const res = await handler({ headers: { authorization: "Bearer t" }, body: JSON.stringify({ entries: [entry(1)] }) });
   assert.equal(res.statusCode, 503);
+});
+
+test("while an erasure of the caller's Mem0 store is open, nothing is added: a retryable erasureOpen", async () => {
+  const t = setup({ blocked: true });
+  const res = await t.call([entry(1), entry(2)]);
+  assert.equal(res.statusCode, 409);
+  assert.deepEqual(JSON.parse(res.body), { status: "rejected", code: "erasureOpen", retryAfterMs: 30000 });
+  assert.equal(t.added.length, 0);
+  assert.equal(t.redactCalls.length, 0);
+});
+
+test("the erasure check failing adds nothing (503)", async () => {
+  const t = setup({ blockedFails: true });
+  assert.equal((await t.call([entry(1)])).statusCode, 503);
+  assert.equal(t.added.length, 0);
 });

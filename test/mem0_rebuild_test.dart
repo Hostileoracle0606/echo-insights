@@ -101,6 +101,9 @@ void main() {
   late List<String> bodies;
   var failAt = -1; // fail the nth request (0-based)
   var deferReplies = 0; // answer this many requests with entries left over
+  var erasureReplies = 0; // answer this many requests with 409 erasureOpen
+  void Function()? onErasureReply;
+  late List<Duration> waits;
   String? user;
   var calls = 0;
 
@@ -110,6 +113,9 @@ void main() {
     bodies = [];
     failAt = -1;
     deferReplies = 0;
+    erasureReplies = 0;
+    onErasureReply = null;
+    waits = [];
     user = 'u1';
     calls = 0;
   });
@@ -131,13 +137,24 @@ void main() {
         enabled: enabled,
         clock: () => started,
         pause: Duration.zero,
-        delay: (_) async {},
+        delay: (d) async => waits.add(d),
         client: MockClient((r) async {
           final n = calls++;
           bodies.add(r.body);
           expect(r.url.toString(), 'https://rt.example/v1/memory/backfill');
           expect(r.headers['authorization'], 'Bearer tok');
           if (n == failAt) return http.Response('boom', 500);
+          if (erasureReplies > 0) {
+            erasureReplies--;
+            onErasureReply?.call();
+            return http.Response(
+                jsonEncode({
+                  'status': 'rejected',
+                  'code': 'erasureOpen',
+                  'retryAfterMs': 5000
+                }),
+                409);
+          }
           sent.add([
             for (final e in (jsonDecode(r.body)['entries'] as List))
               (e as Map).cast<String, dynamic>()
@@ -276,6 +293,69 @@ void main() {
     await service(g).run();
     expect([for (final e in sent.single) e['entryId']], ['t1', 't2']);
     expect(g.completed, [started]);
+  });
+
+  test('an open erasure: the phone waits as told and sends the batch again',
+      () async {
+    final g = _Gateway([_entry(1), _entry(2)]);
+    erasureReplies = 2;
+    expect(await service(g).run(), Mem0RebuildOutcome.completed);
+    expect(waits.where((d) => d == const Duration(seconds: 5)), hasLength(2));
+    expect([for (final e in sent.single) e['entryId']], ['t1', 't2']);
+  });
+
+  test('a person erasure queued mid-run (rebuild re-flagged) restarts from '
+      'the first entry after the wait', () async {
+    final g = _Gateway([for (var i = 1; i <= 12; i++) _entry(i)],
+        request: RebuildRequest(
+            requestedAt: started.subtract(const Duration(hours: 1))));
+    // Batch 1 goes in; then a Forget queues an erasure (which will wipe it)
+    // and re-flags the rebuild after this run started.
+    var first = true;
+    onErasureReply = () {
+      g.request = RebuildRequest(
+          requestedAt: started.add(const Duration(minutes: 1)));
+    };
+    final s = Mem0RebuildService(
+      gateway: g,
+      store: store,
+      baseUrl: 'https://rt.example/',
+      accessTokenProvider: () async => 'tok',
+      userId: () => user,
+      dehydrateAll: (texts) async => texts,
+      enabled: true,
+      clock: () => first ? started : started.add(const Duration(minutes: 2)),
+      pause: Duration.zero,
+      delay: (d) async {
+        waits.add(d);
+        first = false;
+      },
+      client: MockClient((r) async {
+        final n = calls++;
+        if (n == 1) {
+          onErasureReply!();
+          return http.Response(
+              jsonEncode({'status': 'rejected', 'code': 'erasureOpen'}), 409);
+        }
+        sent.add([
+          for (final e in (jsonDecode(r.body)['entries'] as List))
+            (e as Map).cast<String, dynamic>()
+        ]);
+        return http.Response(jsonEncode({'added': 1}), 200);
+      }),
+    );
+    expect(await s.run(), Mem0RebuildOutcome.completed);
+    expect([for (final b in sent) b.first['entryId']], ['t1', 't1', 't11']);
+    expect(g.completed, [started.add(const Duration(minutes: 2))]);
+  });
+
+  test('an erasure that stays open fails the run, to be retried later',
+      () async {
+    final g = _Gateway([_entry(1)]);
+    erasureReplies = 1000;
+    expect(await service(g).run(), Mem0RebuildOutcome.failed);
+    expect(sent, isEmpty);
+    expect(g.completed, isEmpty);
   });
 
   test('forgotten names are redacted before they are sent', () async {

@@ -46,8 +46,9 @@ delete from public.mem0_erasures;
 -- ── enqueue: forget a person ───────────────────────────────────────────────
 insert into public.entity_suppressions (user_id, entity_hash, kind)
   values ('22222222-2222-2222-2222-222222222222', 'h-removed', 'removed');
-select is((select count(*) from public.mem0_erasures), 0::bigint, 'a plain removal enqueues nothing');
-select is((select count(*) from public.mem0_rebuild_requests), 0::bigint, 'a plain removal sets no rebuild flag');
+-- Remove erases too (20261219200000): Mem0 notes are free text, so a removed person is erased and rebuilt.
+select is((select count(*) from public.mem0_erasures where kind = 'person'), 1::bigint, 'a removal enqueues a person erasure');
+select is((select count(*) from public.mem0_rebuild_requests where completed_at is null), 1::bigint, 'a removal flags a rebuild');
 
 insert into public.entity_suppressions (user_id, entity_hash, kind)
   values ('22222222-2222-2222-2222-222222222222', 'h-forgot-1', 'forgotten'),

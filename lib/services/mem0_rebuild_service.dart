@@ -286,6 +286,17 @@ class _Stop implements Exception {
   const _Stop();
 }
 
+/// The server is still erasing this user's Mem0 store (409 erasureOpen): an
+/// add now would be wiped, or would race the erasure. Wait and try again.
+class _ErasureOpen implements Exception {
+  const _ErasureOpen(this.wait);
+  final Duration wait;
+}
+
+/// How many erasure waits one run sits through before it fails (the runner
+/// retries it later, with its own back-off).
+const mem0ErasureWaits = 10;
+
 enum Mem0RebuildOutcome {
   /// The flag is off, nobody is signed in, or nothing needs doing.
   idle,
@@ -398,7 +409,24 @@ class Mem0RebuildService {
     if (_cancelled || _userId() != owner) throw const _Stop();
   }
 
+  /// One pass, waiting out an open erasure. After each wait the progress and
+  /// the server flag are read again, so a person erasure that wiped entries
+  /// already sent (it re-flags the rebuild) restarts from the first entry.
   Future<Mem0RebuildOutcome> _run(String owner) async {
+    for (var waited = 0;; waited++) {
+      try {
+        return await _runOnce(owner);
+      } on _ErasureOpen catch (open) {
+        if (waited + 1 >= mem0ErasureWaits) {
+          throw StateError('Mem0 erasure still open');
+        }
+        await _delay(open.wait);
+        _check(owner);
+      }
+    }
+  }
+
+  Future<Mem0RebuildOutcome> _runOnce(String owner) async {
     final saved = await _progressFor(owner);
     final request = await gateway.latestRequest();
     final rebuilding = request != null && request.pending;
@@ -511,6 +539,19 @@ class Mem0RebuildService {
         .timeout(requestTimeout);
     if (response.statusCode == 401 || response.statusCode == 403) {
       throw const _Stop();
+    }
+    if (response.statusCode == 409) {
+      Object? decoded;
+      try {
+        decoded = jsonDecode(response.body);
+      } on FormatException {
+        decoded = null;
+      }
+      if (decoded is Map && decoded['code'] == 'erasureOpen') {
+        final ms = decoded['retryAfterMs'];
+        throw _ErasureOpen(Duration(
+            milliseconds: ms is num && ms > 0 ? ms.toInt().clamp(1000, 300000) : 30000));
+      }
     }
     if (response.statusCode != 200) {
       throw StateError('backfill answered ${response.statusCode}');

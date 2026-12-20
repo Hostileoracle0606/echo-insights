@@ -3,11 +3,11 @@
 // STABLE functions below, the same rule as close-session's client (PR #60): there is no way to read a
 // table or write anything through it.
 //
-//   redact_forgotten_text   backfill: forgotten names out of what is added to Mem0 (as extraction).
-//   redact_suppressed_text  search: removed AND forgotten names out of what recall returns (PR #60's
-//                           brief matcher), so Mem0 never feeds a removed or forgotten person back.
-//   mem0_recall_blocked     search: true while a forget or account erasure of the caller's Mem0 store is
-//                           queued or running; recall from Mem0 is off until it has finished.
+//   redact_forgotten_text   kept for callers of the older matcher (forgotten names only).
+//   redact_suppressed_text  backfill and search: removed AND forgotten names (PR #60's brief matcher), so
+//                           Mem0 never stores or returns a removed or forgotten person.
+//   mem0_recall_blocked     backfill and search: true while any erasure of the caller's Mem0 store is queued
+//                           or running; nothing is added or recalled from Mem0 until it has finished.
 export const mem0ReadOnlyFunctions = Object.freeze(
   new Set(["redact_forgotten_text", "redact_suppressed_text", "mem0_recall_blocked"]),
 );

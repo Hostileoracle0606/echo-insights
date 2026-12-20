@@ -1,8 +1,10 @@
 // POST /v1/memory/backfill { entries: [{ text, spokenAt, notebookId, entryId }] } (user authorizer).
 //
 // Existing journals have no Mem0 memories. The device sends its stored entries, oldest first, already
-// pseudonymized on the device; this route applies the same forget redaction as extraction (the database's
-// redact_forgotten_text, as the user), then adds each entry with mem0.addTurn.
+// pseudonymized on the device; this route applies the database's redact_suppressed_text (removed and
+// forgotten names, as the user: a rebuild after a Remove or a Forget must not add the person back), then
+// adds each entry with mem0.addTurn. While an erasure of the user's store is open it adds nothing and
+// answers 409 erasureOpen (retryable).
 //
 // Idempotent per entryId: entries whose id is already in the user's Mem0 metadata are skipped (one scan of
 // the user's memories per call), as are repeated ids within a call. Not atomic across concurrent calls: two
@@ -12,7 +14,11 @@
 // `deferred` and are simply sent again (a resend of an added entry is skipped).
 
 import { bearerAuthorization } from "./core.mjs";
-import { redactTexts } from "./mem0-redact.mjs";
+import { callReadOnly, redactTexts } from "./mem0-redact.mjs";
+
+// While an erasure of the caller's Mem0 store is queued or running, an add would be wiped by it (or, for a
+// forget, re-add text the erasure is meant to remove before the rebuild): the phone waits and retries.
+const ERASURE_RETRY_MS = 30_000;
 
 const MAX_ENTRIES = 50;
 const MAX_TEXT = 8000;
@@ -66,11 +72,22 @@ export function createMemoryBackfillHandler({
         ? context.getRemainingTimeInMillis()
         : budgetMs - (now() - startedAt);
 
+    const db = { supabaseUrl, publishableKey, authorization, fetchImpl };
+    try {
+      const blocked = await callReadOnly({ ...db, name: "mem0_recall_blocked", body: {} });
+      if (blocked !== false) {
+        if (blocked !== true) throw new Error("mem0_recall_blocked malformed");
+        return reply(409, { status: "rejected", code: "erasureOpen", retryAfterMs: ERASURE_RETRY_MS });
+      }
+    } catch {
+      return reply(503, { status: "rejected", code: "providerUnavailable" });
+    }
+
     let texts;
     let existing;
     try {
       [texts, existing] = await Promise.all([
-        redactTexts({ supabaseUrl, publishableKey, authorization, fetchImpl, texts: entries.map((e) => e.text) }),
+        redactTexts({ ...db, texts: entries.map((e) => e.text), rpc: "redact_suppressed_text" }),
         mem0.existingEntryIds({ userId }),
       ]);
     } catch {

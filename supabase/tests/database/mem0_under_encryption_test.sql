@@ -79,6 +79,7 @@ select results_eq(
   'deleting the sealed entry queues an erasure for its turn');
 
 -- ── forget under encryption ─────────────────────────────────────────────────
+update public.mem0_erasures set done_at = now();  -- the entry erasure has drained
 set local role authenticated;
 set local request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
 select is(public.mem0_recall_blocked(), false, 'nothing open: Mem0 recall is allowed');
@@ -105,7 +106,7 @@ reset role;
 select is((select count(*)::int from public.mem0_erasures where kind = 'person'), 2,
   'a repeated forget queues the erasure again (a turn may have reached Mem0 in between)');
 
-update public.mem0_erasures set done_at = now() where kind = 'person';
+update public.mem0_erasures set done_at = now();
 set local role authenticated;
 set local request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
 select is(public.mem0_recall_blocked(), false, 'Mem0 recall is back once the erasure is done');
