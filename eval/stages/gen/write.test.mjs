@@ -88,3 +88,14 @@ test('phrasing sets for train, val and test share no instruction', () => {
   const all = [...PHRASING_SETS.train, ...PHRASING_SETS.val, ...PHRASING_SETS.test];
   assert.equal(new Set(all).size, all.length);
 });
+
+test('A3: a regeneration salt makes every call of the world miss the cache; the unsalted text stays cached', async () => {
+  const cache = memoryCache();
+  await writeWorld({ world, runner: fakeRunner(replyFor(world)), cache });
+  const salted = fakeRunner(replyFor(world));
+  await writeWorld({ world, runner: salted, cache, salt: 'regen:1' });
+  assert.ok(salted.calls.length >= 2, 'turns and questions are written again');
+  const plain = fakeRunner(replyFor(world));
+  await writeWorld({ world, runner: plain, cache });
+  assert.equal(plain.calls.length, 0);
+});

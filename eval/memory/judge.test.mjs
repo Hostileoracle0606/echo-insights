@@ -92,3 +92,10 @@ test('cacheKey changes with the input and is stable otherwise', () => {
   assert.notEqual(cacheKey('probe', 'a'), cacheKey('probe', 'b'));
   assert.notEqual(cacheKey('probe', 'a'), cacheKey('brief', 'a'));
 });
+
+test('cacheKey separates judges, and ask reports the model that answered', async () => {
+  assert.notEqual(cacheKey('probe', 'a', 'codex:gpt-6-luna'), cacheKey('probe', 'a'));
+  assert.equal(cacheKey('probe', 'a', undefined), cacheKey('probe', 'a'));
+  const runner = { run: async () => ({ output: { x: 1 }, usage: {} }) };
+  assert.equal((await ask(runner, 't', {}, 'gpt-6-luna via Codex (plan)')).model, 'gpt-6-luna via Codex (plan)');
+});

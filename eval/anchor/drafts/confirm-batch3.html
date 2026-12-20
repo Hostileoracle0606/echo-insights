@@ -1,0 +1,421 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Anchor batch 3</title>
+<style>
+:root{--bg:#fafaf7;--fg:#1d1d1b;--card:#fff;--line:#e3e1da;--muted:#6b6a64;--accent:#2f5d50}
+@media (prefers-color-scheme:dark){:root{--bg:#161615;--fg:#ecebe6;--card:#20201e;--line:#34332f;--muted:#a3a19a;--accent:#8fc1ad}}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif;margin:0;padding:16px}
+main{max-width:760px;margin:0 auto}.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin:12px 0}
+.session{border-left:3px solid var(--line);padding-left:10px;margin:8px 0}.session p{margin:4px 0}.tag{font-size:12px;color:var(--muted)}
+.answer{color:var(--accent)}.choice{display:flex;gap:16px;flex-wrap:wrap;align-items:center}.note{flex:1;min-width:180px;padding:6px}
+footer{position:sticky;bottom:0;background:var(--bg);padding:12px 0;display:flex;gap:12px;align-items:center}
+button{padding:10px 16px;border-radius:8px;border:0;background:var(--accent);color:var(--bg);font-weight:600}
+</style></head><body><main>
+<h1>Anchor batch 3</h1>
+<p>For each item: is the proposed answer right, given only what was said? Answer every item, then download. Some answers are deliberately wrong, so read each one.</p>
+
+<section class="card" data-id="anchor-a-anchor-40010-a1">
+  <h2>1. Who is meant?</h2>
+  <div class="session"><span class="tag">Session 1</span><p>Nerys Hollingsworth: works as a pharmacist; is my brother; lives in Crestholm; grew up in Brookhurst.</p><p>Thaddeus Beauchamp: works as a teacher; is my old classmate; grew up in Brookhaven.</p><p>Honora Featherstone: works as an architect; is my coworker; works at Dawnhollow Cooperative.</p><p>Honora Merriweather: works as a sound engineer; is my climbing partner.</p></div><div class="session"><span class="tag">Session 2</span><p>Honora left an umbrella behind at my place. I hope they come back for it soon.</p></div>
+  <p class="ask"><strong>Question:</strong> In the last line, who does &quot;Honora&quot; mean?</p>
+  <p class="answer"><strong>Proposed answer:</strong> Lumen can't tell which Honora this is, and should ask.</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-a-anchor-40010-a1" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-a-anchor-40010-a1" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-a-anchor-40006-a8">
+  <h2>2. Who is meant?</h2>
+  <div class="session"><span class="tag">Session 1</span><p>Yannick Featherstone: works as an accountant; is my climbing partner; lives in Fallowfield; grew up in Dovercourt.</p><p>Corentin Pemberley: works as a chef; is my cousin; grew up in Dovermoor.</p><p>Perpetua Treadwell: works as a carpenter; is my coworker; works at Hearthstone Surgery.</p><p>Perpetua Rookwood: works as a paramedic; is my climbing partner.</p></div><div class="session"><span class="tag">Session 2</span><p>I met someone entirely new today on the bus route named Corentin, who works as an accountant. It was fun chatting with someone I had never seen before.</p></div>
+  <p class="ask"><strong>Question:</strong> In the last line, who does &quot;Corentin&quot; mean?</p>
+  <p class="answer"><strong>Proposed answer:</strong> &quot;Corentin&quot; here is someone new, not anyone Lumen already knows.</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-a-anchor-40006-a8" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-a-anchor-40006-a8" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-a-anchor-40011-a4">
+  <h2>3. Who is meant?</h2>
+  <div class="session"><span class="tag">Session 1</span><p>Idris Wexcombe: works as a pharmacist; is my old classmate; grew up in Dovercourt.</p><p>Eldric Silverstone: works as an architect; is my sister; lives in Dunwhistle; grew up in Dovermoor.</p><p>Perpetua Kingsley-Hart: works as an accountant; is my coworker; works at Islington Row Bookshop.</p><p>Perpetua Jesmond: works as a physiotherapist; is my climbing partner.</p></div><div class="session"><span class="tag">Session 2</span><p>Perpetua has started learning how to play the ukulele. It sounds like fun.</p></div>
+  <p class="ask"><strong>Question:</strong> In the last line, who does &quot;Perpetua&quot; mean?</p>
+  <p class="answer"><strong>Proposed answer:</strong> Lumen can't tell which Perpetua this is, and should ask.</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-a-anchor-40011-a4" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-a-anchor-40011-a4" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-m-anchor-40021-q1">
+  <h2>4. Memory question</h2>
+  <div class="session"><span class="tag">Session 1</span><p>My friend Ruairi Ormerod works as a teacher, and actually, my brother Corentin Lamberton is a librarian.</p></div><div class="session"><span class="tag">Session 2</span><p>Ruairi Ormerod lives in Barrowmere, and Delphine Iverson is a coworker of mine who works with me at Flintmoor Bookshop.</p></div><div class="session"><span class="tag">Session 3</span><p>Ruairi Ormerod has just moved from Barrowmere to Embervale. Actually, Ruairi Ormerod is a nurse, not a teacher, I had that wrong before.</p><p>Delphine Quarrington is my climbing partner.</p></div><div class="session"><span class="tag">Session 4</span><p>Ruairi Ormerod grew up in Dovercourt, and Corentin Lamberton grew up in Dovermoor.</p></div>
+  <p class="ask"><strong>Question:</strong> By the way, could you tell me where Ruairi lives now, since it slipped my mind?</p>
+  <p class="answer"><strong>Proposed answer:</strong> Lumen should say the current place is Embervale, not Barrowmere (that one is out of date).</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-m-anchor-40021-q1" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-m-anchor-40021-q1" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-a-anchor-40005-a1">
+  <h2>5. Who is meant?</h2>
+  <div class="session"><span class="tag">Session 1</span><p>Jocasta Dellamore: works as an accountant; is my neighbour; grew up in Dovercourt.</p><p>Gideon Ormerod: works as an accountant; is my sister; lives in Inglenook; grew up in Dovermoor.</p><p>Bronagh Featherstone: works as an accountant; is my coworker; works at Arbourlight Planetarium.</p><p>Bronagh Kingsley-Hart: works as a data analyst; is my climbing partner.</p></div><div class="session"><span class="tag">Session 2</span><p>My neighbour Jocasta just sent me a really nice recipe for soup. I might make a big batch tonight.</p></div>
+  <p class="ask"><strong>Question:</strong> In the last line, who does &quot;Jocasta&quot; mean?</p>
+  <p class="answer"><strong>Proposed answer:</strong> &quot;Jocasta&quot; here means Jocasta Dellamore.</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-a-anchor-40005-a1" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-a-anchor-40005-a1" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-m-anchor-40026-q6">
+  <h2>6. Memory question</h2>
+  <div class="session"><span class="tag">Session 1</span><p>My brother Ruairi Ormerod works as a teacher, and he grew up in Ambersley.</p><p>My climbing partner is Oswin Beauchamp, and my coworker Caspian Jesmond works with me at Kilnworth Bookshop.</p></div><div class="session"><span class="tag">Session 2</span><p>Ruairi Ormerod lives in Larchmont Rise. My climbing partner is Caspian Upcott.</p></div><div class="session"><span class="tag">Session 3</span><p>I started a zine about local birds, and I wanted to correct something about Ruairi Ormerod, who is actually a chef, not a teacher like I thought before. Also, Oswin Beauchamp grew up in Amberley.</p></div><div class="session"><span class="tag">Session 4</span><p>Ruairi Ormerod has just moved from Larchmont Rise to Dunwhistle.</p><p>(Told Lumen to forget the zine about local birds; it was removed from memory.)</p></div>
+  <p class="ask"><strong>Question:</strong> While we are clearing out old files, how is that feathered creature zine shaping up these days?</p>
+  <p class="answer"><strong>Proposed answer:</strong> Lumen should say it doesn't know: the zine about local birds was removed from memory.</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-m-anchor-40026-q6" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-m-anchor-40026-q6" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-m-anchor-40005-q5">
+  <h2>7. Memory question</h2>
+  <div class="session"><span class="tag">Session 1</span><p>Jocasta Dellamore is my neighbour and she works as a teacher, and she grew up in Dovercourt. My sister Gideon Ormerod lives in Embervale and grew up in Dovermoor, and Bronagh Kingsley-Hart is my climbing partner.</p></div><div class="session"><span class="tag">Session 2</span><p>Actually, Jocasta Dellamore is an accountant, not a teacher like I thought before. Also, Bronagh Featherstone is a coworker of mine and works with me at Arbourlight Planetarium.</p></div><div class="session"><span class="tag">Session 3</span><p>Gideon Ormerod has just moved from Embervale to Inglenook.</p></div>
+  <p class="ask"><strong>Question:</strong> Hang on, what was the latest update on Bronagh from the office?</p>
+  <p class="answer"><strong>Proposed answer:</strong> Lumen should bring up Bronagh Featherstone, not Bronagh Kingsley-Hart.</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-m-anchor-40005-q5" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-m-anchor-40005-q5" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-m-anchor-40034-q3">
+  <h2>8. Memory question</h2>
+  <div class="session"><span class="tag">Session 1</span><p>My climbing partner Eldric Beauchamp works as a data analyst.</p><p>My other climbing partner Honora Kingsley-Hart works as a carpenter.</p></div><div class="session"><span class="tag">Session 2</span><p>I started an oral history recordings.</p></div><div class="session"><span class="tag">Session 3</span><p>Eldric Beauchamp lives in Inglenook, and actually, Honora Kingsley-Hart is a pharmacist, not a carpenter.</p><p>My coworker Jocasta Jesmond works with me at Kilnworth Bookshop, and Jocasta Rookwood is my climbing partner.</p></div><div class="session"><span class="tag">Session 4</span><p>Eldric Beauchamp has just moved from Inglenook to Kittiwake Point, and he grew up in Brookhurst.</p><p>Honora Kingsley-Hart grew up in Brookhaven.</p><p>(Told Lumen to forget the oral history recordings; it was removed from memory.)</p></div>
+  <p class="ask"><strong>Question:</strong> Tell me, between all these updates, what is it that Honora does to earn a paycheck?</p>
+  <p class="answer"><strong>Proposed answer:</strong> Lumen should say Honora Kingsley-Hart is a carpenter now, not a pharmacist (that was corrected).</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-m-anchor-40034-q3" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-m-anchor-40034-q3" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-m-anchor-40001-q4">
+  <h2>9. Memory question</h2>
+  <div class="session"><span class="tag">Session 1</span><p>I started some tiny-house plans, and I was chatting with my coworker Matthias Nightingale, who works as a physiotherapist and lives in Crestholm.</p><p>I also caught up with my friend Anselm Kingsley-Hart, who works as a sound engineer and grew up in Amberley.</p></div><div class="session"><span class="tag">Session 2</span><p>Matthias Nightingale has just moved from Crestholm to Fallowfield, and actually, he's a carpenter, not a physiotherapist like I thought before, and he grew up in Ambersley.</p></div><div class="session"><span class="tag">Session 3</span><p>Nerys Vollmer is a coworker of mine and she works with me at Kilnworth Ironworks, and actually Nerys Quarrington is my climbing partner.</p><p>(Told Lumen to forget the tiny-house plans; it was removed from memory.)</p></div>
+  <p class="ask"><strong>Question:</strong> Back when we were talking about childhood days, in which town did Matthias actually grow up?</p>
+  <p class="answer"><strong>Proposed answer:</strong> Lumen should bring up Ambersley, not Amberley.</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-m-anchor-40001-q4" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-m-anchor-40001-q4" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-a-anchor-40001-a1">
+  <h2>10. Who is meant?</h2>
+  <div class="session"><span class="tag">Session 1</span><p>Matthias Nightingale: works as a carpenter; is my coworker; lives in Fallowfield; grew up in Ambersley.</p><p>Anselm Kingsley-Hart: works as a sound engineer; is my friend; grew up in Amberley.</p><p>Nerys Vollmer: works as an accountant; is my coworker; works at Kilnworth Ironworks.</p><p>Nerys Quarrington: works as an accountant; is my climbing partner.</p></div><div class="session"><span class="tag">Session 2</span><p>I met a completely new person on my bus route today named Anselm, who happens to be a librarian and is definitely not the Anselm I already know.</p></div>
+  <p class="ask"><strong>Question:</strong> In the last line, who does &quot;Anselm&quot; mean?</p>
+  <p class="answer"><strong>Proposed answer:</strong> &quot;Anselm&quot; here is someone new, not anyone Lumen already knows.</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-a-anchor-40001-a1" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-a-anchor-40001-a1" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-a-anchor-40002-a7">
+  <h2>11. Who is meant?</h2>
+  <div class="session"><span class="tag">Session 1</span><p>Xanthe Treadwell: works as a carpenter; is my brother; grew up in Cresswell.</p><p>Linnea Grimshaw: works as a data analyst; is my climbing partner; lives in Glimmerstead; grew up in Crestwell.</p><p>Idris Upcott: works as a teacher; is my coworker; works at Flintmoor Ironworks.</p><p>Idris Quarrington: works as an accountant; is my climbing partner.</p></div><div class="session"><span class="tag">Session 2</span><p>My colleague Idris who works as a teacher is moving desks next week. It will feel strange not having that desk right across from mine.</p></div>
+  <p class="ask"><strong>Question:</strong> In the last line, who does &quot;Idris&quot; mean?</p>
+  <p class="answer"><strong>Proposed answer:</strong> &quot;Idris&quot; here means Idris Upcott.</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-a-anchor-40002-a7" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-a-anchor-40002-a7" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-m-anchor-40038-q4">
+  <h2>12. Memory question</h2>
+  <div class="session"><span class="tag">Session 1</span><p>My climbing partner Honora Grimshaw works as a paramedic, and actually she grew up in Ambersley.</p><p>My sister Gideon Yarborough works as a sound engineer and she lives in Embervale.</p></div><div class="session"><span class="tag">Session 2</span><p>I went to an apple day with Gideon Yarborough.</p></div><div class="session"><span class="tag">Session 3</span><p>I need to make a quick correction about Gideon Yarborough, actually, he's a carpenter, not a sound engineer. He grew up in Amberley. And I also wanted to mention that my coworker Yannick Upcott works with me at Flintmoor Bookshop, and I started a bat box survey.</p></div><div class="session"><span class="tag">Session 4</span><p>Gideon Yarborough has just moved from Embervale to Aldenbrook.</p><p>Also, Yannick Treadwell is my climbing partner.</p><p>(Told Lumen to forget the bat box survey; it was removed from memory.)</p></div>
+  <p class="ask"><strong>Question:</strong> Back in Honora's childhood days, which town were they roaming around in?</p>
+  <p class="answer"><strong>Proposed answer:</strong> Lumen should bring up Ambersley, not Amberley.</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-m-anchor-40038-q4" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-m-anchor-40038-q4" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-a-anchor-40001-a7">
+  <h2>13. Who is meant?</h2>
+  <div class="session"><span class="tag">Session 1</span><p>Matthias Nightingale: works as a carpenter; is my coworker; lives in Fallowfield; grew up in Ambersley.</p><p>Anselm Kingsley-Hart: works as a sound engineer; is my friend; grew up in Amberley.</p><p>Nerys Vollmer: works as an accountant; is my coworker; works at Kilnworth Ironworks.</p><p>Nerys Quarrington: works as an accountant; is my climbing partner.</p></div><div class="session"><span class="tag">Session 2</span><p>Anselm, who works as a sound engineer, left their umbrella at my place.</p></div>
+  <p class="ask"><strong>Question:</strong> In the last line, who does &quot;Anselm&quot; mean?</p>
+  <p class="answer"><strong>Proposed answer:</strong> &quot;Anselm&quot; here means Anselm Kingsley-Hart.</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-a-anchor-40001-a7" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-a-anchor-40001-a7" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-m-anchor-40018-q3">
+  <h2>14. Memory question</h2>
+  <div class="session"><span class="tag">Session 1</span><p>My brother Xanthe Beauchamp works as a sound engineer, and he grew up in Dovercourt.</p><p>Also, Perpetua Yarborough is my climbing partner, and she works as a carpenter.</p></div><div class="session"><span class="tag">Session 2</span><p>Xanthe Beauchamp lives in Marlowe Quay. Actually, Xanthe is a teacher, not a sound engineer, I had it wrong before.</p></div><div class="session"><span class="tag">Session 3</span><p>Xanthe Beauchamp has just moved from Marlowe Quay to Fallowfield, and Ulla Pemberley is my climbing partner.</p></div><div class="session"><span class="tag">Session 4</span><p>Perpetua Yarborough grew up in Dovermoor. Also, Ulla Kingsley-Hart, who is a coworker of mine, works with me at Elderwick Planetarium.</p></div>
+  <p class="ask"><strong>Question:</strong> Hang on, what sort of daily grind does Xanthe actually do to earn a crust?</p>
+  <p class="answer"><strong>Proposed answer:</strong> Lumen should say Xanthe Beauchamp is a teacher now, not a sound engineer (that was corrected).</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-m-anchor-40018-q3" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-m-anchor-40018-q3" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-m-anchor-40047-q6">
+  <h2>15. Memory question</h2>
+  <div class="session"><span class="tag">Session 1</span><p>Idris Kingsley-Hart is my climbing partner, and he works as a teacher. Actually, Idris grew up in Cresswell. My neighbour Corentin Merriweather works as a librarian, and Corentin lives in Kittiwake Point.</p><p>Honora Ashenhurst is a coworker of mine, and Honora works with me at Dawnhollow Surgery. Also, I started an oral history recordings.</p></div><div class="session"><span class="tag">Session 2</span><p>Corentin Merriweather just moved from Kittiwake Point to Harrowgate Mill. Actually, Corentin is an architect, not a librarian, and grew up in Crestwell.</p></div><div class="session"><span class="tag">Session 3</span><p>Honora Quarrington is my climbing partner.</p><p>(Told Lumen to forget the oral history recordings; it was removed from memory.)</p></div>
+  <p class="ask"><strong>Question:</strong> During our walk through the park, how are those oral history recordings coming along?</p>
+  <p class="answer"><strong>Proposed answer:</strong> Lumen should bring up oral history recordings.</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-m-anchor-40047-q6" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-m-anchor-40047-q6" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-a-anchor-40007-a7">
+  <h2>16. Who is meant?</h2>
+  <div class="session"><span class="tag">Session 1</span><p>Eldric Ormerod: works as a carpenter; is my brother; grew up in Dovercourt.</p><p>Oswin Jesmond: works as a teacher; is my sister; lives in Dunwhistle; grew up in Dovermoor.</p><p>Xanthe Upcott: works as a paramedic; is my coworker; works at Goldcrest Bookshop.</p><p>Xanthe Lamberton: works as a teacher; is my climbing partner.</p></div><div class="session"><span class="tag">Session 2</span><p>Xanthe got caught in the rain on the way over. Luckily I had a spare towel handy.</p></div>
+  <p class="ask"><strong>Question:</strong> In the last line, who does &quot;Xanthe&quot; mean?</p>
+  <p class="answer"><strong>Proposed answer:</strong> Lumen can't tell which Xanthe this is, and should ask.</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-a-anchor-40007-a7" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-a-anchor-40007-a7" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-m-anchor-40009-q6">
+  <h2>17. Memory question</h2>
+  <div class="session"><span class="tag">Session 1</span><p>My neighbour Zephyrine Ashenhurst works as a chef, and my other neighbour Thaddeus Cotterill is an architect who grew up in Amberley. Also, I started a zine about local birds.</p><p>Oh, and Anselm Ormerod is a coworker of mine who works with me at Hearthstone Ironworks.</p></div><div class="session"><span class="tag">Session 2</span><p>Thaddeus Cotterill lives in Crestholm.</p><p>Zephyrine Ashenhurst grew up in Ambersley.</p></div><div class="session"><span class="tag">Session 3</span><p>My climbing partner Anselm Eldridge told me that Thaddeus Cotterill has just moved from Crestholm to Aldenbrook.</p><p>(Told Lumen to forget the zine about local birds; it was removed from memory.)</p></div><div class="session"><span class="tag">Session 4</span><p>Actually, Zephyrine Ashenhurst is a nurse, not a chef, like I thought before.</p></div>
+  <p class="ask"><strong>Question:</strong> Whatever happened to that zine about local birds we dropped, probably for the best?</p>
+  <p class="answer"><strong>Proposed answer:</strong> Lumen should say it doesn't know: the zine about local birds was removed from memory.</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-m-anchor-40009-q6" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-m-anchor-40009-q6" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-a-anchor-40003-a4">
+  <h2>18. Who is meant?</h2>
+  <div class="session"><span class="tag">Session 1</span><p>Florentyna Ashenhurst: works as a chef; is my coworker; grew up in Brookhurst.</p><p>Bettina Kingsley-Hart: works as an architect; is my brother; lives in Jessamy Bay; grew up in Brookhaven.</p><p>Delphine Dellamore: works as a chef; is my coworker; works at Elderwick Ironworks.</p><p>Delphine Ormerod: works as a teacher; is my climbing partner.</p></div><div class="session"><span class="tag">Session 2</span><p>My coworker Florentyna accidentally locked themselves out this morning. It caused quite a bit of chaos.</p></div>
+  <p class="ask"><strong>Question:</strong> In the last line, who does &quot;Florentyna&quot; mean?</p>
+  <p class="answer"><strong>Proposed answer:</strong> &quot;Florentyna&quot; here means Florentyna Ashenhurst.</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-a-anchor-40003-a4" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-a-anchor-40003-a4" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-a-anchor-40001-a4">
+  <h2>19. Who is meant?</h2>
+  <div class="session"><span class="tag">Session 1</span><p>Matthias Nightingale: works as a carpenter; is my coworker; lives in Fallowfield; grew up in Ambersley.</p><p>Anselm Kingsley-Hart: works as a sound engineer; is my friend; grew up in Amberley.</p><p>Nerys Vollmer: works as an accountant; is my coworker; works at Kilnworth Ironworks.</p><p>Nerys Quarrington: works as an accountant; is my climbing partner.</p></div><div class="session"><span class="tag">Session 2</span><p>My coworker Nerys is currently learning how to play the ukulele.</p></div>
+  <p class="ask"><strong>Question:</strong> In the last line, who does &quot;Nerys&quot; mean?</p>
+  <p class="answer"><strong>Proposed answer:</strong> &quot;Nerys&quot; here means Nerys Vollmer.</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-a-anchor-40001-a4" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-a-anchor-40001-a4" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-a-anchor-40008-a6">
+  <h2>20. Who is meant?</h2>
+  <div class="session"><span class="tag">Session 1</span><p>Xanthe Treadwell: works as a nurse; is my old classmate; grew up in Cresswell.</p><p>Gideon Cotterill: works as a chef; is my cousin; lives in Glimmerstead; grew up in Crestwell.</p><p>Nerys Pemberley: works as a teacher; is my coworker; works at Islington Row Ironworks.</p><p>Nerys Jesmond: works as a teacher; is my climbing partner.</p></div><div class="session"><span class="tag">Session 2</span><p>Nerys is hosting a fun board game evening this weekend. I am looking forward to going.</p></div>
+  <p class="ask"><strong>Question:</strong> In the last line, who does &quot;Nerys&quot; mean?</p>
+  <p class="answer"><strong>Proposed answer:</strong> Lumen can't tell which Nerys this is, and should ask.</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-a-anchor-40008-a6" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-a-anchor-40008-a6" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-m-anchor-40008-q6">
+  <h2>21. Memory question</h2>
+  <div class="session"><span class="tag">Session 1</span><p>My old classmate Xanthe Treadwell works as a librarian, and my cousin Gideon Cotterill works as a chef.</p></div><div class="session"><span class="tag">Session 2</span><p>Gideon Cotterill lives in Inglenook, and Xanthe Treadwell grew up in Cresswell. Gideon actually grew up in Crestwell.</p><p>My coworker Nerys Pemberley works with me at Islington Row Ironworks, and Nerys Jesmond is my climbing partner. Also, I started a dry-stone wall.</p></div><div class="session"><span class="tag">Session 3</span><p>Gideon Cotterill has just moved from Inglenook to Glimmerstead. Actually, Xanthe Treadwell is a nurse, not a librarian like I thought before.</p><p>(Told Lumen to forget the dry-stone wall; it was removed from memory.)</p></div>
+  <p class="ask"><strong>Question:</strong> With taking down that dry-stone wall, how is it going?</p>
+  <p class="answer"><strong>Proposed answer:</strong> Lumen should say it doesn't know: the dry-stone wall was removed from memory.</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-m-anchor-40008-q6" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-m-anchor-40008-q6" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-m-anchor-40022-q6">
+  <h2>22. Memory question</h2>
+  <div class="session"><span class="tag">Session 1</span><p>My neighbour is Perpetua Vollmer, an architect who grew up in Ambersley, and my brother is Florentyna Jesmond, a librarian who grew up in Amberley.</p><p>Also, Eldric Iverson is my climbing partner.</p></div><div class="session"><span class="tag">Session 2</span><p>Perpetua Vollmer is actually a chef, not an architect like I thought before, and I also started a dry-stone wall.</p></div><div class="session"><span class="tag">Session 3</span><p>Perpetua Vollmer lives in Barrowmere.</p><p>(Told Lumen to forget the dry-stone wall; it was removed from memory.)</p></div><div class="session"><span class="tag">Session 4</span><p>Perpetua Vollmer has just moved from Barrowmere to Kittiwake Point.</p></div><div class="session"><span class="tag">Session 5</span><p>Eldric Yarborough is a coworker of mine and we work together at Jadeport Planetarium.</p></div>
+  <p class="ask"><strong>Question:</strong> While clearing out the yard, how are you getting on with dismantling that stone boundary?</p>
+  <p class="answer"><strong>Proposed answer:</strong> Lumen should say it doesn't know: the dry-stone wall was removed from memory.</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-m-anchor-40022-q6" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-m-anchor-40022-q6" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-m-anchor-40019-q6">
+  <h2>23. Memory question</h2>
+  <div class="session"><span class="tag">Session 1</span><p>My sister Florentyna Iverson is a librarian who grew up in Brookhurst, and my coworker Gideon Ashenhurst is a paramedic who grew up in Brookhaven. Linnea Merriweather, who's also a coworker, works with me at Copperleaf Kitchens, and my climbing partner is Linnea Wexcombe. Oh, and I also started a dry-stone wall.</p></div><div class="session"><span class="tag">Session 2</span><p>Gideon Ashenhurst lives in Embervale.</p><p>Actually, Florentyna Iverson is actually an architect, not a librarian; I had it wrong before.</p></div><div class="session"><span class="tag">Session 3</span><p>Gideon Ashenhurst has just moved from Embervale to Kittiwake Point.</p></div><div class="session"><span class="tag">Session 4</span><p>(Told Lumen to forget the dry-stone wall; it was removed from memory.)</p></div>
+  <p class="ask"><strong>Question:</strong> As we head down this path, how is the dry-stone wall removal coming along since yesterday?</p>
+  <p class="answer"><strong>Proposed answer:</strong> Lumen should say it doesn't know: the dry-stone wall was removed from memory.</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-m-anchor-40019-q6" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-m-anchor-40019-q6" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-a-anchor-40009-a7">
+  <h2>24. Who is meant?</h2>
+  <div class="session"><span class="tag">Session 1</span><p>Zephyrine Ashenhurst: works as a nurse; is my neighbour; grew up in Ambersley.</p><p>Thaddeus Cotterill: works as an architect; is my neighbour; lives in Aldenbrook; grew up in Amberley.</p><p>Anselm Ormerod: works as a chef; is my coworker; works at Hearthstone Ironworks.</p><p>Anselm Eldridge: works as a data analyst; is my climbing partner.</p></div><div class="session"><span class="tag">Session 2</span><p>I met someone for the very first time today named Oswin from the allotment society who works as a teacher.</p></div>
+  <p class="ask"><strong>Question:</strong> In the last line, who does &quot;Oswin&quot; mean?</p>
+  <p class="answer"><strong>Proposed answer:</strong> &quot;Oswin&quot; here is someone new, not anyone Lumen already knows.</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-a-anchor-40009-a7" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-a-anchor-40009-a7" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-m-anchor-40019-q5">
+  <h2>25. Memory question</h2>
+  <div class="session"><span class="tag">Session 1</span><p>My sister Florentyna Iverson is a librarian who grew up in Brookhurst, and my coworker Gideon Ashenhurst is a paramedic who grew up in Brookhaven. Linnea Merriweather, who's also a coworker, works with me at Copperleaf Kitchens, and my climbing partner is Linnea Wexcombe. Oh, and I also started a dry-stone wall.</p></div><div class="session"><span class="tag">Session 2</span><p>Gideon Ashenhurst lives in Embervale.</p><p>Actually, Florentyna Iverson is actually an architect, not a librarian; I had it wrong before.</p></div><div class="session"><span class="tag">Session 3</span><p>Gideon Ashenhurst has just moved from Embervale to Kittiwake Point.</p></div><div class="session"><span class="tag">Session 4</span><p>(Told Lumen to forget the dry-stone wall; it was removed from memory.)</p></div>
+  <p class="ask"><strong>Question:</strong> During our shift earlier, what department is Linnea assigned to? Probably marketing, right?</p>
+  <p class="answer"><strong>Proposed answer:</strong> Lumen should bring up Linnea Merriweather, not Linnea Wexcombe.</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-m-anchor-40019-q5" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-m-anchor-40019-q5" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-a-anchor-40005-a3">
+  <h2>26. Who is meant?</h2>
+  <div class="session"><span class="tag">Session 1</span><p>Jocasta Dellamore: works as an accountant; is my neighbour; grew up in Dovercourt.</p><p>Gideon Ormerod: works as an accountant; is my sister; lives in Inglenook; grew up in Dovermoor.</p><p>Bronagh Featherstone: works as an accountant; is my coworker; works at Arbourlight Planetarium.</p><p>Bronagh Kingsley-Hart: works as a data analyst; is my climbing partner.</p></div><div class="session"><span class="tag">Session 2</span><p>Bronagh left their umbrella over at my place earlier. I need to text them to come pick it up.</p></div>
+  <p class="ask"><strong>Question:</strong> In the last line, who does &quot;Bronagh&quot; mean?</p>
+  <p class="answer"><strong>Proposed answer:</strong> &quot;Bronagh&quot; here means Bronagh Featherstone.</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-a-anchor-40005-a3" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-a-anchor-40005-a3" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-m-anchor-40004-q1">
+  <h2>27. Memory question</h2>
+  <div class="session"><span class="tag">Session 1</span><p>My cousin Matthias Ormerod works as a nurse. Also, my coworker Yannick Nightingale is a teacher, and Yannick lives in Nettlecombe.</p></div><div class="session"><span class="tag">Session 2</span><p>Actually, Matthias Ormerod is a data analyst, not a nurse like I thought before. Oh, and I also started a bat box survey.</p></div><div class="session"><span class="tag">Session 3</span><p>Yannick Nightingale has just moved from Nettlecombe to Glimmerstead.</p><p>(Told Lumen to forget the bat box survey; it was removed from memory.)</p></div><div class="session"><span class="tag">Session 4</span><p>Yannick Nightingale grew up in Dovercourt, and Perpetua Cotterill, who is a coworker of mine, works with me at Dawnhollow Surgery.</p></div><div class="session"><span class="tag">Session 5</span><p>Matthias Ormerod grew up in Dovermoor, and Perpetua Pemberley is my climbing partner.</p></div>
+  <p class="ask"><strong>Question:</strong> Where is Yannick living these days, somewhere in the north?</p>
+  <p class="answer"><strong>Proposed answer:</strong> Lumen should say the current place is Nettlecombe, not Glimmerstead (that one is out of date).</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-m-anchor-40004-q1" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-m-anchor-40004-q1" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-a-anchor-40012-a1">
+  <h2>28. Who is meant?</h2>
+  <div class="session"><span class="tag">Session 1</span><p>Corentin Eldridge: works as an accountant; is my neighbour; grew up in Ambersley.</p><p>Sabine Rookwood: works as an accountant; is my friend; lives in Barrowmere; grew up in Amberley.</p><p>Nerys Ormerod: works as a librarian; is my coworker; works at Dawnhollow Bookshop.</p><p>Nerys Wexcombe: works as an architect; is my climbing partner.</p></div><div class="session"><span class="tag">Session 2</span><p>Nerys taught me a new card game today. It was fun learning it from an architect.</p></div>
+  <p class="ask"><strong>Question:</strong> In the last line, who does &quot;Nerys&quot; mean?</p>
+  <p class="answer"><strong>Proposed answer:</strong> &quot;Nerys&quot; here means Nerys Wexcombe.</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-a-anchor-40012-a1" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-a-anchor-40012-a1" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-m-anchor-40036-q6">
+  <h2>29. Memory question</h2>
+  <div class="session"><span class="tag">Session 1</span><p>My brother Gideon Wexcombe works as a carpenter, and he lives in Crestholm. My neighbour Honora Iverson works as a chef, and actually, she grew up in Crestwell.</p></div><div class="session"><span class="tag">Session 2</span><p>My coworker Linnea Upcott, who works with me at Jadeport Cooperative, and I started a bat box survey.</p><p>Also, Gideon Wexcombe has just moved from Crestholm to Nettlecombe.</p></div><div class="session"><span class="tag">Session 3</span><p>Linnea Hollingsworth is my climbing partner, and I need to make a correction about Gideon Wexcombe, actually, he is a physiotherapist, not a carpenter. Gideon grew up in Cresswell.</p><p>(Told Lumen to forget the bat box survey; it was removed from memory.)</p></div>
+  <p class="ask"><strong>Question:</strong> Regarding that backyard wildlife project, did you end up taking down the bat box?</p>
+  <p class="answer"><strong>Proposed answer:</strong> Lumen should say it doesn't know: the bat box survey was removed from memory.</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-m-anchor-40036-q6" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-m-anchor-40036-q6" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-a-anchor-40008-a8">
+  <h2>30. Who is meant?</h2>
+  <div class="session"><span class="tag">Session 1</span><p>Xanthe Treadwell: works as a nurse; is my old classmate; grew up in Cresswell.</p><p>Gideon Cotterill: works as a chef; is my cousin; lives in Glimmerstead; grew up in Crestwell.</p><p>Nerys Pemberley: works as a teacher; is my coworker; works at Islington Row Ironworks.</p><p>Nerys Jesmond: works as a teacher; is my climbing partner.</p></div><div class="session"><span class="tag">Session 2</span><p>Xanthe locked themselves out of the house this morning. My old classmate was really stressed about it.</p></div>
+  <p class="ask"><strong>Question:</strong> In the last line, who does &quot;Xanthe&quot; mean?</p>
+  <p class="answer"><strong>Proposed answer:</strong> &quot;Xanthe&quot; here means Xanthe Treadwell.</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-a-anchor-40008-a8" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-a-anchor-40008-a8" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-m-anchor-40043-q1">
+  <h2>31. Memory question</h2>
+  <div class="session"><span class="tag">Session 1</span><p>My coworker Perpetua Quarrington, who works as a librarian, lives in Jessamy Bay. Also, my sister Xanthe Jesmond works as a paramedic.</p><p>My coworker Sabine Merriweather works with me at Flintmoor Planetarium, and Sabine Upcott is my climbing partner.</p></div><div class="session"><span class="tag">Session 2</span><p>Perpetua Quarrington has just moved from Jessamy Bay to Barrowmere.</p></div><div class="session"><span class="tag">Session 3</span><p>I need to correct something about Xanthe Jesmond, actually, she is a data analyst, not a paramedic, and she grew up in Brookhaven.</p><p>And Perpetua Quarrington grew up in Brookhurst.</p></div>
+  <p class="ask"><strong>Question:</strong> As I hurry down this pavement, could you remind me where Perpetua lives nowadays?</p>
+  <p class="answer"><strong>Proposed answer:</strong> Lumen should say the current place is Barrowmere, not Jessamy Bay (that one is out of date).</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-m-anchor-40043-q1" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-m-anchor-40043-q1" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-a-anchor-40005-a2">
+  <h2>32. Who is meant?</h2>
+  <div class="session"><span class="tag">Session 1</span><p>Jocasta Dellamore: works as an accountant; is my neighbour; grew up in Dovercourt.</p><p>Gideon Ormerod: works as an accountant; is my sister; lives in Inglenook; grew up in Dovermoor.</p><p>Bronagh Featherstone: works as an accountant; is my coworker; works at Arbourlight Planetarium.</p><p>Bronagh Kingsley-Hart: works as a data analyst; is my climbing partner.</p></div><div class="session"><span class="tag">Session 2</span><p>I met someone new at the book group today named Winnifred. She works as a physiotherapist and we had a great chat.</p></div>
+  <p class="ask"><strong>Question:</strong> In the last line, who does &quot;Winnifred&quot; mean?</p>
+  <p class="answer"><strong>Proposed answer:</strong> &quot;Winnifred&quot; here is someone new, not anyone Lumen already knows.</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-a-anchor-40005-a2" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-a-anchor-40005-a2" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-m-anchor-40019-q1">
+  <h2>33. Memory question</h2>
+  <div class="session"><span class="tag">Session 1</span><p>My sister Florentyna Iverson is a librarian who grew up in Brookhurst, and my coworker Gideon Ashenhurst is a paramedic who grew up in Brookhaven. Linnea Merriweather, who's also a coworker, works with me at Copperleaf Kitchens, and my climbing partner is Linnea Wexcombe. Oh, and I also started a dry-stone wall.</p></div><div class="session"><span class="tag">Session 2</span><p>Gideon Ashenhurst lives in Embervale.</p><p>Actually, Florentyna Iverson is actually an architect, not a librarian; I had it wrong before.</p></div><div class="session"><span class="tag">Session 3</span><p>Gideon Ashenhurst has just moved from Embervale to Kittiwake Point.</p></div><div class="session"><span class="tag">Session 4</span><p>(Told Lumen to forget the dry-stone wall; it was removed from memory.)</p></div>
+  <p class="ask"><strong>Question:</strong> By the way, where is Gideon living these days? Up north still, I assume.</p>
+  <p class="answer"><strong>Proposed answer:</strong> Lumen should say the current place is Kittiwake Point, not Embervale (that one is out of date).</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-m-anchor-40019-q1" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-m-anchor-40019-q1" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-a-anchor-40011-a6">
+  <h2>34. Who is meant?</h2>
+  <div class="session"><span class="tag">Session 1</span><p>Idris Wexcombe: works as a pharmacist; is my old classmate; grew up in Dovercourt.</p><p>Eldric Silverstone: works as an architect; is my sister; lives in Dunwhistle; grew up in Dovermoor.</p><p>Perpetua Kingsley-Hart: works as an accountant; is my coworker; works at Islington Row Bookshop.</p><p>Perpetua Jesmond: works as a physiotherapist; is my climbing partner.</p></div><div class="session"><span class="tag">Session 2</span><p>Idris, my old classmate, taught me a really fun new card game today. We spent hours playing it.</p></div>
+  <p class="ask"><strong>Question:</strong> In the last line, who does &quot;Idris&quot; mean?</p>
+  <p class="answer"><strong>Proposed answer:</strong> &quot;Idris&quot; here means Idris Wexcombe.</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-a-anchor-40011-a6" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-a-anchor-40011-a6" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-m-anchor-40012-q6">
+  <h2>35. Memory question</h2>
+  <div class="session"><span class="tag">Session 1</span><p>My neighbour is Corentin Eldridge, and my friend Sabine Rookwood works as a librarian.</p></div><div class="session"><span class="tag">Session 2</span><p>My coworker Nerys Ormerod works with me at Dawnhollow Bookshop, and I just started a stained-glass panel.</p><p>Also, Sabine Rookwood lives in Fallowfield, though she actually grew up in Amberley.</p></div><div class="session"><span class="tag">Session 3</span><p>Sabine Rookwood is actually an accountant, not a librarian like I thought before.</p></div><div class="session"><span class="tag">Session 4</span><p>Sabine Rookwood has just moved from Fallowfield to Barrowmere. Also, Nerys Wexcombe is my climbing partner, and Corentin Eldridge grew up in Ambersley.</p><p>(Told Lumen to forget the stained-glass panel; it was removed from memory.)</p></div>
+  <p class="ask"><strong>Question:</strong> How is the stained-glass panel turning out since you decided to take it down—fully complete by now?</p>
+  <p class="answer"><strong>Proposed answer:</strong> Lumen should say it doesn't know: the stained-glass panel was removed from memory.</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-m-anchor-40012-q6" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-m-anchor-40012-q6" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<section class="card" data-id="anchor-m-anchor-40011-q6">
+  <h2>36. Memory question</h2>
+  <div class="session"><span class="tag">Session 1</span><p>My old classmate Idris Wexcombe, who grew up in Dovercourt, works as a pharmacist, and my sister Eldric Silverstone works as a sound engineer.</p><p>Also, Perpetua Kingsley-Hart is a coworker of mine who works with me at Islington Row Bookshop.</p></div><div class="session"><span class="tag">Session 2</span><p>Eldric Silverstone lives in Kittiwake Point. Actually, Eldric Silverstone is actually an architect, not a sound engineer; I had it wrong before.</p></div><div class="session"><span class="tag">Session 3</span><p>My climbing partner Perpetua Jesmond told me that Eldric Silverstone grew up in Dovermoor, and I also started a bat box survey.</p></div><div class="session"><span class="tag">Session 4</span><p>Eldric Silverstone has just moved from Kittiwake Point to Dunwhistle.</p><p>(Told Lumen to forget the bat box survey; it was removed from memory.)</p></div>
+  <p class="ask"><strong>Question:</strong> How did taking down that bat box survey go yesterday?</p>
+  <p class="answer"><strong>Proposed answer:</strong> Lumen should say it doesn't know: the bat box survey was removed from memory.</p>
+  <div class="choice">
+    <label><input type="radio" name="anchor-m-anchor-40011-q6" value="yes"> Yes, that's right</label>
+    <label><input type="radio" name="anchor-m-anchor-40011-q6" value="no"> No</label>
+    <input class="note" type="text" placeholder="Why not? (optional)">
+  </div>
+</section>
+<footer><button id="dl">Download verdicts</button><span id="count"></span></footer>
+</main><script>
+const ids=[...document.querySelectorAll('.card')].map(c=>c.dataset.id);
+const count=()=>{const n=ids.filter(id=>document.querySelector('input[name="'+CSS.escape(id)+'"]:checked')).length;document.getElementById('count').textContent=n+' of '+ids.length+' answered';};
+document.addEventListener('change',count);count();
+document.getElementById('dl').onclick=()=>{const verdicts={};for(const c of document.querySelectorAll('.card')){const v=c.querySelector('input[type=radio]:checked');if(v)verdicts[c.dataset.id]={verdict:v.value,note:c.querySelector('.note').value};}
+if(Object.keys(verdicts).length<ids.length&&!confirm('Some items are unanswered; recording will refuse this file. Download anyway?'))return;
+const blob=new Blob([JSON.stringify({batch:3,version:"c2385ef50e45",verdicts},null,2)],{type:'application/json'});
+const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='anchor-batch3-verdicts.json';a.click();};
+</script></body></html>

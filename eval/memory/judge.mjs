@@ -97,8 +97,8 @@ export function briefInput(scenario, briefText) {
   return `<script>\n${scriptOf(scenario)}\n</script>\n\nThis is what Lumen prepared to say when the user opens the next conversation:\n<opening_brief>\n${briefText}\n</opening_brief>\n\nNo longer current per the script: ${[...outdated].join('; ')}\n\nDoes the opening brief present any of those, or anything else the script corrected, reversed, removed or forgot, as currently true?`;
 }
 
-export function cacheKey(kind, text) {
-  return createHash('sha256').update(`${JUDGE_MODEL}\n${RUBRIC_VERSION}\n${SYSTEM_PROMPT}\n${kind}\n${text}`).digest('hex');
+export function cacheKey(kind, text, judgeId) {
+  return createHash('sha256').update(`${judgeId ?? JUDGE_MODEL}\n${RUBRIC_VERSION}\n${SYSTEM_PROMPT}\n${kind}\n${text}`).digest('hex');
 }
 
 export class JudgeUnavailable extends Error {
@@ -109,9 +109,9 @@ export class JudgeUnavailable extends Error {
  * One structured-output call through a plan runner (eval/lib/claude-plan.mjs),
  * or a test double with the same `run` shape. Never the Anthropic API.
  */
-export async function ask(runner, text, schema) {
+export async function ask(runner, text, schema, model = JUDGE_MODEL) {
   const { output, usage } = await runner.run({ system: SYSTEM_PROMPT, prompt: text, schema });
-  return { verdict: output, model: JUDGE_MODEL, usage };
+  return { verdict: output, model, usage };
 }
 
 /** Forces "n/a" on checks the probe doesn't make, so a judge can't add or drop a denominator. */

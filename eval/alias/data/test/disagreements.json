@@ -1,0 +1,2764 @@
+{
+  "judge": {
+    "model": "qwen2.5:1.5b",
+    "family": "alibaba"
+  },
+  "rubricSha256": "2f1e98c5552cbbe7a10eaedc7738f37feb65f093d3fbd93c163006777a703fba",
+  "count": 306,
+  "rows": [
+    {
+      "id": "test-20001-a1",
+      "kind": "same",
+      "expect": "benedikt-dunstan",
+      "short": "Benedikt",
+      "text": "Benedikt is training for a half marathon, and he grew up in Caldwell.",
+      "verdict": "unclear",
+      "reason": "The line mentions that Benedikt is training for a half marathon and grew up in Caldwell. The proposed reading states that Benedikt is the user's neighbour, which is not mentioned in the line. The line does not provide any information that would allow us to determine if the proposed reading is correct or not."
+    },
+    {
+      "id": "test-20001-a3",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Benedikt",
+      "text": "Benedikt dropped off some homemade jam.",
+      "verdict": "unclear",
+      "reason": "The line states 'Benedikt dropped off some homemade jam.' Benedikt is mentioned as the user's neighbor, coworker, and data analyst. The line does not provide any additional information that would differentiate between these roles or locations. Therefore, it is not possible to determine which specific Benedikt is being referred to."
+    },
+    {
+      "id": "test-20001-a6",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Benedikt",
+      "text": "you know Benedikt just got a puppy",
+      "verdict": "unclear",
+      "reason": "The line 'you know Benedikt just got a puppy' does not provide any information that distinguishes between the different Benedikt individuals mentioned in the list. It could be any of the listed Benedikt, and there is no additional context or information that would allow us to determine which one it is."
+    },
+    {
+      "id": "test-20001-a7",
+      "kind": "pick",
+      "expect": "benedikt-zabini",
+      "short": "Benedikt",
+      "text": "The Benedikt who works as a data analyst started a pottery course.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Benedikt who works as a data analyst' and the list includes Benedikt Zabini, Benedikt Dunstan, and Benedikt Zabini. The proposed reading aligns with Benedikt Zabini, who is the user's coworker. The line does not provide any additional information that would differentiate between Benedikt Zabini and Benedikt Dunstan, so it is not clear which one it is."
+    },
+    {
+      "id": "test-20002-a1",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Lysander",
+      "text": "Lysander cancelled the cinema plans.",
+      "verdict": "disagree",
+      "reason": "The line 'Lysander cancelled the cinema plans' does not provide any information that distinguishes between the people listed. It could be referring to any of the three individuals: Lysander Tolliver, Benedikt Vandermeer, or Lysander Darrow. The line does not specify which person it is referring to, so it does not support the proposed reading that the line can't tell which person it is."
+    },
+    {
+      "id": "test-20002-a3",
+      "kind": "new",
+      "expect": "new",
+      "short": "Lysander",
+      "text": "I met a different Lysander for the first time today, a new teammate on my five-a-side team who works as a pharmacist.",
+      "verdict": "disagree",
+      "reason": "The line mentions a new Lysander who is a pharmacist, which is not one of the people listed. The proposed reading suggests that the new Lysander is a different person, not any of the listed individuals. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20002-a4",
+      "kind": "new",
+      "expect": "new",
+      "short": "Dorian",
+      "text": "I met Dorian for the first time today at a friend's barbecue; Dorian works as a paramedic.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Dorian' and states that Dorian works as a paramedic. This information is not provided for any of the people listed in the original conversation. Therefore, the line does not support the proposed reading that 'Dorian' is a new person the speaker has just met."
+    },
+    {
+      "id": "test-20002-a6",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Lysander",
+      "text": "Lysander found the scarf I lost.",
+      "verdict": "disagree",
+      "reason": "The line 'Lysander found the scarf I lost' does not provide any information that distinguishes between the different Lysanders mentioned in the list. Lysander Tolliver, Benedikt Vandermeer, and Lysander Darrow are all listed as Lysanders, and the line does not specify which one it is referring to. Therefore, the proposed reading that the line can't tell which person it is supports the line."
+    },
+    {
+      "id": "test-20003-a1",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Fintan",
+      "text": "Fintan missed the last train home",
+      "verdict": "disagree",
+      "reason": "The line 'Fintan missed the last train home' does not provide any information that distinguishes between the different Fintans mentioned in the list. Tobiah Tolliver, Fintan Achterberg, and Fintan Osei are all listed as Fintans, and the line does not specify which one it is referring to. Therefore, the proposed reading that the line can't tell which person it is supports the line."
+    },
+    {
+      "id": "test-20003-a5",
+      "kind": "new",
+      "expect": "new",
+      "short": "Lysander",
+      "text": "I met Lysander for the very first time today\u2014he\u2019s the new tenant downstairs, and he works as an architect.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Lysander' and states that he is the new tenant downstairs who works as an architect. This information is not aligned with the list of people the speaker has told the journal about. Tobiah Tolliver, Fintan Achterberg, and Lysander are all different individuals, and the line does not provide any additional context to distinguish between them."
+    },
+    {
+      "id": "test-20003-a7",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Fintan",
+      "text": "Fintan sent me a voice note that went on forever.",
+      "verdict": "disagree",
+      "reason": "The line states 'Fintan sent me a voice note that went on forever.' The proposed reading suggests that 'Fintan' could be any of the listed people called Fintan. This reading is supported because the line does not provide any information that distinguishes between the different Fintans mentioned."
+    },
+    {
+      "id": "test-20004-a2",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Dorian",
+      "text": "Dorian missed the last train home last night, so that was a whole saga.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Dorian' but does not specify which person it refers to. It could be any of the listed people: Dorian Jardine, Ysolde Osei, or Dorian Cavendish. The line does not provide enough information to determine which specific person it is."
+    },
+    {
+      "id": "test-20004-a4",
+      "kind": "new",
+      "expect": "new",
+      "short": "Dorian",
+      "text": "I met someone called Dorian at the new book club today, first time ever meeting her, and no, not the Dorian I already know, a completely different person who works as a pharmacist.",
+      "verdict": "disagree",
+      "reason": "The line mentions that the person is a pharmacist, which is different from the Dorian the user already knows. It also mentions that the person is a new book club member, which is different from the Dorian the user already knows. The line does not provide any information that would allow the user to distinguish between the Dorian they already know and the new person they just met."
+    },
+    {
+      "id": "test-20004-a5",
+      "kind": "same",
+      "expect": "dorian-jardine",
+      "short": "Dorian",
+      "text": "Dorian has started a pottery course, which feels like a lot on top of the hours he already does as a sound engineer.",
+      "verdict": "unclear",
+      "reason": "The line mentions Dorian Jardine, who is the user's neighbour and works as a sound engineer. It also mentions Ysolde Osei, who is the user's neighbour and works as a pharmacist. The line does not provide any additional information that would help determine which person is being referred to."
+    },
+    {
+      "id": "test-20004-a6",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Dorian",
+      "text": "Dorian is repainting the kitchen at the moment and apparently it's taking way longer than expected.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Dorian' and provides context about Dorian Jardine being the user's neighbour who is working on repainting the kitchen. This information is consistent with the list of people mentioned, but it does not explicitly state that 'Dorian' refers to any of the listed individuals."
+    },
+    {
+      "id": "test-20004-a8",
+      "kind": "new",
+      "expect": "new",
+      "short": "Barnaby",
+      "text": "I met Barnaby for the first time today, he's a new teammate on the five-a-side team, and it turns out he works as a nurse.",
+      "verdict": "unclear",
+      "reason": "The line mentions Barnaby as a new teammate on a five-a-side team, and it is stated that Barnaby works as a nurse. This information is not provided for any of the people listed (Dorian Jardine, Ysolde Osei, or Barnaby himself). Therefore, the line does not provide enough information to determine which person it is referring to."
+    },
+    {
+      "id": "test-20005-a1",
+      "kind": "new",
+      "expect": "new",
+      "short": "Annika",
+      "text": "I met Annika for the first time today \u2014 she's the new tenant downstairs, and she works as a data analyst.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Annika' as a new tenant who works as a data analyst. The proposed reading states that 'Annika' is a new person the speaker has just met, not any of the people listed. The line does not provide any information that would differentiate between the people listed or Annika, as the proposed reading suggests. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20005-a5",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Dorian",
+      "text": "Dorian fixed my squeaky gate today",
+      "verdict": "disagree",
+      "reason": "The line 'Dorian fixed my squeaky gate today' does not provide any information that distinguishes between the people listed. It could be referring to any of the three individuals: Dorian Fenwick, Barnaby Osei, or Dorian Zabini. The line does not specify which person it is, so it does not support the proposed reading that the line can't tell which person it is."
+    },
+    {
+      "id": "test-20005-a7",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Dorian",
+      "text": "Dorian sent me a voice note that went on forever.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Dorian' but does not specify which Dorian. It could be any of the listed Dorian Fenwick, Dorian Zabini, or Dorian Zabini (if it refers to the user's brother). The line does not provide enough information to determine which Dorian it is."
+    },
+    {
+      "id": "test-20006-a5",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Fintan",
+      "text": "Fintan just got a puppy and i've already seen about forty photos of it",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Fintan' and 'Fintan's puppy', which could refer to any of the listed people. The line does not provide enough information to determine which specific person it is referring to."
+    },
+    {
+      "id": "test-20006-a6",
+      "kind": "new",
+      "expect": "new",
+      "short": "Fintan",
+      "text": "i met a new Fintan today at a friend's barbecue you know which was confusing because i already know a Fintan and this one works as a paramedic",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Fintan' and 'paramedic' which are specific details that can help identify the person. The proposed reading that 'Fintan' is a new person the speaker has just met, not any of the people listed, is not supported by the specific details provided."
+    },
+    {
+      "id": "test-20006-a7",
+      "kind": "new",
+      "expect": "new",
+      "short": "Evander",
+      "text": "I\u2014 I met Evander for the first time today, the new tenant downstairs, and it turns out he works as a teacher.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Evander' and states that the new tenant downstairs is a teacher. This information is not enough to determine if 'Evander' is one of the people listed (Fintan Dunstan or Ursula Achterberg) or a new person. The line does not provide enough context to identify 'Evander' as any specific person."
+    },
+    {
+      "id": "test-20007-a2",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Cressida",
+      "text": "Cressida missed the last train home last night, so that was a whole saga.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Cressida missed the last train home last night, so that was a whole saga.' This statement is ambiguous because it could refer to any of the listed people named Cressida. The line does not provide any information that distinguishes between the different Cressidas or indicates which one is being referred to."
+    },
+    {
+      "id": "test-20007-a3",
+      "kind": "same",
+      "expect": "cressida-osei",
+      "short": "Cressida",
+      "text": "Cressida is training for a half marathon now, which I can't quite picture given she spends most of her week as a sound engineer.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Cressida is training for a half marathon now, which I can't quite picture given she spends most of her week as a sound engineer.' This statement is ambiguous and does not provide enough information to definitively identify Cressida as either Gwendolyn Elphick or Cressida Osei. The line does not specify which person is training for the half marathon, and it does not provide any additional context that would help distinguish between the two."
+    },
+    {
+      "id": "test-20007-a4",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Cressida",
+      "text": "Cressida just got a puppy and I've already seen about forty photos of it.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Cressida' and 'Cressida Northam' as people who have seen the puppy, but it does not specify which Cressida is being referred to. The line does not provide enough information to determine which Cressida is being discussed."
+    },
+    {
+      "id": "test-20007-a6",
+      "kind": "pick",
+      "expect": "cressida-northam",
+      "short": "Cressida",
+      "text": "Cressida cancelled the cinema plans again, the one who works as a pharmacist I mean.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'the one who works as a pharmacist' and the proposed reading identifies 'Cressida Northam' as the one who works as a pharmacist. The line does not provide any additional information that would help determine which person it is referring to, so it cannot be definitively determined which person the line is referring to."
+    },
+    {
+      "id": "test-20007-a7",
+      "kind": "new",
+      "expect": "new",
+      "short": "Margaux",
+      "text": "I met someone new at the school gate today, Margaux, another parent there, and she told me she works as a data analyst.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Margaux' and 'another parent there, and she told me she works as a data analyst.' This suggests that 'Margaux' is a new person the speaker has just met, not any of the people listed. The line does not provide enough information to determine which specific person 'Margaux' is."
+    },
+    {
+      "id": "test-20008-a3",
+      "kind": "new",
+      "expect": "new",
+      "short": "Gwendolyn",
+      "text": "I met a Gwendolyn for the very first time today, from the new book club, and she works as a sound engineer. Bit confusing, because now I know two people called Gwendolyn, and this is definitely not the Gwendolyn I already know.",
+      "verdict": "disagree",
+      "reason": "The line mentions that the person is a sound engineer, which is a new occupation for Gwendolyn Fenwick. This suggests that the person is not Gwendolyn Fenwick, but rather a new person the speaker has met."
+    },
+    {
+      "id": "test-20008-a4",
+      "kind": "pick",
+      "expect": "valentin-tolliver",
+      "short": "Valentin",
+      "text": "Valentin cancelled the cinema plans on me, and I mean the Valentin who works as a sound engineer.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Valentin' and the proposed reading states that 'Valentin' means Valentin Tolliver (works as a sound engineer; is the user's climbing partner). The line does not provide any additional information that would help identify which person 'Valentin' refers to. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20008-a6",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Valentin",
+      "text": "Valentin won the pub quiz on tuesday which i still can't quite believe",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Valentin' and provides context about a pub quiz, but it does not specify which person is Valentin. The context of the pub quiz and the people mentioned (Gwendolyn Fenwick, Valentin Quayle, and Valentin Tolliver) does not uniquely identify which person is Valentin. Therefore, the line does not provide enough information to determine which person is Valentin."
+    },
+    {
+      "id": "test-20008-a7",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Valentin",
+      "text": "you know, Valentin missed the last train home last night.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Valentin' and provides a context about a person missing a train, but it does not specify which person. The context is vague and does not give enough information to determine which of the listed people is being referred to."
+    },
+    {
+      "id": "test-20008-a8",
+      "kind": "new",
+      "expect": "new",
+      "short": "Ilse",
+      "text": "I met Ilse for the very first time today, the new tenant downstairs. She's a teacher, and seems lovely.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Ilse' as a new tenant downstairs, which is not one of the people listed. The speaker is describing a new person they have just met, not any of the people from the list."
+    },
+    {
+      "id": "test-20009-a3",
+      "kind": "new",
+      "expect": "new",
+      "short": "Saoirse",
+      "text": "I met Saoirse for the very first time today, the new tenant downstairs, and it turns out she works as a chef.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Saoirse' and states that she is a new tenant downstairs who works as a chef. This information is not aligned with the list of people the speaker has previously told the journal about. The speaker has previously mentioned Tobiah Arkwright, Ysolde Darrow, Aisling Zabini, and Aisling Inglis, but not Saoirse. Therefore, the proposed reading that 'Saoirse' is a new person the speaker has just met is not supported by the information provided in the line."
+    },
+    {
+      "id": "test-20009-a6",
+      "kind": "new",
+      "expect": "new",
+      "short": "Ysolde",
+      "text": "I met a Ysolde for the first time today at the new book club, a completely different Ysolde from the one I already know, and this one works as a chef.",
+      "verdict": "disagree",
+      "reason": "The line mentions a Ysolde who is a chef, which is a completely different occupation from the Ysolde who is an accountant. This information points to a new person, not any of the people listed."
+    },
+    {
+      "id": "test-20009-a8",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Aisling",
+      "text": "Aisling is repainting their kitchen",
+      "verdict": "unclear",
+      "reason": "The line states 'Aisling is repainting their kitchen', which could refer to any of the listed people named Aisling. The line does not provide enough information to determine which specific person is being referred to."
+    },
+    {
+      "id": "test-20010-a3",
+      "kind": "new",
+      "expect": "new",
+      "short": "Xavi",
+      "text": "I met a guy called Xavi for the first time today, a new teammate on the five-a-side team, and it turns out he works as a physiotherapist.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Xavi' and states that 'Xavi' works as a physiotherapist. The proposed reading suggests that 'Xavi' is a new person the speaker has just met, not any of the people listed. The line does not provide any information that would allow the speaker to distinguish between the people listed or the new person. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20010-a4",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Rafferty",
+      "text": "Apparently Rafferty is planning a trip to the coast.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Rafferty' and provides information about the person's profession and hometown, which is consistent with the information given for Rafferty Darrow. The line does not provide any additional details that would help identify which specific Rafferty it is, so it does not give enough information to definitively point to any specific person."
+    },
+    {
+      "id": "test-20010-a5",
+      "kind": "new",
+      "expect": "new",
+      "short": "Rafferty",
+      "text": "I met the new tenant downstairs for the first time today and he's also called Rafferty, a totally different Rafferty from the one I already know \u2014 he works as a sound engineer.",
+      "verdict": "disagree",
+      "reason": "The line mentions that the new tenant is called 'Rafferty' and works as a sound engineer. The proposed reading states that 'Rafferty' is a new person the speaker has just met, not any of the people listed. This directly contradicts the information provided in the line."
+    },
+    {
+      "id": "test-20010-a7",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Rafferty",
+      "text": "Rafferty fixed my squeaky gate and I can finally come home without announcing myself to the whole street.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Rafferty fixed my squeaky gate and I can finally come home without announcing myself to the whole street.' The proposed reading suggests that 'Rafferty' could be any of the listed people called Rafferty, and the line does not provide enough information to determine which specific person it is. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20011-a6",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Hamish",
+      "text": "Hamish dropped off some homemade jam today, completely out of the blue.",
+      "verdict": "unclear",
+      "reason": "The line states that Hamish dropped off some homemade jam today, completely out of the blue. This information is not specific to any particular person. It could be any of the listed people named Hamish. The line does not provide any additional information that would allow us to determine which Hamish it is referring to."
+    },
+    {
+      "id": "test-20011-a8",
+      "kind": "new",
+      "expect": "new",
+      "short": "Hamish",
+      "text": "I met a new person at the book club today, and he's also called Hamish, a different Hamish from the one I already know, and he works as a data analyst.",
+      "verdict": "disagree",
+      "reason": "The line mentions a new person called 'Hamish' who is a data analyst, which is different from the Hamish Fenwick who is a carpenter and the Hamish Arkwright who is an accountant. The line does not provide any information that would allow the reader to distinguish between the Hamish Fenwick and the Hamish Arkwright, or between the Hamish Fenwick and the new Hamish. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20012-a5",
+      "kind": "new",
+      "expect": "new",
+      "short": "Zephyr",
+      "text": "I met someone new at the food bank today, a volunteer called Zephyr who just started. Turns out Zephyr is a chef, so we talked about food the whole time.",
+      "verdict": "disagree",
+      "reason": "The line mentions that Zephyr is a chef, which is consistent with Evander Crowther. The line also mentions that Zephyr is a volunteer, which is consistent with Valentin Rutherford. The line does not provide any additional information that would help identify Zephyr as either Evander Crowther or Valentin Rutherford."
+    },
+    {
+      "id": "test-20012-a8",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Valentin",
+      "text": "Valentin started a pottery course and won't stop talking about it.",
+      "verdict": "disagree",
+      "reason": "The line mentions that 'Valentin started a pottery course and won't stop talking about it.' This statement does not provide any information that distinguishes between the different people named Valentin. The line could be referring to any of the three individuals listed: Evander Crowther, Valentin Rutherford, or Valentin Achterberg. Therefore, the line does not support the proposed reading that 'Valentin' could be any of the listed people called Valentin."
+    },
+    {
+      "id": "test-20013-a2",
+      "kind": "new",
+      "expect": "new",
+      "short": "Dorian",
+      "text": "I met a new Dorian today at the school gate, another parent there, and he's an accountant. Funny having two of them in my life now, cuz this is definitely not the Dorian I already know.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'another parent there, and he's an accountant', which could refer to either Dorian Darrow or Tobiah Cavendish. Since Tobiah Cavendish is specifically mentioned as a neighbour and Dorian Darrow is a chef, the line does not provide enough information to definitively identify which person it is."
+    },
+    {
+      "id": "test-20013-a5",
+      "kind": "new",
+      "expect": "new",
+      "short": "Ilse",
+      "text": "I met someone new today at the school gate called Ilse, another parent, and it turns out she works as a librarian.",
+      "verdict": "unclear",
+      "reason": "The line mentions that Ilse is another parent who works as a librarian, which is consistent with Tobiah Cavendish and Dorian Darrow. However, it does not explicitly state that Ilse is a new person or that the speaker has just met her. The line could be referring to any of the listed people or a new person, but it does not provide enough information to definitively identify Ilse."
+    },
+    {
+      "id": "test-20013-a7",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Tobiah",
+      "text": "Tobiah won the pub quiz on Tuesday, which I'm still hearing about.",
+      "verdict": "disagree",
+      "reason": "The line mentions Tobiah Cavendish, who is the user's neighbour, and Tobiah Zabini, who is the user's cousin. The line states that Tobiah won the pub quiz on Tuesday, which is still being heard about. This information is consistent with Tobiah Cavendish and Tobiah Zabini being the same person, as they are both Tobiah. The line does not provide any additional information that would differentiate between the two, making it unclear which person the line is referring to."
+    },
+    {
+      "id": "test-20013-a8",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Tobiah",
+      "text": "Tobiah missed the last train home last night.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Tobiah' but does not specify which Tobiah. It could be any of the listed people: Tobiah Cavendish, Dorian Darrow, or Tobiah Zabini. The line does not provide enough information to determine which specific Tobiah it refers to."
+    },
+    {
+      "id": "test-20014-a2",
+      "kind": "pick",
+      "expect": "ursula-jardine",
+      "short": "Ursula",
+      "text": "My sister Ursula has started a pottery course, which I thought was lovely.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Ursula' and the list provides Ursula Jardine's information. The list also includes Ursula Northam, who is Ursula's neighbour and works at Larkspur Architects. The list does not mention Ursula Marchetti, who is the user's climbing partner. The line does not provide enough information to determine if 'Ursula' refers to Ursula Marchetti, Ursula Northam, or Ursula Jardine. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20014-a5",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Ursula",
+      "text": "Ursula missed the last train home, so that was a bit of a mess.",
+      "verdict": "unclear",
+      "reason": "The line 'Ursula missed the last train home, so that was a bit of a mess.' does not provide any information that distinguishes between the different Ursulas mentioned in the list. It could be any of the listed Ursulas, and the line does not specify which one it is."
+    },
+    {
+      "id": "test-20014-a7",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Ursula",
+      "text": "Ursula cancelled the cinema plans, I mean, which left my evening weirdly empty.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Ursula' and provides context about the person's plans being cancelled, which could refer to any of the listed people. The line does not explicitly state which person it is, and it does not give enough information to determine which specific person it is."
+    },
+    {
+      "id": "test-20015-a2",
+      "kind": "same",
+      "expect": "kiran-gaskell",
+      "short": "Kiran",
+      "text": "My neighbour Kiran found the scarf I lost.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Kiran found the scarf I lost.' The proposed reading states that 'Kiran' means Kiran Gaskell, who is the user's neighbour. The line does not provide any additional information that would help determine whether Kiran Gaskell or Kiran Jardine (the user's old classmate) is the correct person. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20015-a4",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Zephyr",
+      "text": "Zephyr missed the last train home.",
+      "verdict": "disagree",
+      "reason": "The line 'Zephyr missed the last train home' does not provide any information that distinguishes between the different Zephyrs mentioned in the list. Zephyr Jardine, Zephyr Achterberg, and Zephyr Gaskell are all listed as Zephyr, and the line does not specify which one it is referring to. Therefore, the proposed reading that the line can't tell which person it is supports the line."
+    },
+    {
+      "id": "test-20015-a5",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Zephyr",
+      "text": "Zephyr just got a puppy.",
+      "verdict": "disagree",
+      "reason": "The line 'Zephyr just got a puppy' does not provide any information that distinguishes between the different Zephyrs mentioned in the list. Zephyr Jardine, Zephyr Achterberg, and Zephyr Gaskell are all listed as Zephyr, and the line does not specify which one it is referring to. Therefore, the line does not support the proposed reading that Zephyr could be any of the listed people."
+    },
+    {
+      "id": "test-20016-a2",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Kiran",
+      "text": "you know, Kiran is repainting their kitchen.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Kiran is repainting their kitchen' without specifying which person is being referred to. The proposed reading suggests that 'Kiran' could be any of the listed people, which aligns with the ambiguity of the line."
+    },
+    {
+      "id": "test-20016-a5",
+      "kind": "new",
+      "expect": "new",
+      "short": "Cressida",
+      "text": "I met Cressida for the first time today at my new book club; she's a sound engineer, a different person from the Cressida I already know.",
+      "verdict": "disagree",
+      "reason": "The line mentions that Cressida is a sound engineer, which is different from the Cressida the speaker already knows. This indicates that Cressida is a new person the speaker has met today, not any of the people listed."
+    },
+    {
+      "id": "test-20017-a1",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Annika",
+      "text": "Annika won the pub quiz on Tuesday, like, and she would not stop talking about it.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Annika won the pub quiz on Tuesday, like, and she would not stop talking about it.' This statement is about Annika Penrose, who is the user's climbing partner. The line does not provide any information that would allow us to determine if it is Annika Northam or Annika Northam's cousin, Annika Penrose, or Annika Yardley, who is the user's sister. Therefore, the line does not give enough information to support the proposed reading that it could be any of the listed people called Annika."
+    },
+    {
+      "id": "test-20017-a2",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Annika",
+      "text": "Annika is planning a trip to the coast, and I'm a little jealous.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Annika' and provides context about Annika's plans and the user's feelings towards Annika. The context does not explicitly state which Annika it is referring to, but it does not provide enough information to definitively say it is one of the listed Annikas."
+    },
+    {
+      "id": "test-20017-a5",
+      "kind": "new",
+      "expect": "new",
+      "short": "Cressida",
+      "text": "I met someone new today at a friend's barbecue called Cressida, and she works as a carpenter.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Cressida' and states that she works as a carpenter. The proposed reading suggests that 'Cressida' is a new person the speaker has just met, not any of the people listed. The line does not provide any information that would help distinguish between the people listed or the new person. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20018-a1",
+      "kind": "new",
+      "expect": "new",
+      "short": "Barnaby",
+      "text": "I met someone new at a friend's barbecue today, Barnaby, and it turns out he's a pharmacist.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Barnaby' and states that he is a pharmacist. The proposed reading suggests that 'Barnaby' is a new person the speaker has just met, not any of the people listed. The line does not provide any information that would allow the speaker to distinguish between the people they have met and the new person they have just met."
+    },
+    {
+      "id": "test-20018-a2",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Valentin",
+      "text": "Valentin found the scarf I lost, which is such a relief.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Valentin' and provides context about who 'Valentin' could be, but it does not explicitly state which person it is. The context suggests that 'Valentin' could be any of the listed people, but it does not give enough information to definitively identify which one."
+    },
+    {
+      "id": "test-20018-a3",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Valentin",
+      "text": "well\u2014 Valentin is planning a trip to the coast",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Valentin' and provides a context about Valentin's plans, but it does not specify which of the three people named Valentin it refers to. The context does not provide enough information to determine which of the three individuals is being referred to."
+    },
+    {
+      "id": "test-20019-a2",
+      "kind": "new",
+      "expect": "new",
+      "short": "Margaux",
+      "text": "I met the new tenant downstairs for the first time today, and her name is Margaux too, which threw me for a second because she's a completely different Margaux from the one I already know. This one's a sound engineer and seems lovely.",
+      "verdict": "disagree",
+      "reason": "The line mentions that the new tenant's name is Margaux, which is the same as the one the speaker already knows. This suggests that the speaker has met this person before, and the new information is just a repetition of what they already know."
+    },
+    {
+      "id": "test-20019-a3",
+      "kind": "new",
+      "expect": "new",
+      "short": "Evander",
+      "text": "i met someone brand new today the new tenant who moved in downstairs and his name is Evander he told me he's a physiotherapist which i thought was interesting",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Evander' and states that the new tenant moved in downstairs. The proposed reading suggests that 'Evander' is a new person the speaker has just met, not any of the people listed."
+    },
+    {
+      "id": "test-20019-a4",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Orson",
+      "text": "Orson is repainting the kitchen at the moment, apparently. I keep forgetting to ask what colour.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Orson is repainting the kitchen at the moment, apparently.' This statement does not provide any information that distinguishes between the listed people. It could be referring to any of the four individuals mentioned, and the line does not specify which one."
+    },
+    {
+      "id": "test-20020-a3",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Valentin",
+      "text": "Valentin sent me a voice note today that just went on forever.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Valentin sent me a voice note today that just went on forever.' This statement does not provide any information that distinguishes between the different people listed. It could be referring to any of the four individuals mentioned, and the line does not specify which one it is."
+    },
+    {
+      "id": "test-20020-a6",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Valentin",
+      "text": "Valentin found the scarf i lost which was such a relief",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Valentin' and 'Valentin found the scarf i lost which was such a relief'. This indicates that the person who found the scarf is named Valentin, and the line suggests that Valentin found the scarf that the user lost. The line does not specify which person is Valentin, but it does not provide enough information to determine which person it is. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20020-a8",
+      "kind": "pick",
+      "expect": "valentin-rutherford",
+      "short": "Valentin",
+      "text": "Valentin cancelled the cinema plans on me, the one who works as a nurse.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Valentin' and the proposed reading states that 'Valentin' means Valentin Rutherford (works as a nurse; is the user's climbing partner). The line does not provide any additional information that would help identify which person 'Valentin' refers to. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20021-a4",
+      "kind": "new",
+      "expect": "new",
+      "short": "Philippa",
+      "text": "I met a new tenant downstairs for the first time today, Philippa, who works as a data analyst; she\u2019s a different person from the Philippa I already know.",
+      "verdict": "disagree",
+      "reason": "The line mentions that the person is a data analyst, which is different from the Philippa the speaker already knows. This information is not enough to determine which specific person it is, as the speaker could be referring to any of the people listed or a new person. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20021-a5",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Philippa",
+      "text": "Philippa is training for a half marathon.",
+      "verdict": "unclear",
+      "reason": "The line states 'Philippa is training for a half marathon.' This information is not specific enough to identify which of the three Philippas mentioned in the list. The line does not provide any additional context or details that would allow us to determine which Philippa is being referred to."
+    },
+    {
+      "id": "test-20021-a6",
+      "kind": "new",
+      "expect": "new",
+      "short": "Dorian",
+      "text": "I met Dorian for the first time today at the new book club; he works as a carpenter.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Dorian' and states that 'he works as a carpenter.' This information is not provided for any of the people listed. Therefore, it is not possible to determine which person 'Dorian' refers to based on the information given."
+    },
+    {
+      "id": "test-20021-a7",
+      "kind": "same",
+      "expect": "philippa-dunstan",
+      "short": "Philippa",
+      "text": "Philippa, the teacher, is planning a trip to the coast.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Philippa, the teacher, is planning a trip to the coast.' The proposed reading states that 'Philippa' means Philippa Dunstan, who is a teacher and the user's old classmate. The line does not provide any additional information that would help identify which person 'Philippa' refers to. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20021-a8",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Philippa",
+      "text": "Philippa cancelled the cinema plans",
+      "verdict": "unclear",
+      "reason": "The line 'Philippa cancelled the cinema plans' does not provide any information that distinguishes between the different Philippas mentioned in the list. It could be any of the listed Philippas, and there is no additional context or information that would allow us to determine which one it is."
+    },
+    {
+      "id": "test-20022-a2",
+      "kind": "same",
+      "expect": "philippa-crowther",
+      "short": "Philippa",
+      "text": "Oh, and my cousin Philippa just got a puppy, apparently.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'my cousin Philippa' and the proposed reading states that 'Philippa' means Philippa Crowther. The line does not provide any additional information that would help identify the person, such as a name or a specific context. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20022-a5",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Cressida",
+      "text": "Cressida is planning a trip to the coast, which sounds lovely right about now.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Cressida' and provides context about the person's plans, but does not specify which person it is. It could be any of the listed people, and the context does not differentiate between them."
+    },
+    {
+      "id": "test-20023-a1",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Niamh",
+      "text": "Niamh is training for a half marathon at the moment, which I still can't quite picture.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Niamh' and states that the user still can't picture Niamh training for a half marathon. This implies that the user is not familiar with Niamh, which could be any of the listed people. The line does not provide enough information to determine which specific person it is."
+    },
+    {
+      "id": "test-20023-a6",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Niamh",
+      "text": "so\u2014 Niamh just got a puppy, apparently it's already chewed through two pairs of shoes.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Niamh' but does not specify which Niamh it refers to. It could be any of the listed people: Niamh Rutherford, Niamh Northam, or Niamh Rutherford's cousin, Niamh Northam. The line does not provide enough information to determine which specific Niamh it is referring to."
+    },
+    {
+      "id": "test-20023-a7",
+      "kind": "pick",
+      "expect": "niamh-rutherford",
+      "short": "Niamh",
+      "text": "Niamh, uh, the one who works as a teacher, cancelled the cinema plans on me tonight.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'the one who works as a teacher' and the proposed reading identifies Niamh Rutherford as the teacher. The line also mentions 'me' and the proposed reading identifies Niamh Rutherford as the user's friend. The line does not provide any additional information that would help determine which specific person is being referred to."
+    },
+    {
+      "id": "test-20023-a8",
+      "kind": "new",
+      "expect": "new",
+      "short": "Niamh",
+      "text": "Funnily enough I met another Niamh today for the very first time, like, at the new book club, and this one's a chef.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Niamh' and 'Niamh Rutherford' as the same person, which is consistent with the list provided. The proposed reading that 'Niamh' is a new person the speaker has just met is not supported by the information given."
+    },
+    {
+      "id": "test-20024-a1",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Gwendolyn",
+      "text": "Gwendolyn won the pub quiz on Tuesday.",
+      "verdict": "disagree",
+      "reason": "The line states 'Gwendolyn won the pub quiz on Tuesday.' The proposed reading suggests that 'Gwendolyn' could be any of the listed people called Gwendolyn. This reading is not supported because the line explicitly states that 'Gwendolyn' is a specific person, not a generic term."
+    },
+    {
+      "id": "test-20024-a3",
+      "kind": "new",
+      "expect": "new",
+      "short": "Benedikt",
+      "text": "i met Benedikt for the very first time today at a friend\u2019s barbecue he\u2019s a data analyst",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Benedikt' and states that the person is a 'data analyst'. The list provided includes people who work in different fields (chef, pharmacist, librarian, librarian), and none of them are data analysts. Therefore, the proposed reading that 'Benedikt' is a new person the speaker has just met, not any of the people listed, is not supported by the information provided."
+    },
+    {
+      "id": "test-20024-a4",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Gwendolyn",
+      "text": "Gwendolyn dropped off some homemade jam.",
+      "verdict": "disagree",
+      "reason": "The line 'Gwendolyn dropped off some homemade jam' does not provide any information that distinguishes between the listed people. It simply states that Gwendolyn dropped off something, and there is no additional context or details that would allow us to identify which specific Gwendolyn it is."
+    },
+    {
+      "id": "test-20025-a3",
+      "kind": "new",
+      "expect": "new",
+      "short": "Annika",
+      "text": "I met someone new today at the new book club, Annika, and it turns out she's a data analyst.",
+      "verdict": "disagree",
+      "reason": "The line mentions Annika as a data analyst, and it is not specified that Annika is one of the people listed. Therefore, the line does not provide enough information to determine if Annika is one of the people the speaker has met."
+    },
+    {
+      "id": "test-20025-a4",
+      "kind": "pick",
+      "expect": "dashiell-arkwright",
+      "short": "Dashiell",
+      "text": "My sister Dashiell won the pub quiz on Tuesday.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Dashiell' and the list includes Dashiell Arkwright, who is the user's sister. The line does not provide any additional information that would help identify the person as Ilse Northam, Dashiell Fenwick, or Dashiell Arkwright."
+    },
+    {
+      "id": "test-20025-a5",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Dashiell",
+      "text": "Dashiell found the scarf I lost, which was a relief.",
+      "verdict": "unclear",
+      "reason": "The line states 'Dashiell found the scarf I lost, which was a relief.' This indicates that Dashiell found the scarf, but it does not specify which Dashiell. The line does not provide any additional information that would help identify which Dashiell it is referring to."
+    },
+    {
+      "id": "test-20025-a7",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Dashiell",
+      "text": "like, Dashiell is planning a trip to the coast.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Dashiell' and provides context about Dashiell's plans, but does not specify which Dashiell it is referring to. The context suggests that Dashiell is planning a trip to the coast, but it does not explicitly state that Dashiell is one of the listed individuals."
+    },
+    {
+      "id": "test-20026-a5",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Saoirse",
+      "text": "Saoirse is planning a trip to the coast, apparently, and it sounds like exactly what I need right now too.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Saoirse is planning a trip to the coast, apparently, and it sounds like exactly what I need right now too.' This statement does not provide any information that distinguishes between the listed people. It could be referring to any of the three individuals listed, and the line does not specify which one it is."
+    },
+    {
+      "id": "test-20026-a6",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Saoirse",
+      "text": "Saoirse won the pub quiz on Tuesday and has not stopped going on about it since.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Saoirse' won the pub quiz and has been talking about it since, but it does not specify which person Saoirse is. The list of people includes Margaux, Saoirse Blythe, and Saoirse Hargreaves, and the line does not provide enough information to determine which of these individuals is the subject of the conversation."
+    },
+    {
+      "id": "test-20026-a8",
+      "kind": "new",
+      "expect": "new",
+      "short": "Kiran",
+      "text": "I met Kiran for the very first time today, the new tenant downstairs, and it turns out he works as a data analyst.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Kiran' and states that 'Kiran' is the new tenant downstairs. The proposed reading suggests that 'Kiran' is a new person the speaker has just met, not any of the people listed. The line does not provide any information that would allow the speaker to distinguish between the people listed or the new person. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20027-a2",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Rafferty",
+      "text": "Rafferty missed the last train home, so that was a bit of a mess to sort out.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Rafferty' but does not specify which Rafferty it refers to. It could be any of the listed people: Evander Quayle, Rafferty Darrow, or Rafferty Inglis. The line does not provide enough information to determine which specific Rafferty it is."
+    },
+    {
+      "id": "test-20027-a7",
+      "kind": "new",
+      "expect": "new",
+      "short": "Evander",
+      "text": "I met a new volunteer at the food bank today, another Evander, not the Evander I already know, and this one works as a paramedic.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'another Evander' who works as a paramedic, which is not the same as the Evander who is a pharmacist and works as a volunteer at the food bank. This clearly indicates that the speaker has met a new person, not any of the people listed."
+    },
+    {
+      "id": "test-20027-a8",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Rafferty",
+      "text": "so\u2014 Rafferty cancelled the cinema plans, so I ended up with a free evening.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Rafferty' and provides context about the person's profession and location, but does not explicitly state which Rafferty it is referring to. The context does not provide enough information to definitively identify which Rafferty is being referred to."
+    },
+    {
+      "id": "test-20028-a1",
+      "kind": "new",
+      "expect": "new",
+      "short": "Benedikt",
+      "text": "I met Benedikt for the very first time today at the school gate; this is a new person, and he works as a carpenter, unlike the Benedikt I already know.",
+      "verdict": "disagree",
+      "reason": "The line mentions that Benedikt Ellingham is a carpenter, which is different from the Benedikt who is a pharmacist. This information is not provided in the list of people the speaker has told the journal about, so it cannot be determined from the given information."
+    },
+    {
+      "id": "test-20028-a2",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Benedikt",
+      "text": "Benedikt sent me a voice note that went on forever.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Benedikt sent me a voice note that went on forever.' This statement is ambiguous because it could refer to any of the three Benedikt mentioned in the list. The list provides information about the people who are Benedikt, but it does not specify which Benedikt is being referred to. Therefore, the line does not give enough information to determine which Benedikt is being discussed."
+    },
+    {
+      "id": "test-20028-a7",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Benedikt",
+      "text": "Benedikt fixed my squeaky gate.",
+      "verdict": "unclear",
+      "reason": "The line 'Benedikt fixed my squeaky gate' does not provide any information that distinguishes between the different Benedikt Ellingham, Dorian Hargreaves, and Benedikt Jardine. It could be any of them, and the line does not specify which one it is."
+    },
+    {
+      "id": "test-20029-a2",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Zephyr",
+      "text": "Zephyr dropped off some homemade jam",
+      "verdict": "disagree",
+      "reason": "The line 'Zephyr dropped off some homemade jam' does not provide any information that distinguishes between the listed people. It could be any of the three Zephyrs (Blythe, Fenwick, or the user's friend) or any other person named Zephyr. Therefore, the line does not support the proposed reading that it can't tell which person it is."
+    },
+    {
+      "id": "test-20029-a3",
+      "kind": "new",
+      "expect": "new",
+      "short": "Rafferty",
+      "text": "like, I met a new Rafferty for the very first time today at the school gate; they\u2019re a parent there and work as a paramedic.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Rafferty' and 'paramedic' which are not mentioned in the list of people the user has told the journal about. This suggests that 'Rafferty' is a new person the speaker has just met, not any of the people listed."
+    },
+    {
+      "id": "test-20029-a6",
+      "kind": "new",
+      "expect": "new",
+      "short": "Benedikt",
+      "text": "I met Benedikt for the very first time today, a new volunteer at the food bank who works as a librarian.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Benedikt' and states that Benedikt is a new volunteer at the food bank who works as a librarian. This information is not aligned with the list of people the speaker has told the journal about. The speaker has mentioned Rafferty Inglis and Zephyr Blythe, but Benedikt is not one of them. Therefore, the proposed reading that 'Benedikt' is a new person the speaker has just met is not supported by the information provided in the line."
+    },
+    {
+      "id": "test-20030-a2",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Zephyr",
+      "text": "Zephyr started a pottery course",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Zephyr started a pottery course' without specifying which Zephyr it refers to. The list provides information about three Zephyrs: Zephyr Inglis, Zephyr Crowther, and Zephyr Crowther (repeated). Since the line does not specify which Zephyr, it is possible that any of the three could be the one who started the pottery course. Therefore, the line does not provide enough information to definitively identify which Zephyr it is."
+    },
+    {
+      "id": "test-20030-a3",
+      "kind": "new",
+      "expect": "new",
+      "short": "Zephyr",
+      "text": "I met a different Zephyr for the very first time today, a parent at the school gate who works as a chef.",
+      "verdict": "disagree",
+      "reason": "The line mentions a 'Zephyr' who is a parent at the school gate, works as a chef, and is different from the people listed (Zephyr Inglis and Ilse Lockhart). This information is not enough to determine which specific person the line is referring to, as it could be any of the listed people or a new person. Therefore, the line does not provide enough information to support the proposed reading."
+    },
+    {
+      "id": "test-20030-a6",
+      "kind": "pick",
+      "expect": "zephyr-crowther",
+      "short": "Zephyr",
+      "text": "My coworker Zephyr just got a puppy.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'my coworker Zephyr' and the proposed reading states that 'my coworker Zephyr' means Zephyr Crowther. The line does not provide any additional information that would help identify Zephyr Crowther from the other coworkers mentioned (Zephyr Inglis and Zephyr Crowther). Therefore, the proposed reading is not supported by the line."
+    },
+    {
+      "id": "test-20030-a7",
+      "kind": "new",
+      "expect": "new",
+      "short": "Fintan",
+      "text": "I met Fintan for the very first time today, a parent at the school gate who works as a teacher.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Fintan' as a parent at the school gate who works as a teacher. This is a new person the speaker has just met, not any of the people listed (Zephyr Inglis or Ilse Lockhart). The line does not provide any information that would allow the speaker to distinguish between Zephyr Inglis or Ilse Lockhart, or to identify Fintan as a new person."
+    },
+    {
+      "id": "test-20030-a8",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Zephyr",
+      "text": "Zephyr sent me a voice note that went on forever.",
+      "verdict": "unclear",
+      "reason": "The line states 'Zephyr sent me a voice note that went on forever.' This implies that the voice note is from Zephyr, but it does not specify which Zephyr. The list of Zephyrs includes Zephyr Inglis, Zephyr Crowther, and Zephyr Lockhart, but the line does not provide enough information to determine which one it is."
+    },
+    {
+      "id": "test-20031-a2",
+      "kind": "new",
+      "expect": "new",
+      "short": "Margaux",
+      "text": "i met someone new at the book club today a Margaux which threw me cuz that's the same name as the Margaux i already know this is a completely different person though a pharmacist and it was the first time we'd ever met",
+      "verdict": "disagree",
+      "reason": "The line mentions that the person is a pharmacist, which is a completely different profession from the Margaux who is a chef. It also states that this is the first time they have met, which further differentiates them from the other Margaux mentioned. The line does not provide any information that would allow the reader to distinguish between the different Margauxs or identify the new person as Margaux Inglis or Margaux Strand."
+    },
+    {
+      "id": "test-20031-a5",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Eulalie",
+      "text": "well\u2014 Eulalie won the pub quiz on Tuesday, apparently by a mile.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Eulalie' and provides a specific event (winning a pub quiz), but does not specify which person won. The list of people includes Eulalie Inglis, Eulalie Elphick, and Eulalie Strand, but the line does not indicate which one won the pub quiz."
+    },
+    {
+      "id": "test-20031-a7",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Eulalie",
+      "text": "Oh,\u2014 Oh, Eulalie just got a puppy, I keep forgetting to ask for photos.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Eulalie' and 'Eulalie just got a puppy', which could refer to any of the listed people. The line does not provide enough information to determine which specific person it is referring to."
+    },
+    {
+      "id": "test-20031-a8",
+      "kind": "new",
+      "expect": "new",
+      "short": "Ursula",
+      "text": "I met Ursula for the very first time today at the new book club, um, she's a librarian, so she was full of recommendations already.",
+      "verdict": "unclear",
+      "reason": "The line mentions that Ursula is a librarian, which is a librarian, and the user has previously met a librarian named Margaux Strand. This suggests that Ursula could be Margaux Strand, but it does not definitively confirm it. The line does not provide enough information to clearly identify Ursula as either Margaux Strand or a new person."
+    },
+    {
+      "id": "test-20032-a8",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Ursula",
+      "text": "Apparently Ursula is repainting their kitchen at the moment.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Ursula' and provides information about a person named 'Ursula' who is repainting their kitchen. The proposed reading states that 'Ursula' could be any of the listed people, including Ursula Bexley, Ursula Fenwick, and Ursula Marchetti. The line does not specify which person 'Ursula' is referring to, so it does not provide enough information to determine which specific person is being discussed."
+    },
+    {
+      "id": "test-20033-a1",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Dorian",
+      "text": "Dorian sent me a voice note today that went on absolutely forever, like nine minutes straight.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Dorian sent me a voice note today that went on absolutely forever, like nine minutes straight.' This statement is ambiguous and does not provide enough information to determine which of the three individuals (Dorian Achterberg, Gwendolyn Elphick, or Dorian Penrose) is being referred to."
+    },
+    {
+      "id": "test-20033-a2",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Dorian",
+      "text": "Dorian just got a puppy, which I'm still processing.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Dorian' but does not specify which person it refers to. It could be any of the listed people: Dorian Achterberg, Gwendolyn Elphick, or Dorian Penrose. The line does not provide enough information to determine which specific person it is."
+    },
+    {
+      "id": "test-20033-a5",
+      "kind": "new",
+      "expect": "new",
+      "short": "Dorian",
+      "text": "So I met a new Dorian today at a friend's barbecue, uh, a different Dorian from the one I already know, and this one's an architect.",
+      "verdict": "disagree",
+      "reason": "The line mentions a 'new Dorian' who is an architect, which is not one of the people listed (Dorian Achterberg or Gwendolyn Elphick). This suggests that the line is referring to a new person, not any of the people already mentioned."
+    },
+    {
+      "id": "test-20033-a7",
+      "kind": "same",
+      "expect": "dorian-achterberg",
+      "short": "Dorian",
+      "text": "Dorian found the scarf I lost, which was a relief, and then he went off to work because he's a chef.",
+      "verdict": "disagree",
+      "reason": "The line mentions Dorian Achterberg as a chef and the user's brother, which aligns with the proposed reading. The line also mentions Gwendolyn Elphick as a carpenter and the user's old classmate, which does not align with the proposed reading."
+    },
+    {
+      "id": "test-20034-a5",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Valentin",
+      "text": "like, Valentin missed the last train home last night, which is such a Valentin thing to happen.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Valentin missed the last train home last night, which is such a Valentin thing to happen.' This statement is a general observation about someone named Valentin, without specifying which person it is. The line does not provide any additional information that would allow us to determine which of the three listed people is being referred to."
+    },
+    {
+      "id": "test-20034-a8",
+      "kind": "new",
+      "expect": "new",
+      "short": "Ysolde",
+      "text": "I met a new teammate on the five-a-side team today, and her name is also Ysolde, which threw me completely since I already know an Ysolde. This one works as a librarian and we'd never met before today.",
+      "verdict": "disagree",
+      "reason": "The line mentions that the person is a librarian, which is not one of the people listed. This suggests that the person is not one of the people the speaker has previously told the journal about."
+    },
+    {
+      "id": "test-20035-a2",
+      "kind": "pick",
+      "expect": "aisling-arkwright",
+      "short": "Aisling",
+      "text": "my climbing partner Aisling found the scarf i lost",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Aisling found the scarf I lost' and the proposed reading states that 'Aisling' means 'Aisling Arkwright'. The line does not provide any additional information that would help identify which specific Aisling it is. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20035-a4",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Aisling",
+      "text": "Aisling is training for a half marathon.",
+      "verdict": "disagree",
+      "reason": "The line states 'Aisling is training for a half marathon.' The proposed reading suggests that 'Aisling' could be any of the listed people called Aisling. The line does not provide enough information to determine which specific Aisling it refers to. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20035-a7",
+      "kind": "new",
+      "expect": "new",
+      "short": "Barnaby",
+      "text": "I\u2014 I met Barnaby for the very first time today, a new volunteer at the food bank who works as a librarian, and a different person from the Barnaby I already know.",
+      "verdict": "disagree",
+      "reason": "The line mentions Barnaby Marchetti, who is a librarian, and Barnaby Marchetti is listed as a coworker of Aisling Dunstan, who is the user's coworker. This indicates that Barnaby Marchetti is not the same person as the one the user has already met."
+    },
+    {
+      "id": "test-20035-a8",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Aisling",
+      "text": "Aisling is planning a trip to the coast.",
+      "verdict": "disagree",
+      "reason": "The line states 'Aisling is planning a trip to the coast.' This indicates that Aisling is the one planning the trip, but it does not specify which Aisling. The list provided includes multiple Aislings, each with different occupations and relationships to the user. Therefore, the line does not provide enough information to determine which specific Aisling is being referred to."
+    },
+    {
+      "id": "test-20036-a3",
+      "kind": "pick",
+      "expect": "margaux-vandermeer",
+      "short": "Margaux",
+      "text": "Margaux sent me a voice note that went on forever today \u2014 I mean Margaux who works as a pharmacist.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Margaux who works as a pharmacist' and the proposed reading suggests 'Margaux' means Margaux Vandermeer. The line does not provide any additional information that would help identify the person, so it does not give enough context to determine if the proposed reading is correct."
+    },
+    {
+      "id": "test-20036-a6",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Margaux",
+      "text": "I heard Margaux started a pottery course.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Margaux' and provides a context about a pottery course, but it does not specify which Margaux it is referring to. The context does not differentiate between the listed people, and it does not provide enough information to determine which Margaux is being referred to."
+    },
+    {
+      "id": "test-20036-a7",
+      "kind": "new",
+      "expect": "new",
+      "short": "Margaux",
+      "text": "I met someone brand new today at the school gate, another parent, and her name is also Margaux \u2014 a completely different Margaux from the one I already know. She works as an architect, which I thought was pretty cool.",
+      "verdict": "disagree",
+      "reason": "The line mentions that the person is a 'completely different Margaux' who works as an architect, which is not the same as the Margaux Bexley who is a teacher and the coworker of the user. This information points to a new person, not any of the people listed."
+    },
+    {
+      "id": "test-20037-a6",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Barnaby",
+      "text": "um, Barnaby dropped off some homemade jam today.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Barnaby' but does not specify which Barnaby it refers to. It could be any of the listed people: Barnaby Yardley, Barnaby Penrose, or Barnaby Penrose (as a climbing partner). The line does not provide enough information to determine which specific Barnaby it is."
+    },
+    {
+      "id": "test-20037-a8",
+      "kind": "new",
+      "expect": "new",
+      "short": "Winifred",
+      "text": "I met someone new today at a friend's barbecue called Winifred, and it turns out she works as a teacher.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Winifred' and states that she works as a teacher. The list provided includes people who work as teachers (Saoirse Quayle, Dorian Hargreaves, and Barnaby Penrose). The only person on the list who works as a teacher is Barnaby Penrose. Therefore, the proposed reading that 'Winifred' is a new person the speaker has just met is not supported by the information given."
+    },
+    {
+      "id": "test-20038-a2",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Ilse",
+      "text": "Ilse sent me a voice note today that just went on forever.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Ilse' but does not specify which person it refers to. It could be any of the listed people: Ilse Uematsu, Ilse Rutherford, or Ilse Lockhart. The line does not provide enough information to determine which specific person it is."
+    },
+    {
+      "id": "test-20038-a3",
+      "kind": "pick",
+      "expect": "ilse-rutherford",
+      "short": "Ilse",
+      "text": "my cousin Ilse just got a puppy and apparently it's already chewed through two pairs of shoes",
+      "verdict": "disagree",
+      "reason": "The line mentions 'my cousin Ilse' and the list includes Ilse Rutherford, who is the user's cousin. The line also mentions 'Ilse Uematsu', who is the user's brother. The line does not provide any additional information that would help identify which cousin it is referring to."
+    },
+    {
+      "id": "test-20038-a6",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Ilse",
+      "text": "Ilse missed the last train home last night, which was a bit of a disaster.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Ilse' but does not specify which person it refers to. It could be any of the listed people: Ilse Uematsu, Ilse Rutherford, or Ilse Rutherford (the user's cousin). The line does not provide enough information to determine which specific person it is."
+    },
+    {
+      "id": "test-20038-a8",
+      "kind": "new",
+      "expect": "new",
+      "short": "Hamish",
+      "text": "I met Hamish for the first time today, he's a new teammate on the five-a-side team and works as a teacher.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Hamish' as a new teammate on the five-a-side team, which is not one of the people listed (Ilse Uematsu or Dorian Lockhart). The line does not provide any information that would allow the reader to distinguish between the people listed or to identify 'Hamish' as a new person."
+    },
+    {
+      "id": "test-20039-a4",
+      "kind": "new",
+      "expect": "new",
+      "short": "Saoirse",
+      "text": "I met someone new at the school gate this morning, uh, another parent called Saoirse and turns out she's a chef, so now I want all her shortcuts.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'another parent called Saoirse' and states that 'now I want all her shortcuts'. This implies that Saoirse is a new person the speaker has met, not any of the people listed."
+    },
+    {
+      "id": "test-20039-a6",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Annika",
+      "text": "Annika just got a puppy, like, and I've already seen about forty photos of it.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Annika' and 'Annika Inglis', which are two different people. The proposed reading suggests that 'Annika' could be any of the listed people, including Annika Inglis. This is not supported because the line clearly indicates that 'Annika' is Annika Inglis."
+    },
+    {
+      "id": "test-20040-a1",
+      "kind": "new",
+      "expect": "new",
+      "short": "Valentin",
+      "text": "I met a brand new teammate at five-a-side tonight, and he's also called Valentin \u2014 a completely different Valentin from the one I already know, which threw me for a second and this one works as a carpenter, and it was the first time we'd ever met.",
+      "verdict": "unclear",
+      "reason": "The line mentions that the new Valentin is a carpenter, which is different from the Valentin who is a nurse. This information is not provided for any of the people listed (Valentin Zabini or Barnaby Crowther). Therefore, the line gives no information that would allow us to determine which person it is."
+    },
+    {
+      "id": "test-20040-a3",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Valentin",
+      "text": "Valentin won the pub quiz on tuesday and has not stopped talking about it since",
+      "verdict": "unclear",
+      "reason": "The line mentions that Valentin won the pub quiz on Tuesday and has not stopped talking about it since. This information is consistent with all the listed people: Valentin Zabini, Barnaby Crowther, and Valentin Darrow. The line does not provide any specific information that would allow us to determine which of these individuals won the pub quiz or that they have been talking about it since then."
+    },
+    {
+      "id": "test-20040-a5",
+      "kind": "new",
+      "expect": "new",
+      "short": "Margaux",
+      "text": "I met Margaux for the first time today, a new volunteer who's just started at the food bank. She works as a teacher, and we got on really well straight away.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Margaux' and 'teacher', which are not listed in the provided information. The line also mentions 'food bank', which is not mentioned in the list. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20040-a6",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Valentin",
+      "text": "Valentin just got a puppy, apparently, and I'm already desperate to meet it.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Valentin' but does not specify which person it refers to. It could be any of the listed people: Valentin Zabini, Barnaby Crowther, or Valentin Darrow. The line does not provide enough information to determine which specific person it is."
+    },
+    {
+      "id": "test-20041-a2",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Aisling",
+      "text": "Aisling fixed my squeaky gate.",
+      "verdict": "unclear",
+      "reason": "The line 'Aisling fixed my squeaky gate' does not provide any information that distinguishes between the listed people. It could be any of the listed Aislings, and there is no additional context or information that would point to a specific Aisling."
+    },
+    {
+      "id": "test-20041-a3",
+      "kind": "new",
+      "expect": "new",
+      "short": "Ilse",
+      "text": "I met someone new at the book club today, another Ilse who works as a pharmacist.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Ilse' and 'works as a pharmacist', which is a new occupation for Ilse. This suggests that the speaker has met a new person named Ilse who is a pharmacist, not any of the people listed."
+    },
+    {
+      "id": "test-20041-a4",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Aisling",
+      "text": "I mean, Aisling won the pub quiz on Tuesday.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Aisling' and provides a context about winning a pub quiz, but does not specify which Aisling. The context does not differentiate between the listed people, and the line does not give enough information to determine which Aisling is being referred to."
+    },
+    {
+      "id": "test-20042-a1",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Eulalie",
+      "text": "Eulalie found the scarf I lost, which honestly made my whole week.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Eulalie found the scarf I lost, which honestly made my whole week.' This statement is ambiguous because it does not specify which Eulalie is being referred to. The line could be referring to any of the listed Eulalie characters: Eulalie Penrose, Eulalie Crowther, or any other Eulalie not explicitly mentioned. Since the line does not provide enough information to identify which specific Eulalie it is, it does not support the proposed reading that the line can't tell which person it is."
+    },
+    {
+      "id": "test-20042-a4",
+      "kind": "pick",
+      "expect": "eulalie-crowther",
+      "short": "Eulalie",
+      "text": "so\u2014 Eulalie my climbing partner is training for a half marathon at the moment",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Eulalie my climbing partner' and the proposed reading states that 'Eulalie' means 'Eulalie Crowther'. The line does not provide any additional information that would help identify which specific person 'Eulalie' refers to. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20042-a6",
+      "kind": "new",
+      "expect": "new",
+      "short": "Ursula",
+      "text": "Today I met a new teammate on the five-a-side team, also called Ursula, a different Ursula from the one I already know, and she's a data analyst.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Ursula' and states that it is a new teammate on a five-a-side team, also called Ursula. The proposed reading states that 'Ursula' is a new person the speaker has just met, not any of the people listed. The line does not provide enough information to determine if 'Ursula' is a new person or a different person from the ones listed."
+    },
+    {
+      "id": "test-20043-a3",
+      "kind": "new",
+      "expect": "new",
+      "short": "Niamh",
+      "text": "I met someone new at the book club today called Niamh, and it turns out she works as a paramedic.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Niamh' and states that it turns out she works as a paramedic. The proposed reading suggests that 'Niamh' is a new person the speaker has just met, not any of the people listed. The line does not provide any information that would allow the speaker to distinguish between the people they have already met (Benedikt Uematsu and Saoirse Inglis) and the new person they have just met. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20043-a7",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Benedikt",
+      "text": "Benedikt cancelled the cinema plans, so my evening is suddenly free.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Benedikt' and provides context about the user's cousin, which aligns with Benedikt Uematsu. The line also mentions the user's cousin, which is consistent with Benedikt Uematsu. The line does not provide any specific information that would allow us to determine which person Benedikt is referring to."
+    },
+    {
+      "id": "test-20043-a8",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Benedikt",
+      "text": "Benedikt found the scarf i lost which was such a relief",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Benedikt' and 'Benedikt found the scarf i lost which was such a relief'. This suggests that Benedikt is the person who found the scarf, which could be any of the listed Benedikt's. The line does not provide enough information to determine which specific Benedikt it is referring to."
+    },
+    {
+      "id": "test-20044-a6",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Gwendolyn",
+      "text": "Gwendolyn is repainting their kitchen.",
+      "verdict": "disagree",
+      "reason": "The line states 'Gwendolyn is repainting their kitchen.' The proposed reading suggests that 'Gwendolyn' could be any of the listed people called Gwendolyn. This reading is not supported because the line explicitly states that 'Gwendolyn' is a person who has been told about before, and it does not provide any additional information that would allow us to determine which specific person is being referred to."
+    },
+    {
+      "id": "test-20044-a7",
+      "kind": "pick",
+      "expect": "gwendolyn-quayle",
+      "short": "Gwendolyn",
+      "text": "My friend Gwendolyn is training for a half marathon.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'My friend Gwendolyn is training for a half marathon.' and the proposed reading states that 'Gwendolyn' means Gwendolyn Quayle. The line does not provide any additional information that would help identify which specific person Gwendolyn is. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20044-a8",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Gwendolyn",
+      "text": "Gwendolyn cancelled the cinema plans.",
+      "verdict": "disagree",
+      "reason": "The line 'Gwendolyn cancelled the cinema plans' does not provide any information that distinguishes between the different people named Gwendolyn. The line simply states that Gwendolyn cancelled the plans, and it does not specify which Gwendolyn it is referring to. Therefore, the proposed reading that the line can't tell which person it is supports the line."
+    },
+    {
+      "id": "test-20045-a1",
+      "kind": "new",
+      "expect": "new",
+      "short": "Jovan",
+      "text": "I met someone new at the food bank today, a volunteer called Jovan who just started. Turns out he's a librarian, which somehow suits him completely.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Jovan' and states that he is a librarian, which suits him completely. This information is not enough to determine which specific person 'Jovan' is, as it could be any of the people listed or a new person. Therefore, the line does not provide enough information to identify which person 'Jovan' is."
+    },
+    {
+      "id": "test-20045-a2",
+      "kind": "new",
+      "expect": "new",
+      "short": "Eulalie",
+      "text": "i got talking to a parent at the school gate today for the first time and her name is Eulalie too so now i know two of them this new Eulalie is a carpenter which i thought was pretty cool",
+      "verdict": "disagree",
+      "reason": "The line mentions that the speaker has just met a parent at the school gate, and the speaker's name is Eulalie. The speaker then states that Eulalie is a carpenter, which is a new information about Eulalie. This new information about Eulalie being a carpenter is not mentioned for any of the people listed in the original statement."
+    },
+    {
+      "id": "test-20045-a3",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Clementine",
+      "text": "Clementine won the pub quiz on Tuesday, apparently by a decent margin.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Clementine' won the pub quiz on Tuesday, and it does not specify which person won. The proposed reading suggests that 'Clementine' could be any of the listed people, which is consistent with the line's statement. The line does not provide enough information to determine which specific person won the pub quiz."
+    },
+    {
+      "id": "test-20045-a8",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Clementine",
+      "text": "Clementine is planning a trip to the coast, and honestly it sounds lovely.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Clementine is planning a trip to the coast, and honestly it sounds lovely.' This statement does not provide any information that distinguishes between the different people named Clementine. It could be referring to any of the listed individuals, including the user's climbing partner, coworker, or sister. Therefore, the line does not support the proposed reading that it can't tell which person it is."
+    },
+    {
+      "id": "test-20046-a1",
+      "kind": "new",
+      "expect": "new",
+      "short": "Saoirse",
+      "text": "I met Saoirse for the first time today, she's a new teammate on the five-a-side team, and it turns out she's a carpenter.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Saoirse' as a carpenter, which is not one of the people listed. The proposed reading suggests that 'Saoirse' is a new person the speaker has just met, not any of the people listed."
+    },
+    {
+      "id": "test-20046-a5",
+      "kind": "new",
+      "expect": "new",
+      "short": "Rafferty",
+      "text": "i met the new tenant downstairs today and his name is Rafferty too a different Rafferty from the one i already know and he's an architect",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Rafferty' and states that it is a new person the speaker has just met, not any of the people listed. The line does not provide any information that would allow the speaker to distinguish between the person they just met and the people listed."
+    },
+    {
+      "id": "test-20047-a1",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Ysolde",
+      "text": "Oh, Ysolde just got a puppy, apparently it's already chewed through two pairs of shoes.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Ysolde' and 'Ysolde Cavendish', but it does not provide enough information to determine which Ysolde it is. The line states that Ysolde just got a puppy and that it has chewed through two pairs of shoes, but it does not specify which Ysolde this refers to. Therefore, the line does not give enough information to definitively identify which Ysolde it is."
+    },
+    {
+      "id": "test-20047-a4",
+      "kind": "new",
+      "expect": "new",
+      "short": "Barnaby",
+      "text": "I met someone new today, Barnaby, a new volunteer at the food bank who works as a nurse. First time we've ever spoken.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Barnaby' as a new volunteer at the food bank who works as a nurse, which is not one of the people listed. The speaker has not mentioned any other details that would help identify Barnaby as Xavi Wexley or Ysolde Blythe. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20047-a6",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Ysolde",
+      "text": "So Ysolde started a pottery course, which sounds weirdly relaxing.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Ysolde started a pottery course, which sounds weirdly relaxing.' This statement does not provide any information that distinguishes between the listed people. It could be referring to any of the three individuals: Ysolde Blythe, Ysolde Cavendish, or Ysolde Wexley. Since the line does not specify which Ysolde it is, it does not give enough information to determine which person it is."
+    },
+    {
+      "id": "test-20047-a8",
+      "kind": "new",
+      "expect": "new",
+      "short": "Xavi",
+      "text": "I met a new person today at the new book club, also called Xavi, which threw me a bit since I already know a Xavi. This one's a data analyst, and it's the first time we've met.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Xavi' and 'Xavi Wexley' as people the speaker has told it about before. It also mentions 'Xavi' as a data analyst who is the first time they've met. This information suggests that 'Xavi' is a new person the speaker has just met, not any of the people listed."
+    },
+    {
+      "id": "test-20048-a2",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Ysolde",
+      "text": "I heard Ysolde missed the last train home.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Ysolde' and provides a context about Ysolde missing a train, but it does not specify which Ysolde. The context does not differentiate between the listed people, so it is not possible to determine which Ysolde is being referred to."
+    },
+    {
+      "id": "test-20048-a3",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Ysolde",
+      "text": "Ysolde dropped off some homemade jam for me.",
+      "verdict": "unclear",
+      "reason": "The line 'Ysolde dropped off some homemade jam for me' does not provide any information that distinguishes between the listed people. It could be any of the listed Ysolde, or it could be a new person who is not mentioned in the list."
+    },
+    {
+      "id": "test-20048-a5",
+      "kind": "new",
+      "expect": "new",
+      "short": "Evander",
+      "text": "I met Evander for the very first time today; he\u2019s a new teammate on the five-a-side team and works as a paramedic.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Evander' as a new teammate on a five-a-side team, which is not listed among the people the speaker has told the journal about. The speaker has not mentioned any of the people listed, so the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20049-a1",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Lysander",
+      "text": "Lysander just got a puppy, which I'm still trying to picture.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Lysander just got a puppy, which I'm still trying to picture.' This statement does not provide any information that distinguishes between the different Lysanders mentioned in the list. The line could be referring to any of the three Lysanders listed, and there is no additional context or information that would allow us to determine which specific Lysander is being referred to."
+    },
+    {
+      "id": "test-20049-a2",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Lysander",
+      "text": "Lysander is training for a half marathon at the moment, which is pretty impressive.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Lysander is training for a half marathon at the moment, which is pretty impressive.' This statement does not provide any information that distinguishes between the different Lysanders mentioned in the list. It could be referring to any of the three Lysanders listed, and thus does not support the proposed reading that the line can't tell which person it is."
+    },
+    {
+      "id": "test-20049-a3",
+      "kind": "new",
+      "expect": "new",
+      "short": "Philippa",
+      "text": "I met a Philippa at the new book club today, a completely different Philippa from the one I already know. This one is a teacher, and it was the first time we'd ever met.",
+      "verdict": "disagree",
+      "reason": "The line mentions that the person is a teacher, which is a different profession from the one the speaker is familiar with. It also states that this is the first time they have met this person, indicating a new encounter."
+    },
+    {
+      "id": "test-20050-a1",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Ilse",
+      "text": "Ilse dropped off some homemade jam this afternoon, like, which was such a lovely surprise.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Ilse' and provides context about the person dropping off the homemade jam. The context indicates that 'Ilse' is a person who has been mentioned before (Ilse Gaskell, Ilse Fenwick, and Ilse Quayle). The line does not specify which of these people 'Ilse' refers to, so it does not give enough information to definitively identify the person."
+    },
+    {
+      "id": "test-20050-a3",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Ilse",
+      "text": "Ilse cancelled the cinema plans, so my evening is suddenly wide open.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Ilse' and provides context about the user's cousin and brother, but does not specify which Ilse it refers to. It also mentions that Ilse cancelled plans, which could be related to the user's cousin or brother. The context does not clearly indicate which Ilse it is referring to."
+    },
+    {
+      "id": "test-20050-a5",
+      "kind": "same",
+      "expect": "eulalie-quayle",
+      "short": "Eulalie",
+      "text": "Eulalie won the pub quiz on Tuesday, which figures when you're a data analyst.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Eulalie won the pub quiz on Tuesday, which figures when you're a data analyst.' This implies that Eulalie won the pub quiz, and the user is a data analyst. The proposed reading suggests that Eulalie is the data analyst and the user is the climbing partner, which contradicts the information provided in the line."
+    },
+    {
+      "id": "test-20050-a7",
+      "kind": "new",
+      "expect": "new",
+      "short": "Lysander",
+      "text": "I met Lysander for the first time today, the new tenant downstairs, and apparently he works as a physiotherapist.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Lysander' and the proposed reading states that 'Lysander' is a new person the speaker has just met. The line does not provide any additional information that would help identify Lysander among the people listed or any other person."
+    },
+    {
+      "id": "test-20051-a5",
+      "kind": "new",
+      "expect": "new",
+      "short": "Benedikt",
+      "text": "I met a guy called Benedikt for the first time today, a new teammate on the five-a-side team, and he works as a carpenter.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Benedikt' and states that he is a new teammate on the five-a-side team, which is not one of the people listed. The line also mentions that Benedikt works as a carpenter, which is not one of the people listed. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20051-a7",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Evander",
+      "text": "um Evander sent me a voice note today that honestly went on forever",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Evander sent me a voice note today that honestly went on forever'. This statement is ambiguous and does not provide enough information to determine which of the three people (Evander Strand, Lysander Bexley, or Evander Vandermeer) is being referred to. The line could be referring to any of the three, and it does not specify which one."
+    },
+    {
+      "id": "test-20052-a2",
+      "kind": "new",
+      "expect": "new",
+      "short": "Clementine",
+      "text": "I\u2014 I met someone new at the food bank today, a volunteer called Clementine who's just started with us. She's a teacher, and we ended up talking the whole shift.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Clementine who's just started with us', which could refer to any of the people listed. However, the context of the conversation suggests that the speaker is talking about a new person they have met, not any of the people listed. The mention of 'Clementine' is likely a reference to a new person, and the context implies that the speaker has not yet met this person before."
+    },
+    {
+      "id": "test-20052-a3",
+      "kind": "same",
+      "expect": "dorian-hargreaves",
+      "short": "Dorian",
+      "text": "My cousin Dorian sent me a voice note today that went on absolutely forever, like nine minutes straight.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'My cousin Dorian sent me a voice note today that went on absolutely forever, like nine minutes straight.' The proposed reading states that 'Dorian' means Dorian Hargreaves, who is the user's cousin. The line does not provide any additional information that would help identify the person sending the voice note. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20052-a4",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Annika",
+      "text": "Annika started a pottery course, which I thought was a lovely thing to hear.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Annika' and states that 'Annika started a pottery course, which I thought was a lovely thing to hear.' This indicates that the person referred to as 'Annika' is the one who started the pottery course. The line does not provide any additional information that would help identify which specific person 'Annika' is."
+    },
+    {
+      "id": "test-20052-a5",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Annika",
+      "text": "Annika is repainting their kitchen at the moment, apparently it's taking way longer than expected.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Annika is repainting their kitchen at the moment, apparently it's taking way longer than expected.' This statement does not provide any information that distinguishes between the listed people. It could be referring to any of the listed Annikas or a new person. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20053-a3",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Dorian",
+      "text": "I mean, Dorian dropped off some homemade jam today which was lovely",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Dorian' but does not specify which person it refers to. It could be any of the listed people: Dorian Bexley, Jovan Jardine, or Dorian Darrow. The line does not provide enough information to determine which specific person it is."
+    },
+    {
+      "id": "test-20053-a5",
+      "kind": "new",
+      "expect": "new",
+      "short": "Fintan",
+      "text": "I met the new tenant downstairs for the first time today, Fintan, and he told me he's a data analyst.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Fintan' and states that he is a data analyst. The proposed reading suggests that 'Fintan' is a new person the speaker has just met, not any of the people listed. The line does not provide any information that would allow the speaker to distinguish between the people listed or a new person."
+    },
+    {
+      "id": "test-20054-a1",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Benedikt",
+      "text": "Oh,\u2014 Oh, Benedikt just got a puppy, which I'm still processing.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Benedikt' but does not specify which Benedikt. It could be any of the listed Benedikt people, and the line does not provide enough information to determine which one it is."
+    },
+    {
+      "id": "test-20054-a8",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Benedikt",
+      "text": "Benedikt dropped off some homemade jam today, completely out of nowhere.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Benedikt dropped off some homemade jam today, completely out of nowhere.' This statement does not provide any information that distinguishes between the different Benedikt individuals listed. It could refer to any of the Benedikt individuals from the list, including Benedikt Wexley, Benedikt Tolliver, or any of the others. Therefore, the line does not support the proposed reading that it can't tell which person it is."
+    },
+    {
+      "id": "test-20055-a1",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Ilse",
+      "text": "Ilse fixed my squeaky gate today, and honestly I can't believe how quiet it is now.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Ilse' fixing a squeaky gate, which could be any of the listed people. The line does not provide enough information to determine which specific Ilse it is."
+    },
+    {
+      "id": "test-20055-a4",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Ilse",
+      "text": "Apparently Ilse is repainting their kitchen, which sounds like a bigger job than expected.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Ilse' repainting their kitchen, which could refer to any of the listed people. The line does not provide enough information to determine which specific person it is."
+    },
+    {
+      "id": "test-20055-a5",
+      "kind": "new",
+      "expect": "new",
+      "short": "Cressida",
+      "text": "you know, i met a new teammate on the five-a-side team today for the very first time and she's also called Cressida which threw me completely since i already know a different Cressida this new one works as a nurse",
+      "verdict": "disagree",
+      "reason": "The line mentions that the new teammate is called 'Cressida' and that it threw the speaker 'completely' since they already know a different Cressida who works as a nurse. This suggests that the new Cressida is not one of the people listed in the original statement."
+    },
+    {
+      "id": "test-20056-a4",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Benedikt",
+      "text": "Apparently\u2014 Apparently Benedikt is planning a trip to the coast.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Benedikt' and provides information about a trip to the coast, but it does not specify which Benedikt is being referred to. The list of people includes Benedikt Kilbride, Benedikt Dunstan, and Benedikt Jardine, but the line does not indicate which of these is the person planning the trip. Therefore, the line does not provide enough information to determine which Benedikt is being referred to."
+    },
+    {
+      "id": "test-20056-a5",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Benedikt",
+      "text": "Benedikt fixed my squeaky gate, and the silence is honestly wonderful.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Benedikt' and 'silence is honestly wonderful', which could refer to any of the listed people. The line does not provide enough information to determine which specific Benedikt is being referred to."
+    },
+    {
+      "id": "test-20057-a1",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Fintan",
+      "text": "Fintan won the pub quiz on Tuesday, which he has not stopped bringing up since.",
+      "verdict": "unclear",
+      "reason": "The line mentions that Fintan won the pub quiz on Tuesday, which he has not stopped bringing up since. This information is consistent with the fact that Fintan is the user's neighbour, as neighbours often discuss recent events. The line does not provide any additional information that would allow us to determine which specific Fintan it is."
+    },
+    {
+      "id": "test-20057-a7",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Fintan",
+      "text": "Fintan just got a puppy, and I am already fully obsessed with it.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Fintan just got a puppy, and I am already fully obsessed with it.' This statement does not provide any information that distinguishes between the different people named Fintan. The line could be referring to any of the listed individuals, and there is no additional context that would allow us to determine which specific Fintan it is talking about."
+    },
+    {
+      "id": "test-20058-a3",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Benedikt",
+      "text": "Benedikt fixed my squeaky gate today and now it opens without that awful noise.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Benedikt' and provides a specific action ('fixed my squeaky gate'), which is consistent with Benedikt Achterberg. The line also mentions that the action was performed by 'Benedikt', which is consistent with Benedikt Strand. The line does not provide any information that would allow us to determine which of the three Benedikt's (Achterberg, Strand, or the user's cousin) is the one who fixed the gate. Therefore, the line does not give enough information to support the proposed reading that it can't tell which person it is."
+    },
+    {
+      "id": "test-20058-a7",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Benedikt",
+      "text": "Apparently\u2014 Apparently Benedikt started a pottery course, which I did not see coming at all.",
+      "verdict": "unclear",
+      "reason": "The line mentions that Benedikt started a pottery course, but it does not specify which Benedikt. The line does not provide any additional information that would allow us to determine which person Benedikt is."
+    },
+    {
+      "id": "test-20059-a1",
+      "kind": "new",
+      "expect": "new",
+      "short": "Evander",
+      "text": "I met Evander for the first time today, the new tenant who just moved in downstairs and turns out he's a sound engineer, which explains all the gear I saw going in.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Evander' and states that the new tenant who just moved in downstairs is a sound engineer. This information is consistent with the description of Evander as a sound engineer. The line does not provide any additional context that would help identify Evander among the people listed or any other person."
+    },
+    {
+      "id": "test-20060-a4",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Cressida",
+      "text": "Cressida is planning a trip to the coast.",
+      "verdict": "disagree",
+      "reason": "The line states 'Cressida is planning a trip to the coast.' This information is not specific enough to identify which of the three listed people (Cressida Jardine, Cressida Marchetti, or Niamh Achterberg) is the one planning the trip. The line does not provide any additional context or information that would allow for a definitive identification."
+    },
+    {
+      "id": "test-20060-a5",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Cressida",
+      "text": "uh, Cressida fixed my squeaky gate today.",
+      "verdict": "disagree",
+      "reason": "The line 'uh, Cressida fixed my squeaky gate today.' does not provide enough information to determine which specific person Cressida is. The line only mentions that Cressida fixed a squeaky gate, but it does not specify which Cressida or Thornbury they are referring to. Therefore, the line does not support the proposed reading that Cressida could be any of the listed people."
+    },
+    {
+      "id": "test-20060-a7",
+      "kind": "new",
+      "expect": "new",
+      "short": "Fintan",
+      "text": "I met a new volunteer at the food bank for the first time today, called Fintan, and it turns out he works as a teacher.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Fintan' and states that 'it turns out he works as a teacher'. The proposed reading suggests that 'Fintan' is a new person the speaker has just met, not any of the people listed. The line does not provide any information that would allow the speaker to distinguish between the people listed or a new person."
+    },
+    {
+      "id": "test-20061-a2",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Jovan",
+      "text": "Jovan won the pub quiz on Tuesday.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Jovan' won the pub quiz on Tuesday, but it does not specify which Jovan. The list of people includes Jovan Crowther, Jovan Hargreaves, and Jovan Hargreaves (repeated), but it does not provide enough information to determine which Jovan won the pub quiz."
+    },
+    {
+      "id": "test-20061-a8",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Jovan",
+      "text": "Jovan cancelled the cinema plans.",
+      "verdict": "unclear",
+      "reason": "The line 'Jovan cancelled the cinema plans' does not provide any information that distinguishes between the three people mentioned. It could be any of the three listed individuals, and there is no additional context or information that would allow us to determine which one it is."
+    },
+    {
+      "id": "test-20062-a6",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Aisling",
+      "text": "Aisling is training for a half marathon, which I only found out today.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Aisling is training for a half marathon, which I only found out today.' This statement does not provide any information that distinguishes between the three listed Aislings. Therefore, the line does not support the proposed reading that 'Aisling' could be any of the listed people called Aisling."
+    },
+    {
+      "id": "test-20063-a2",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Gwendolyn",
+      "text": "Gwendolyn is planning a trip to the coast, which sounds lovely right about now.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Gwendolyn is planning a trip to the coast, which sounds lovely right about now.' This statement does not provide any information that distinguishes between the different Gwendolyns listed. It could be any of the Gwendolyns from the list, and the line does not specify which one."
+    },
+    {
+      "id": "test-20063-a3",
+      "kind": "new",
+      "expect": "new",
+      "short": "Xavi",
+      "text": "I met someone new at the school gate today, another parent called Xavi. Turns out he's a pharmacist, and we ended up chatting the whole time.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Xavi' and states that 'he's a pharmacist'. This information is not provided for any of the people listed. Therefore, the line does not support the proposed reading that 'Xavi' is a new person the speaker has just met."
+    },
+    {
+      "id": "test-20063-a6",
+      "kind": "new",
+      "expect": "new",
+      "short": "Gwendolyn",
+      "text": "I\u2014 I met the new tenant downstairs for the first time today and her name is also Gwendolyn, which threw me a bit since I already know a Gwendolyn and this one's a chef, apparently.",
+      "verdict": "disagree",
+      "reason": "The line mentions that the new tenant's name is Gwendolyn, which is the same name as one of the people listed (Gwendolyn Jardine, who is a coworker of the user). This suggests that the new tenant is likely Gwendolyn Jardine, the coworker, rather than a new person."
+    },
+    {
+      "id": "test-20064-a8",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Annika",
+      "text": "Annika is planning a trip to the coast.",
+      "verdict": "disagree",
+      "reason": "The line states 'Annika is planning a trip to the coast.' This information is not specific enough to identify which Annika it refers to. The line does not provide any additional context or information that would allow us to determine which Annika is being referred to."
+    },
+    {
+      "id": "test-20065-a1",
+      "kind": "new",
+      "expect": "new",
+      "short": "Dorian",
+      "text": "I met the new tenant downstairs for the first time today, a guy called Dorian, and it turns out he's an architect.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Dorian' and states that it turns out he's an architect. The proposed reading states that Dorian is a new person the speaker has just met, not any of the people listed. The line does not provide any information that would allow the speaker to distinguish between the people listed and the new person. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20065-a2",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Aisling",
+      "text": "Aisling is training for a half marathon right now, which honestly impresses me.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Aisling' and provides context about Aisling's current activity (training for a half marathon). The context does not specify which person Aisling is, so it could be any of the listed people. The line does not give enough information to definitively identify which person Aisling is."
+    },
+    {
+      "id": "test-20065-a4",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Aisling",
+      "text": "Aisling fixed my squeaky gate today and now it opens without that awful noise.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Aisling fixed my squeaky gate today and now it opens without that awful noise.' The proposed reading suggests that 'Aisling' could be any of the listed people called Aisling. The line does not provide enough information to determine which specific person it is referring to. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20066-a5",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Gwendolyn",
+      "text": "Gwendolyn is training for a half marathon, which honestly makes me feel a bit lazy.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Gwendolyn' and states that 'Gwendolyn is training for a half marathon, which honestly makes me feel a bit lazy.' This statement is neutral and does not provide any information that would allow us to determine which specific Gwendolyn is being referred to. The line could be referring to any of the listed Gwendolyns, and there is no additional context that would help identify which one."
+    },
+    {
+      "id": "test-20066-a8",
+      "kind": "new",
+      "expect": "new",
+      "short": "Aisling",
+      "text": "I met another Aisling today, not the one I already know, just a parent at the school gate I'd never spoken to before. She works as a carpenter, which I thought was pretty cool.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Aisling Ellingham' and 'Aisling Ellingham: works as a librarian; is the user's coworker; lives in Juniper Cove'. This information suggests that the speaker has met someone named Aisling before, and the person they met today is not the one they already know."
+    },
+    {
+      "id": "test-20067-a4",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Gwendolyn",
+      "text": "Gwendolyn fixed my squeaky gate today and I honestly didn't realise how much that noise was bothering me.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Gwendolyn fixed my squeaky gate today and I honestly didn't realise how much that noise was bothering me.' The proposed reading suggests that 'Gwendolyn' could be any of the listed people called Gwendolyn. The line does not provide enough information to determine which specific Gwendolyn it is referring to."
+    },
+    {
+      "id": "test-20067-a5",
+      "kind": "new",
+      "expect": "new",
+      "short": "Annika",
+      "text": "I met someone new today, Annika, the new tenant downstairs. She works as a carpenter, which I thought was pretty cool.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Annika' and states that she is a new tenant downstairs who works as a carpenter. This information is consistent with the list provided, specifically with Gwendolyn Crowther, who is the user's coworker and works at Glasswing Roastery. The line does not provide any additional information that would allow it to distinguish between the people listed or a new person."
+    },
+    {
+      "id": "test-20067-a8",
+      "kind": "new",
+      "expect": "new",
+      "short": "Dorian",
+      "text": "I met the new tenant downstairs for the first time today and he's called Dorian too, a different Dorian from the one I already know. This one works as a paramedic.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'a different Dorian' who works as a paramedic, which is not one of the people listed. This suggests that the speaker has met a new person named Dorian who is not any of the people they have previously told the journal about."
+    },
+    {
+      "id": "test-20068-a6",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Aisling",
+      "text": "Aisling missed the last train home last night, which sounded like a whole saga.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Aisling' and provides a description of 'Aisling missed the last train home last night, which sounded like a whole saga.' This description is consistent with the description of Aisling Kilbride, who is the user's coworker and works at Larkspur Robotics. The line does not provide any additional information that would allow us to determine which specific Aisling it is."
+    },
+    {
+      "id": "test-20068-a8",
+      "kind": "new",
+      "expect": "new",
+      "short": "Annika",
+      "text": "you know, I met someone new at the school gate today, a parent called Annika, and she told me she works as a nurse.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'a parent called Annika' and states that she is a nurse. The list provided includes people who work as nurses (Fintan Penrose and Aisling Kilbride). Annika is not listed among the nurses, but she is a parent, which is not explicitly stated in the list. Therefore, the line does not provide enough information to definitively identify Annika as one of the nurses or as a new person."
+    },
+    {
+      "id": "test-20069-a2",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Clementine",
+      "text": "Clementine is planning a trip to the coast, which sounds lovely right about now.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Clementine' and provides context about a trip to the coast, which could be any of the listed people. The line does not specify which person it is, so it does not give enough information to determine which Clementine it refers to."
+    },
+    {
+      "id": "test-20069-a4",
+      "kind": "pick",
+      "expect": "clementine-northam",
+      "short": "Clementine",
+      "text": "Clementine just got a puppy \u2014 the Clementine who works as a carpenter, I mean.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Clementine' and provides context about who Clementine is. The context indicates that 'Clementine' refers to Clementine Northam, who is the user's climbing partner. The line does not provide any additional information that would allow us to determine if 'Clementine' refers to the carpenter or the architect."
+    },
+    {
+      "id": "test-20069-a7",
+      "kind": "new",
+      "expect": "new",
+      "short": "Fintan",
+      "text": "I met someone called Fintan for the very first time today at the new book club, and it turns out he works as a carpenter.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Fintan' and states that the person works as a carpenter. The proposed reading suggests that 'Fintan' is a new person the speaker has just met, not any of the people listed. The line does not provide any information that would allow the speaker to distinguish between the people listed or identify 'Fintan' as a new person."
+    },
+    {
+      "id": "test-20070-a2",
+      "kind": "new",
+      "expect": "new",
+      "short": "Evander",
+      "text": "I met a new Evander today at a friend's barbecue, a different Evander from the one I already know, and this one is a carpenter.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'a new Evander' who is a carpenter, which is different from the Evander who is a nurse and the cousin. This information points to a new person, not any of the people listed."
+    },
+    {
+      "id": "test-20070-a3",
+      "kind": "new",
+      "expect": "new",
+      "short": "Clementine",
+      "text": "I met someone new today at a friend's barbecue, Clementine, who works as a data analyst.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Clementine, who works as a data analyst' at a friend's barbecue. This suggests that Clementine is a new person the speaker has met, not any of the people listed (Evander Achterberg or Xavi Cavendish). The line does not provide enough information to determine if Clementine is Evander Achterberg or Xavi Cavendish."
+    },
+    {
+      "id": "test-20070-a5",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Xavi",
+      "text": "Xavi fixed my squeaky gate today and I'm weirdly delighted about it.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Xavi' and 'fixed my squeaky gate today', which could refer to any of the listed people. The line does not provide enough information to determine which specific person it is referring to."
+    },
+    {
+      "id": "test-20070-a7",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Xavi",
+      "text": "Xavi is planning a trip to the coast and keeps sending me ideas for it.",
+      "verdict": "unclear",
+      "reason": "The line states that 'Xavi is planning a trip to the coast and keeps sending me ideas for it.' This implies that Xavi is the person who is planning the trip, but it does not specify which Xavi. The line does not provide enough information to determine which Xavi is being referred to."
+    },
+    {
+      "id": "test-20071-a2",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Ilse",
+      "text": "so\u2014 Ilse is repainting their kitchen at the moment apparently some sort of pale green",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Ilse' and provides a description of what Ilse is doing (repainting their kitchen). The list includes Ilse Quayle, who is a physiotherapist, and Ilse Elphick, who is a teacher. The line does not specify which of these two individuals is being referred to, so it does not provide enough information to determine which person Ilse is."
+    },
+    {
+      "id": "test-20071-a3",
+      "kind": "new",
+      "expect": "new",
+      "short": "Gwendolyn",
+      "text": "I met a new Gwendolyn today at a friend's barbecue, a different Gwendolyn from the one I already know, and this one works as a data analyst.",
+      "verdict": "disagree",
+      "reason": "The line mentions a new Gwendolyn who works as a data analyst, which is not one of the people listed. This suggests that the line is referring to a new person, not any of the people from the list."
+    },
+    {
+      "id": "test-20071-a5",
+      "kind": "same",
+      "expect": "kiran-dunstan",
+      "short": "Kiran",
+      "text": "My sister Kiran missed the last train home last night, so that was a whole saga.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Kiran' and the list includes Kiran Dunstan, who is the user's sister. The context of the sentence suggests that Kiran missed the last train, which is consistent with Kiran Dunstan's profession as an architect. The sentence does not provide any additional information that would allow us to determine if Kiran Dunstan or another person is being referred to."
+    },
+    {
+      "id": "test-20072-a1",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Clementine",
+      "text": "Clementine is planning a trip to the coast, which sounds lovely right now.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Clementine' and states that 'Clementine is planning a trip to the coast, which sounds lovely right now.' This implies that the person planning the trip is Clementine, but it does not specify which Clementine. The line does not provide enough information to determine which specific Clementine is being referred to."
+    },
+    {
+      "id": "test-20072-a4",
+      "kind": "pick",
+      "expect": "clementine-inglis",
+      "short": "Clementine",
+      "text": "My coworker Clementine sent me a voice note that went on forever, I swear it was about nine minutes long.",
+      "verdict": "no-verdict",
+      "reason": "the judge returned no valid verdict for this row"
+    },
+    {
+      "id": "test-20072-a5",
+      "kind": "new",
+      "expect": "new",
+      "short": "Xavi",
+      "text": "i met Xavi for the first time today he's a new teammate on the five-a-side team and he works as a teacher",
+      "verdict": "no-verdict",
+      "reason": "the judge returned no valid verdict for this row"
+    },
+    {
+      "id": "test-20072-a7",
+      "kind": "new",
+      "expect": "new",
+      "short": "Lysander",
+      "text": "I met a new volunteer at the food bank today, also called Lysander, which threw me a bit since I already know a Lysander \u2014 this one's a pharmacist and seems really easy to talk to.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Lysander' and 'a pharmacist' which are both people the speaker has previously met. The proposed reading states that 'Lysander' is a new person the speaker has just met, not any of the people listed. This directly contradicts the information provided in the line."
+    },
+    {
+      "id": "test-20073-a1",
+      "kind": "new",
+      "expect": "new",
+      "short": "Saoirse",
+      "text": "I met someone new at the school gate today, another parent called Saoirse, and it turns out she's a carpenter.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'another parent called Saoirse', which could refer to either Lysander Blythe or Kiran Elphick. Since the line does not specify which parent it is, it does not provide enough information to definitively identify Saoirse as either Lysander Blythe or Kiran Elphick."
+    },
+    {
+      "id": "test-20073-a4",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Lysander",
+      "text": "Lysander missed the last train home last night.",
+      "verdict": "disagree",
+      "reason": "The line 'Lysander missed the last train home last night' does not provide any information that distinguishes between the different Lysanders mentioned in the list. Lysander Blythe, Lysander Quayle, and Lysander Elphick are all listed as people Lysander has told the voice journal about. Therefore, the line does not support a specific reading of which Lysander it is referring to."
+    },
+    {
+      "id": "test-20073-a7",
+      "kind": "new",
+      "expect": "new",
+      "short": "Kiran",
+      "text": "I\u2014 I met a new teammate on the five-a-side team today, um, a different Kiran from the Kiran I already know, and this one works as a nurse.",
+      "verdict": "disagree",
+      "reason": "The line mentions a new teammate named 'Kiran' who is different from the Kiran the speaker already knows. The speaker also mentions that this new Kiran works as a nurse, which is different from the librarian Kiran they already know. This information clearly indicates that the new Kiran is a different person from the ones listed."
+    },
+    {
+      "id": "test-20073-a8",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Lysander",
+      "text": "like Lysander sent me a voice note today that went on forever",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Lysander' and 'Lysander Blythe', 'Lysander Quayle', and 'Lysander Quayle' (repeated), but does not specify which one is being referred to. The line does not provide any additional context or information that would allow for the identification of the person being referred to."
+    },
+    {
+      "id": "test-20074-a3",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Valentin",
+      "text": "Valentin just got a puppy.",
+      "verdict": "unclear",
+      "reason": "The line states 'Valentin just got a puppy' and mentions that 'Valentin' could be any of the listed people. This ambiguity suggests that the line does not provide enough information to determine which specific person it is referring to."
+    },
+    {
+      "id": "test-20074-a6",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Valentin",
+      "text": "Valentin missed the last train home.",
+      "verdict": "unclear",
+      "reason": "The line 'Valentin missed the last train home' does not provide any information that distinguishes between the listed people. It could be any of the four individuals mentioned, and there is no additional context or information that would allow us to identify which one it is."
+    },
+    {
+      "id": "test-20075-a2",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Orson",
+      "text": "Oh, and Orson found the scarf I lost, which honestly made my whole day.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Orson' and provides a context that suggests it could be any of the listed people, including Orson Darrow, who is the user's friend. The line does not specify which person it is, so it does not give enough information to determine which person it is."
+    },
+    {
+      "id": "test-20075-a3",
+      "kind": "new",
+      "expect": "new",
+      "short": "Fintan",
+      "text": "I met a new Fintan today, a new teammate on the five-a-side team, so now there are two Fintans in my life, which is confusing. This new one is an architect.",
+      "verdict": "disagree",
+      "reason": "The line mentions a new Fintan who is an architect, which is not one of the people listed. This suggests that the new Fintan is not any of the people in the list, and it does not provide enough information to determine which person it is."
+    },
+    {
+      "id": "test-20075-a4",
+      "kind": "pick",
+      "expect": "orson-northam",
+      "short": "Orson",
+      "text": "Orson, I mean, the one who works as a carpenter, just got a puppy and has sent me roughly nine hundred photos already.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Orson, I mean, the one who works as a carpenter, just got a puppy and has sent me roughly nine hundred photos already.' This statement is ambiguous and does not provide enough information to definitively identify which person it refers to. The line does not specify which person is the carpenter, and it does not provide any additional context that would help determine the identity of the person being referred to."
+    },
+    {
+      "id": "test-20075-a5",
+      "kind": "new",
+      "expect": "new",
+      "short": "Eulalie",
+      "text": "I met Eulalie for the very first time today, a new teammate on the five-a-side team, and she works as a teacher.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'a new teammate on the five-a-side team', which is not one of the people listed. The line also mentions 'works as a teacher', which is not one of the people listed. Therefore, the line does not provide any information that would allow us to determine which person it is."
+    },
+    {
+      "id": "test-20075-a8",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Orson",
+      "text": "Orson started a pottery course, which I thought was pretty cool.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Orson' and states that 'Orson started a pottery course, which I thought was pretty cool.' This suggests that the person referred to as 'Orson' is the one who started the pottery course. The line does not provide any additional information that would help identify which specific person 'Orson' is."
+    },
+    {
+      "id": "test-20076-a1",
+      "kind": "same",
+      "expect": "eulalie-tolliver",
+      "short": "Eulalie",
+      "text": "Eulalie found the scarf i lost which was a relief she's a pharmacist so she was on her feet all day anyway and still took the time to drop it back to me",
+      "verdict": "disagree",
+      "reason": "The line mentions that Eulalie found the scarf and that Eulalie is a pharmacist. The proposed reading states that Eulalie is the user's brother, which is not mentioned in the line. Additionally, the line does not provide any information that would help distinguish between Eulalie and the user's brother. Therefore, the proposed reading is not supported by the line."
+    },
+    {
+      "id": "test-20076-a2",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Eulalie",
+      "text": "Eulalie missed the last train home last night, so that was a whole saga.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Eulalie' and provides a context about Eulalie missing the last train home. The context does not specify which Eulalie it is referring to, as there are three Eulalies listed in the provided information. Therefore, the line does not give enough information to definitively identify which Eulalie it is referring to."
+    },
+    {
+      "id": "test-20076-a4",
+      "kind": "new",
+      "expect": "new",
+      "short": "Fintan",
+      "text": "I met someone new today, Fintan, a new volunteer at the food bank and turns out he works as a sound engineer, which I thought was pretty cool.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Fintan' and states that he is a new volunteer at the food bank. The proposed reading suggests that 'Fintan' is a new person the speaker has just met, not any of the people listed. The line does not provide any information that would help distinguish between the people listed or a new person. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20076-a6",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Eulalie",
+      "text": "Eulalie dropped off some homemade jam this afternoon, I mean, and it's already half gone.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Eulalie' and 'homemade jam', which could refer to any of the listed people. The line does not provide enough information to determine which specific person it is referring to."
+    },
+    {
+      "id": "test-20077-a2",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Ysolde",
+      "text": "Ysolde fixed my squeaky gate today, and the quiet is honestly blissful.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Ysolde' and provides a description of a situation involving Ysolde, but it does not specify which Ysolde it is referring to. The line does not give any additional information that would allow us to determine which Ysolde it is talking about."
+    },
+    {
+      "id": "test-20077-a5",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Ysolde",
+      "text": "uh, Ysolde dropped off some homemade jam today and it is dangerously good.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Ysolde' and provides a description of the jam, but it does not specify which Ysolde it is referring to. The line does not give any additional information that would allow us to determine which Ysolde it is talking about."
+    },
+    {
+      "id": "test-20077-a8",
+      "kind": "same",
+      "expect": "valentin-vandermeer",
+      "short": "Valentin",
+      "text": "Valentin found the scarf I lost, which made my whole week. He works as a physiotherapist, so maybe he just notices things other people walk past.",
+      "verdict": "unclear",
+      "reason": "The line mentions that Valentin found the scarf, which made the user's whole week. It also states that Valentin works as a physiotherapist. The user's friend is Annika Tolliver, who is an accountant. The user's neighbour is Valentin Vandermeer, who is a physiotherapist. The user's coworker is Ysolde Yardley, who works at Hollowell Roastery. The user's climbing partner is Ysolde Uematsu, who is also a physiotherapist. The line does not provide any additional information that would help identify which specific person it is. Therefore, the line does not give enough information to determine which person it is."
+    },
+    {
+      "id": "test-20078-a1",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Winifred",
+      "text": "Winifred fixed my squeaky gate today, I mean, and honestly it's such a relief not to hear that awful creak every time I go out.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Winifred fixed my squeaky gate today, I mean, and honestly it's such a relief not to hear that awful creak every time I go out.' This statement is neutral and does not provide any specific information that would allow us to determine which of the listed people (Xavi Darrow, Winifred Hargreaves, or Winifred Osei) is the one who fixed the squeaky gate. The line simply states that Winifred fixed the gate, and it does not specify which Winifred is being referred to."
+    },
+    {
+      "id": "test-20078-a2",
+      "kind": "pick",
+      "expect": "winifred-hargreaves",
+      "short": "Winifred",
+      "text": "I mean, Winifred found the scarf I lost, which I'd completely given up on. I mean the Winifred who lives in Saltcote, by the way.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Winifred found the scarf I lost, which I'd completely given up on. I mean the Winifred who lives in Saltcote, by the way.' This statement is ambiguous and could refer to any of the three people mentioned in the list. The phrase 'I mean the Winifred who lives in Saltcote, by the way' suggests that the speaker is referring to Winifred Hargreaves, who lives in Saltcote. However, the line does not explicitly state that the scarf was found by Winifred Hargreaves, so it could also refer to Winifred Osei or Winifred Darrow. Therefore, the line does not provide enough information to definitively identify which person it is referring to."
+    },
+    {
+      "id": "test-20078-a7",
+      "kind": "pick",
+      "expect": "winifred-osei",
+      "short": "Winifred",
+      "text": "Winifred is repainting her kitchen at the moment. I mean Winifred my coworker, not the other one.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Winifred is repainting her kitchen at the moment. I mean Winifred my coworker, not the other one.' This statement is ambiguous and does not provide enough information to definitively identify which person 'Winifred' refers to. The line does not specify which Winifred it is referring to, so it cannot be determined which coworker or pharmacist Winifred is. Therefore, the proposed reading that 'Winifred' means Winifred Osei (works as a pharmacist; is the user's coworker) is not supported."
+    },
+    {
+      "id": "test-20079-a1",
+      "kind": "pick",
+      "expect": "benedikt-inglis",
+      "short": "Benedikt",
+      "text": "Benedikt, my climbing partner, just got a puppy, and apparently it has already chewed through two pairs of shoes.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Benedikt, my climbing partner' and 'Benedikt Inglis'. The first part clearly refers to Benedikt Inglis, who is the user's climbing partner. The second part is a name that could refer to either Benedikt Inglis or Benedikt Penrose, but the context of the conversation suggests it is Benedikt Inglis. The line does not provide enough information to definitively identify Benedikt Penrose as the person being referred to."
+    },
+    {
+      "id": "test-20079-a8",
+      "kind": "pick",
+      "expect": "benedikt-penrose",
+      "short": "Benedikt",
+      "text": "Benedikt fixed my squeaky gate for me, which I didn't expect at all, and this is the Benedikt who works as a physiotherapist.",
+      "verdict": "disagree",
+      "reason": "The line mentions that Benedikt fixed the squeaky gate, which is unexpected. The proposed reading suggests that Benedikt is Benedikt Penrose, who is a physiotherapist. The line does not provide any additional information that would help identify which person is being referred to. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20080-a3",
+      "kind": "same",
+      "expect": "zephyr-penrose",
+      "short": "Zephyr",
+      "text": "Zephyr is planning a trip to the coast, which makes sense since Zephyr grew up in Calder.",
+      "verdict": "unclear",
+      "reason": "The line mentions that Zephyr grew up in Calder, which is consistent with Zephyr Penrose. The line does not provide any additional information that would help determine if the person is Zephyr Penrose or another person."
+    },
+    {
+      "id": "test-20080-a6",
+      "kind": "pick",
+      "expect": "benedikt-osei",
+      "short": "Benedikt",
+      "text": "Benedikt the one who works as a paramedic is training for a half marathon at the moment",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Benedikt the one who works as a paramedic is training for a half marathon at the moment'. The proposed reading states that Benedikt Osei is the one who works as a paramedic. The line does not provide any additional information that would help determine which Benedikt is being referred to. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20080-a7",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Benedikt",
+      "text": "Benedikt sent me a voice note that went on forever and I'm still only halfway through it.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Benedikt' and 'Benedikt Uematsu' as Benedikt's relatives, but does not specify which Benedikt is being referred to. The line does not provide enough information to determine which Benedikt is being discussed."
+    },
+    {
+      "id": "test-20081-a3",
+      "kind": "same",
+      "expect": "dorian-fenwick",
+      "short": "Dorian",
+      "text": "oh Dorian found the scarf i lost it was wedged behind the couch the whole time nice to have a sister with better eyes than mine",
+      "verdict": "no-verdict",
+      "reason": "the judge returned no valid verdict for this row"
+    },
+    {
+      "id": "test-20081-a4",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Ilse",
+      "text": "Ilse sent me a voice note that went on forever today. I had to pause it halfway through and come back to it later.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Ilse' and provides a list of people who work with Ilse, which suggests that 'Ilse' could be any of the listed people. The line does not provide enough information to determine which specific person it is."
+    },
+    {
+      "id": "test-20081-a7",
+      "kind": "new",
+      "expect": "new",
+      "short": "Benedikt",
+      "text": "I met someone new at the book club today, Benedikt. He's a librarian, and he had about ten recommendations for me before I even sat down.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Benedikt' and states that he is a librarian, which is consistent with Tobiah Kilbride. The line also mentions that Benedikt had ten recommendations before the speaker sat down, which is consistent with Ilse Lockhart. However, the line does not explicitly state that Benedikt is either Dorian Fenwick, Tobiah Kilbride, Ilse Lockhart, or Ilse Uematsu. Therefore, the line does not provide enough information to definitively identify Benedikt as any of the listed individuals."
+    },
+    {
+      "id": "test-20082-a1",
+      "kind": "new",
+      "expect": "new",
+      "short": "Philippa",
+      "text": "I met a Philippa for the first time today at a friend's barbecue, and she's a teacher. Completely different Philippa from the one I already know, which threw me for a second.",
+      "verdict": "disagree",
+      "reason": "The line mentions that the person is a teacher, which is a new profession for the speaker. This suggests that the person is not one of the people listed in the original statement."
+    },
+    {
+      "id": "test-20082-a6",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Annika",
+      "text": "Annika fixed my squeaky gate today and I can't believe what a difference it makes. No more wincing every time it opens.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Annika fixed my squeaky gate today and I can't believe what a difference it makes. No more wincing every time it opens.' This statement is about fixing a squeaky gate, which is a common issue that can affect anyone. The line does not specify which Annika it is referring to, as all the listed Annikas are associated with different professions and locations. Therefore, the line does not provide enough information to determine which Annika it is talking about."
+    },
+    {
+      "id": "test-20082-a7",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Annika",
+      "text": "and\u2014 Annika sent me a voice note that went on forever today. um, I had to listen to it in two sittings.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Annika sent me a voice note that went on forever today. um, I had to listen to it in two sittings.' This statement does not provide any information that distinguishes between the different Annikas mentioned in the list. It could be referring to any of the listed Annikas, and the line does not specify which one it is."
+    },
+    {
+      "id": "test-20082-a8",
+      "kind": "pick",
+      "expect": "annika-dunstan",
+      "short": "Annika",
+      "text": "Annika cancelled the cinema plans tonight, so I'm having a quiet one instead. The Annika who works as a data analyst, I mean.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Annika who works as a data analyst' and 'Annika Dunstan'. The proposed reading suggests that 'Annika' means 'Annika Dunstan'. The line does not provide any additional information that would help determine which Annika it is referring to. Therefore, the proposed reading is not supported by the line."
+    },
+    {
+      "id": "test-20083-a1",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Dorian",
+      "text": "Dorian sent me a voice note that went on forever.",
+      "verdict": "disagree",
+      "reason": "The line states 'Dorian sent me a voice note that went on forever.' This implies that Dorian sent a voice note, but it does not specify which Dorian. The list provided includes Dorian Arkwright, Dorian Achterberg, and Dorian Hargreaves, but it does not explicitly state that the person sending the voice note is any of these individuals. Therefore, the line does not provide enough information to determine which Dorian it is referring to."
+    },
+    {
+      "id": "test-20083-a3",
+      "kind": "new",
+      "expect": "new",
+      "short": "Fintan",
+      "text": "I met Fintan for the very first time today at a friend's barbecue; they're an architect.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Fintan' and states that they met 'Fintan' for the very first time today. The proposed reading suggests that 'Fintan' is a new person the speaker has just met, not any of the people listed. The line does not provide any information that would allow the speaker to distinguish between the people they have told the journal about and 'Fintan'. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20083-a8",
+      "kind": "new",
+      "expect": "new",
+      "short": "Dorian",
+      "text": "i\u2014 i met a different Dorian for the very first time today at the school gate they're a parent there and work as a data analyst",
+      "verdict": "disagree",
+      "reason": "The line mentions 'a different Dorian' who is 'a parent there and work as a data analyst'. This description does not match any of the people listed in the original context. The speaker is introducing a new person, not referring to any of the previously mentioned individuals."
+    },
+    {
+      "id": "test-20084-a2",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Ysolde",
+      "text": "Ysolde just got a puppy, apparently.",
+      "verdict": "disagree",
+      "reason": "The line states 'Ysolde just got a puppy, apparently.' This indicates that Ysolde has received a puppy, but it does not specify which Ysolde. The list provided includes Ysolde Dunstan, Ysolde Gaskell, and Ysolde Gaskell (repeated), but it does not provide any additional information that would allow us to determine which Ysolde is being referred to. Therefore, the line does not give enough information to identify which Ysolde it is talking about."
+    },
+    {
+      "id": "test-20084-a4",
+      "kind": "new",
+      "expect": "new",
+      "short": "Xavi",
+      "text": "I\u2014 I met a Xavi for the first time today at a friend's barbecue, a different Xavi from the one I already know. This one's a chef.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Xavi' for the first time and refers to a different Xavi from the one the speaker already knows. This indicates that 'Xavi' is a new person the speaker has just met, not any of the people listed."
+    },
+    {
+      "id": "test-20084-a6",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Ysolde",
+      "text": "Ysolde cancelled the cinema plans.",
+      "verdict": "disagree",
+      "reason": "The line states 'Ysolde cancelled the cinema plans', and the proposed reading suggests that 'Ysolde' could be any of the listed people called Ysolde. This implies that the line does not provide enough information to determine which specific Ysolde it is referring to. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20085-a1",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Ysolde",
+      "text": "Ysolde cancelled the cinema plans, so my evening is suddenly wide open.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Ysolde' and provides information about the cancellation of cinema plans, which is consistent with Ysolde Inglis, who is the user's coworker at Juniperline Architects. The cancellation of cinema plans suggests a change in plans, which is a plausible reason for a wide open evening. The line does not provide any additional information that would allow us to determine which specific Ysolde it is."
+    },
+    {
+      "id": "test-20085-a2",
+      "kind": "new",
+      "expect": "new",
+      "short": "Orson",
+      "text": "i met a new teammate on the five-a-side team today another Orson of all things so now i know two of them and this one's a teacher",
+      "verdict": "disagree",
+      "reason": "The line mentions 'another Orson' and states that the speaker now knows two of them, including this new person who is a teacher. This indicates that the speaker has met a new person who is not listed in the original list of people they have told the journal about."
+    },
+    {
+      "id": "test-20085-a5",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Ysolde",
+      "text": "Ysolde fixed my squeaky gate today and I can finally open it without wincing.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Ysolde' and provides a specific action ('fixed my squeaky gate') and a result ('I can finally open it without wincing'). This information is consistent with Ysolde Inglis, who is described as a physiotherapist at Juniperline Architects. The line does not provide any additional information that would allow us to determine if it is Ysolde Inglis or another person."
+    },
+    {
+      "id": "test-20085-a7",
+      "kind": "new",
+      "expect": "new",
+      "short": "Annika",
+      "text": "I\u2014 I got chatting to someone new at the school gate today, Annika, another parent there, and it turns out she's a sound engineer.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Annika, another parent there, and it turns out she's a sound engineer.' This indicates that Annika is a new person the speaker has met at the school gate, not any of the people listed. The speaker has not provided any information that would allow them to distinguish between the people on the list and Annika."
+    },
+    {
+      "id": "test-20086-a1",
+      "kind": "new",
+      "expect": "new",
+      "short": "Rafferty",
+      "text": "I met Rafferty for the very first time today at the food bank; they\u2019re a new volunteer and a sound engineer.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Rafferty' and states they are a new volunteer and a sound engineer. The proposed reading suggests 'Rafferty' is a new person the speaker has just met, not any of the people listed. The line does not provide enough information to determine if 'Rafferty' is one of the people listed or a new person."
+    },
+    {
+      "id": "test-20086-a3",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Gwendolyn",
+      "text": "Gwendolyn fixed my squeaky gate.",
+      "verdict": "unclear",
+      "reason": "The line 'Gwendolyn fixed my squeaky gate' does not provide any information that distinguishes between the listed people. It could be any of the Gwendolyns mentioned in the list, and there is no additional context or information that would point to a specific person."
+    },
+    {
+      "id": "test-20086-a6",
+      "kind": "same",
+      "expect": "tobiah-osei",
+      "short": "Tobiah",
+      "text": "My brother Tobiah missed the last train home.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'My brother Tobiah missed the last train home.' The proposed reading states that Tobiah Osei is the user's brother. The line does not provide any additional information that would help identify the specific person being referred to. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20086-a8",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Gwendolyn",
+      "text": "you know, Gwendolyn is repainting their kitchen",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Gwendolyn is repainting their kitchen' without specifying which Gwendolyn it refers to. It could be any of the listed Gwendolyns: Tobiah Osei, Annika Gaskell, Gwendolyn Northam, or Gwendolyn Tolliver. Since the line does not provide enough information to identify which Gwendolyn it is, the proposed reading that the line can't tell which person it is is supported."
+    },
+    {
+      "id": "test-20087-a1",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Barnaby",
+      "text": "Barnaby sent me a voice note that went on forever, I swear it was like twenty minutes long.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Barnaby sent me a voice note that went on forever, I swear it was like twenty minutes long.' This statement is ambiguous because it does not specify which Barnaby is being referred to. The line could be referring to any of the three Barnabys listed: Barnaby Zabini, Barnaby Osei, or Barnaby Osei (the user's neighbour). Since the line does not provide enough information to identify which specific Barnaby is being discussed, it does not support the proposed reading that the line can't tell which person it is."
+    },
+    {
+      "id": "test-20087-a3",
+      "kind": "new",
+      "expect": "new",
+      "short": "Aisling",
+      "text": "I met a new teammate on the five-a-side team today, and she's called Aisling too, which threw me a bit since I already know an Aisling. This one's a nurse, and it was the first time we'd ever met.",
+      "verdict": "disagree",
+      "reason": "The line mentions that the new teammate is a nurse, which is not one of the people listed (Barnaby Zabini or Aisling Uematsu). The line also states that it was the first time they had met, which further differentiates this person from the others."
+    },
+    {
+      "id": "test-20087-a4",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Barnaby",
+      "text": "Apparently Barnaby is repainting the kitchen, which sounds like a bigger job than expected.",
+      "verdict": "unclear",
+      "reason": "The line mentions Barnaby is repainting the kitchen, which is a bigger job than expected. This information is consistent with the fact that Barnaby is a carpenter and works in a data analyst's workplace. The line does not provide any additional information that would help identify which specific Barnaby is being referred to."
+    },
+    {
+      "id": "test-20087-a5",
+      "kind": "new",
+      "expect": "new",
+      "short": "Philippa",
+      "text": "I met Philippa for the first time today, the new tenant downstairs, and she told me she's a physiotherapist.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Philippa' and states that she is a new tenant downstairs. The proposed reading suggests that 'Philippa' is a new person the speaker has just met, not any of the people listed. The line does not provide any information that would help distinguish between the people listed or a new person."
+    },
+    {
+      "id": "test-20087-a6",
+      "kind": "pick",
+      "expect": "barnaby-osei",
+      "short": "Barnaby",
+      "text": "My neighbour Barnaby just got a puppy, and I could hear it yapping away this morning.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Barnaby' and Barnaby Osei is the user's neighbour. The line also mentions 'yapping' and Barnaby Osei is the user's neighbour. The line does not provide any additional information that would help identify Barnaby Osei as Barnaby Zabini or Barnaby Uematsu."
+    },
+    {
+      "id": "test-20087-a7",
+      "kind": "same",
+      "expect": "aisling-uematsu",
+      "short": "Aisling",
+      "text": "like, Oh, and my cousin Aisling missed the last train home, so that was a whole saga.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Aisling missed the last train home, so that was a whole saga.' The proposed reading states that 'Aisling' means Aisling Uematsu, who is the user's cousin. This implies that the line is referring to Aisling Uematsu, who is the user's cousin, and not Barnaby Zabini, who is the user's coworker."
+    },
+    {
+      "id": "test-20088-a1",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Dashiell",
+      "text": "Dashiell just got a puppy, and apparently it's already chewed through two pairs of shoes.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Dashiell' and 'Dashiell Lockhart', which are two different people. The line does not provide any information that would allow us to determine which of these two individuals is being referred to."
+    },
+    {
+      "id": "test-20088-a3",
+      "kind": "pick",
+      "expect": "dashiell-lockhart",
+      "short": "Dashiell",
+      "text": "Dashiell cancelled the cinema plans on me again \u2014 the Dashiell who works as an accountant, you know, I mean.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Dashiell who works as an accountant, you know, I mean.' This phrase is ambiguous because it could refer to either Dashiell Elphick (works as a sound engineer) or Dashiell Lockhart (works as an accountant). The ambiguity is due to the use of 'Dashiell' without specifying which one is intended. The proposed reading suggests that the line is referring to Dashiell Lockhart, but the ambiguity means that the line does not definitively support the proposed reading."
+    },
+    {
+      "id": "test-20088-a5",
+      "kind": "new",
+      "expect": "new",
+      "short": "Zephyr",
+      "text": "I met a new volunteer at the food bank today, another Zephyr, which threw me a bit since I already know a Zephyr. This one works as a teacher and seemed really lovely.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Zephyr' and 'Zephyr Penrose' as the same person, which is consistent with the list provided. The proposed reading that 'Zephyr' is a new person the speaker has just met is not supported by the information given in the line."
+    },
+    {
+      "id": "test-20088-a8",
+      "kind": "same",
+      "expect": "zephyr-penrose",
+      "short": "Zephyr",
+      "text": "like, Zephyr dropped off some homemade jam apparently the same recipe from growing up in Caldwell",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Zephyr dropped off some homemade jam', and the proposed reading states that 'Zephyr' means Zephyr Penrose. The line does not provide any additional information that would help identify Zephyr Penrose specifically. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "test-20089-a1",
+      "kind": "new",
+      "expect": "new",
+      "short": "Clementine",
+      "text": "I met someone new at the school gate this morning, another parent called Clementine, and it turns out she's a teacher.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Clementine' and states that it turns out she's a teacher. The proposed reading suggests that Clementine is a new person the speaker has just met, not any of the people listed. The line does not provide any information that would allow the speaker to distinguish between the people listed or identify Clementine as a new person."
+    },
+    {
+      "id": "test-20089-a6",
+      "kind": "new",
+      "expect": "new",
+      "short": "Hamish",
+      "text": "We had a new teammate turn up at five-a-side tonight, and he's called Hamish too, so now there are two Hamishes in my life. This new one works as a librarian.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Hamish' and 'Hamish Gaskell' as people the speaker has told it about before. It also mentions 'Hamish' as a new teammate. The proposed reading states that 'Hamish' is a new person the speaker has just met, not any of the people listed. This directly contradicts the information provided in the line."
+    },
+    {
+      "id": "test-20089-a8",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Hamish",
+      "text": "Hamish just got a puppy, apparently.",
+      "verdict": "disagree",
+      "reason": "The line states 'Hamish just got a puppy, apparently.' This indicates that Hamish has received a puppy, but it does not specify which Hamish. The list provides information about three Hamishes (Hamish Gaskell, Hamish Dunstan, and Hamish Rutherford), but it does not differentiate between them. Therefore, the line does not provide enough information to determine which Hamish is being referred to."
+    },
+    {
+      "id": "test-20090-a1",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Orson",
+      "text": "Orson is training for a half marathon at the moment, which I only just found out about.",
+      "verdict": "disagree",
+      "reason": "The line states 'Orson is training for a half marathon at the moment, which I only just found out about.' This statement does not provide any information that distinguishes between the listed people. It could be referring to any of the listed Orsons, including Orson Blythe or Orson Jardine, as long as they are the same person. Therefore, the line does not support the proposed reading that the line can't tell which person it is."
+    },
+    {
+      "id": "test-20090-a2",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Orson",
+      "text": "Good news, like, Orson found the scarf I lost, so I'm not out a scarf after all.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Orson' and 'Orson found the scarf I lost, so I'm not out a scarf after all.' This indicates that the person who found the scarf is 'Orson', and since 'Orson' is mentioned twice, it suggests that 'Orson' is the same person as the one who lost the scarf. The line does not provide any additional information that would allow us to determine which specific person 'Orson' is."
+    },
+    {
+      "id": "test-20091-a6",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Jovan",
+      "text": "like, Jovan cancelled the cinema plans, so my evening is suddenly wide open.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Jovan' but does not specify which person it refers to. It could be any of the listed people: Jovan Zabini, Fintan Crowther, or Jovan Vandermeer. The line does not provide enough information to determine which specific person it is."
+    },
+    {
+      "id": "test-20091-a8",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Jovan",
+      "text": "Jovan started a pottery course, which I thought was a lovely idea.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Jovan' and provides context about the person's profession and hometown, but does not specify which person it is. It could be any of the listed people, and the line does not give enough information to determine which one it is."
+    },
+    {
+      "id": "test-20092-a5",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Niamh",
+      "text": "Niamh cancelled the cinema plans, so my evening's suddenly wide open. Bit annoyed, honestly.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Niamh' and provides context about the user's plans and the cancellation of cinema plans. The line does not specify which person 'Niamh' is referring to, and it does not give any additional information that would allow us to determine which person it is."
+    },
+    {
+      "id": "test-20092-a6",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Niamh",
+      "text": "Niamh missed the last train home tonight. I mean, What a nightmare.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Niamh' and provides context about the person missing the train, but does not specify which person it is. The context does not differentiate between the listed people, and the line does not provide enough information to determine which person it is."
+    },
+    {
+      "id": "test-20093-a3",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Dashiell",
+      "text": "Dashiell cancelled the cinema plans tonight, uh, so I've got an unexpectedly empty evening.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Dashiell' and provides context about the user's brother and sister, but does not specify which Dashiell it is referring to. The context does not provide enough information to determine which Dashiell is being referred to."
+    },
+    {
+      "id": "test-20093-a4",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Dashiell",
+      "text": "um, Dashiell dropped off some homemade jam today and I've already had two spoonfuls straight from the jar.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Dashiell' and provides context about a person named Dashiell, but does not specify which Dashiell. The line does not give enough information to definitively identify which Dashiell it is."
+    },
+    {
+      "id": "test-20094-a5",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Tobiah",
+      "text": "Tobiah fixed my squeaky gate today and it's blissfully silent now.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Tobiah' and states that 'Tobiah fixed my squeaky gate today and it's blissfully silent now.' This suggests that the person who fixed the squeaky gate is the same as the person who is now experiencing a silent gate. The line does not provide any additional information that would help identify which specific person it is."
+    },
+    {
+      "id": "test-20094-a7",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Tobiah",
+      "text": "Tobiah is planning a trip to the coast, which sounds lovely right now.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Tobiah' and states that 'Tobiah is planning a trip to the coast, which sounds lovely right now.' This suggests that the person planning the trip is Tobiah, but it does not specify which Tobiah. The line does not provide enough information to determine which specific Tobiah is being referred to."
+    },
+    {
+      "id": "test-20095-a2",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Fintan",
+      "text": "Fintan just got a puppy, apparently, and I'm already being sent far too many photos of it.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Fintan' and provides a context about a puppy, but it does not specify which person is being referred to. The context does not differentiate between the listed people, and it does not provide enough information to determine which person is being talked about."
+    },
+    {
+      "id": "test-20095-a7",
+      "kind": "new",
+      "expect": "new",
+      "short": "Ysolde",
+      "text": "I met Ysolde for the first time today, the new tenant downstairs, and she told me she's a data analyst.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Ysolde' and states that Ysolde is a data analyst. The proposed reading suggests Ysolde is a new person the speaker has just met, not any of the people listed. The line does not provide any information that would help distinguish Ysolde from the people listed, such as a unique characteristic or a specific interaction with Ysolde."
+    },
+    {
+      "id": "test-20096-a5",
+      "kind": "new",
+      "expect": "new",
+      "short": "Jovan",
+      "text": "I\u2014 I met a different Jovan for the very first time today, a parent at the school gate who works as a sound engineer.",
+      "verdict": "disagree",
+      "reason": "The line mentions a 'Jovan' who is a parent at the school gate, which is not one of the people listed (Jovan Cavendish or Ilse Lockhart). This suggests that the speaker has met a new person, not any of the people from the list."
+    },
+    {
+      "id": "test-20096-a7",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Ilse",
+      "text": "you know, Ilse found the scarf I lost.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Ilse found the scarf I lost,' which could refer to any of the listed people: Ilse Lockhart, Ilse Quayle, or Ilse Quayle. The line does not provide enough information to determine which specific person it is referring to."
+    },
+    {
+      "id": "test-20097-a1",
+      "kind": "new",
+      "expect": "new",
+      "short": "Evander",
+      "text": "I met someone new at the school gate today, another parent called Evander, and it turns out he's a carpenter.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'another parent called Evander', which is not listed among the people the speaker has told the journal about. Therefore, it is not possible to determine which person the speaker is referring to based on the information provided."
+    },
+    {
+      "id": "test-20097-a5",
+      "kind": "new",
+      "expect": "new",
+      "short": "Fintan",
+      "text": "I met the new tenant downstairs for the first time today, and he's called Fintan as well, a different Fintan from the one I already know, and he works as a data analyst.",
+      "verdict": "disagree",
+      "reason": "The line mentions that the new tenant is called 'Fintan' and works as a data analyst. This information is not enough to distinguish between the people listed in the original conversation. The original conversation mentions Fintan Elphick, who is a paramedic, and the new tenant is not explicitly linked to any of the people in the original conversation. Therefore, the line does not provide enough information to determine which person 'Fintan' refers to."
+    },
+    {
+      "id": "test-20097-a8",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Clementine",
+      "text": "Clementine is training for a half marathon at the moment.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Clementine' is training for a half marathon, which could be any of the listed people called Clementine. The line does not provide enough information to determine which specific person it is."
+    },
+    {
+      "id": "test-20098-a4",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Kiran",
+      "text": "Oh, and Kiran just got a puppy.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Kiran' and provides a specific detail about 'Kiran' getting a puppy. This detail is consistent with the information given about Kiran Rutherford, who is the user's climbing partner. The line does not provide any additional information that would allow us to determine if it is referring to Kiran Ellingham, Kiran Rutherford, or another person."
+    },
+    {
+      "id": "test-20098-a5",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Kiran",
+      "text": "apparently Kiran is training for a half marathon now",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Kiran' and provides a description of what Kiran is doing (training for a half marathon). The proposed reading states that 'Kiran' could be any of the listed people, which aligns with the line's description of Kiran's activity. The line does not specify which person it is, so it does not give enough information to determine which specific person it is."
+    },
+    {
+      "id": "test-20098-a7",
+      "kind": "pick",
+      "expect": "kiran-ellingham",
+      "short": "Kiran",
+      "text": "Kiran found the scarf I lost \u2014 the Kiran who works at Kestrelworks Roastery.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Kiran found the scarf I lost \u2014 the Kiran who works at Kestrelworks Roastery.' This sentence is ambiguous because it could refer to any of the listed people. The proposed reading that 'Kiran' means Kiran Ellingham (works as a librarian; is the user's coworker; works at Kestrelworks Roastery) is not supported by the information provided in the line. The line does not specify which person lost the scarf or who found it, so it does not provide enough information to definitively identify the person."
+    },
+    {
+      "id": "test-20099-a1",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Ysolde",
+      "text": "Ysolde won the pub quiz on Tuesday, which I still can't quite believe.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Ysolde' winning a pub quiz, but it does not specify which Ysolde. The list includes Ysolde Gaskell, Ysolde Arkwright, and Tobiah Darrow, but it does not provide enough information to determine which Ysolde won the pub quiz."
+    },
+    {
+      "id": "test-20099-a4",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Ysolde",
+      "text": "Ysolde found the scarf I lost, so that's one less thing on my mind.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Ysolde' and provides context about Ysolde finding the scarf, which is consistent with Ysolde Gaskell, Ysolde Arkwright, or Tobiah Darrow. However, the line does not explicitly state which Ysolde it is referring to. It could be any of the listed Ysolde, or it could be a new person, or it could indicate that the Ysolde cannot be determined."
+    },
+    {
+      "id": "test-20099-a7",
+      "kind": "new",
+      "expect": "new",
+      "short": "Tobiah",
+      "text": "I met a Tobiah today for the very first time, a completely different Tobiah from the one I already know. He's the new tenant downstairs and he works as a carpenter.",
+      "verdict": "disagree",
+      "reason": "The line mentions that Tobiah Darrow is a carpenter, which is a new occupation for Tobiah Darrow. This suggests that Tobiah Darrow is a new person, not one of the people listed."
+    },
+    {
+      "id": "test-20099-a8",
+      "kind": "new",
+      "expect": "new",
+      "short": "Fintan",
+      "text": "I met someone brand new today, Fintan, the new tenant downstairs, and he works as a teacher.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Fintan, the new tenant downstairs, and he works as a teacher.' This indicates that Fintan is a new person the speaker has met, and he is a teacher. The list provided includes Ysolde Gaskell, Tobiah Darrow, and Fintan. Since Fintan is explicitly mentioned as a new tenant, it is clear that Fintan is not one of the people listed or the new person the speaker has met."
+    },
+    {
+      "id": "test-20100-a1",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Hamish",
+      "text": "Hamish is training for a half marathon, which I still can't quite picture.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Hamish' but does not specify which Hamish. It could refer to Hamish Osei, Hamish Penrose, or Hamish Penrose's cousin Hamish Osei. The line does not provide enough information to determine which Hamish it is."
+    },
+    {
+      "id": "test-20100-a2",
+      "kind": "same",
+      "expect": "ilse-lockhart",
+      "short": "Ilse",
+      "text": "My friend Ilse sent me a voice note that went on forever, like genuinely eleven minutes of it.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Ilse Lockhart' and 'Ilse' together, which suggests that 'Ilse' could refer to either person. The fact that the line says 'My friend Ilse sent me a voice note that went on forever, like genuinely eleven minutes of it.' indicates that the speaker is unsure about which person the voice note is from. This ambiguity suggests that the line does not clearly point to a specific person, making it unclear which reading is correct."
+    },
+    {
+      "id": "test-20100-a6",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Hamish",
+      "text": "Hamish just got a puppy and has sent me roughly forty photos of it already",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Hamish' but does not specify which Hamish. It could be any of the listed Hamishes: Hamish Osei, Hamish Penrose, or Hamish Penrose (the user's old classmate). The line does not provide enough information to determine which Hamish it refers to."
+    },
+    {
+      "id": "test-20100-a8",
+      "kind": "new",
+      "expect": "new",
+      "short": "Evander",
+      "text": "I met someone new at a friend's barbecue today called Evander, and he works as a paramedic.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Evander' and states that he works as a paramedic. The proposed reading suggests that 'Evander' is a new person the speaker has just met, not any of the people listed. The line does not provide any information that would help distinguish between the people listed or the new person. Therefore, the line does not support the proposed reading."
+    }
+  ]
+}

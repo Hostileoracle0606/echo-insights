@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(~/.lumen/fidelity-reference/**)",
+      "Edit(~/.lumen/fidelity-reference/**)"
+    ]
+  }
+}

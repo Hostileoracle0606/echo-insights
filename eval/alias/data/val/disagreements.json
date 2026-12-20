@@ -1,0 +1,1144 @@
+{
+  "judge": {
+    "model": "qwen2.5:1.5b",
+    "family": "alibaba"
+  },
+  "rubricSha256": "2f1e98c5552cbbe7a10eaedc7738f37feb65f093d3fbd93c163006777a703fba",
+  "count": 126,
+  "rows": [
+    {
+      "id": "val-10001-a4",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Aurelio",
+      "text": "Aurelio is coming over for dinner on Friday, so I should figure out what to cook.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Aurelio is coming over for dinner on Friday, so I should figure out what to cook.' This statement does not provide any information that distinguishes between the listed people. It could be referring to any of the three Aurelios mentioned: Aurelio Sutherland, Aurelio Hartigan, or Aurelio Sutherland's cousin. Therefore, the line does not support the proposed reading that the line can't tell which person it is."
+    },
+    {
+      "id": "val-10001-a5",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Aurelio",
+      "text": "I mean, Aurelio borrowed my bike pump and I keep forgetting to ask for it back.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Aurelio' and provides a context about borrowing a bike pump, but it does not specify which person is Aurelio. The context does not differentiate between the listed people, and it does not provide enough information to determine which person is Aurelio."
+    },
+    {
+      "id": "val-10001-a8",
+      "kind": "pick",
+      "expect": "aurelio-hartigan",
+      "short": "Aurelio",
+      "text": "My cousin Aurelio recommended a podcast to me and I actually really liked it.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Aurelio' and 'cousin Aurelio' which suggests that 'Aurelio' could refer to Aurelio Hartigan, who is the user's cousin. The line does not provide enough information to definitively identify 'Aurelio' as either Aurelio Sutherland or Aurelio Hartigan."
+    },
+    {
+      "id": "val-10002-a1",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Cosimo",
+      "text": "Cosimo asked me for a lift on Saturday, and I said yes before I'd even checked what time I needed to be up.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Cosimo asked me for a lift on Saturday, and I said yes before I'd even checked what time I needed to be up.' This statement does not provide any information that distinguishes between the different Cosimos listed in the original text. The line could be referring to any of the Cosimos listed, and there is no additional context or information that would allow us to determine which specific Cosimo is being referred to."
+    },
+    {
+      "id": "val-10002-a2",
+      "kind": "new",
+      "expect": "new",
+      "short": "Aurelio",
+      "text": "I met a new neighbour today for the first time, Aurelio, and it turns out he's a librarian.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Aurelio' and states that the person is a librarian. The proposed reading suggests that 'Aurelio' is a new person the speaker has just met, not any of the people listed. This implies that the line does not support the proposed reading."
+    },
+    {
+      "id": "val-10003-a3",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Calla",
+      "text": "Calla sent me a funny photo today and I laughed way harder than I expected to.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Calla sent me a funny photo today and I laughed way harder than I expected to.' This statement does not provide any information that distinguishes between the different people listed. It could be referring to any of the listed individuals, and the line does not specify which one it is."
+    },
+    {
+      "id": "val-10003-a7",
+      "kind": "new",
+      "expect": "new",
+      "short": "Ottoline",
+      "text": "I\u2014 I met someone new at work today for the first time, um, Ottoline, and it turns out she's a carpenter.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Ottoline' and 'carpenter' without specifying which person it is. The proposed reading suggests that 'Ottoline' is a new person the speaker has just met, not any of the people listed. This reading is not supported by the information provided in the line."
+    },
+    {
+      "id": "val-10003-a8",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Calla",
+      "text": "Calla recommended a podcast to me and I started the first episode on the way home.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Calla' and 'podcast', which aligns with the proposed reading that 'Calla' could be any of the listed people called Calla. The line does not provide enough information to determine which specific person it is, as it could be any of the listed individuals."
+    },
+    {
+      "id": "val-10004-a1",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Calla",
+      "text": "Calla asked me for a lift on Saturday, so I said yes before I even checked what else I had on.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Calla asked me for a lift on Saturday, so I said yes before I even checked what else I had on.' This statement does not provide any information that distinguishes between the different people listed. It could be referring to any of the listed people, including Calla Hartigan, who is the user's friend."
+    },
+    {
+      "id": "val-10004-a4",
+      "kind": "new",
+      "expect": "new",
+      "short": "Calla",
+      "text": "i met a brand new person today also called Calla which threw me a bit since it's not the Calla i already know she's a paramedic and she's going to be my new climbing partner",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Calla' and 'Calla' is not the Calla the user already knows. It also mentions that 'Calla' is a paramedic and is going to be the user's new climbing partner. This information is consistent with the description of Calla Ravenscroft, who is the user's cousin and works as a librarian. The line does not provide any additional information that would help identify the person as Desmond Valdivia or Calla Ravenscroft."
+    },
+    {
+      "id": "val-10004-a7",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Calla",
+      "text": "Calla sent me a funny photo earlier and I laughed out loud at my desk.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Calla sent me a funny photo earlier and I laughed out loud at my desk.' This statement does not provide any information that distinguishes between the different people listed. It could be referring to any of the three people mentioned, and the line does not specify which one it is."
+    },
+    {
+      "id": "val-10005-a2",
+      "kind": "new",
+      "expect": "new",
+      "short": "Zoltan",
+      "text": "I met someone completely new today, a guy named Zoltan who's going to be my climbing partner from now on. Funny enough, he's a librarian.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Zoltan who's going to be my climbing partner from now on' and 'he's a librarian'. The proposed reading states that Zoltan is a new person the speaker has just met, not any of the people listed. The line does not provide enough information to determine if Zoltan is a new person or if it can't tell which person it is. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "val-10005-a4",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Yara",
+      "text": "Yara is coming over for dinner on Friday, which I'm honestly looking forward to.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Yara is coming over for dinner on Friday, which I'm honestly looking forward to.' This statement does not provide any information that distinguishes between the different Yara's listed in the original text. The line simply states that Yara is coming over for dinner, and it does not specify which Yara it is referring to. Therefore, the line does not support the proposed reading that Yara could be any of the listed people."
+    },
+    {
+      "id": "val-10006-a3",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Emrys",
+      "text": "Emrys texted me about the weekend earlier today.",
+      "verdict": "unclear",
+      "reason": "The line 'Emrys texted me about the weekend earlier today' does not provide any information that distinguishes between the different Emrys mentioned in the list. It could be any of the listed Emrys, and there is no additional context or information that would allow us to determine which specific Emrys is being referred to."
+    },
+    {
+      "id": "val-10006-a7",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Emrys",
+      "text": "Apparently Emrys is learning to bake bread now.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Emrys' is learning to bake bread, which could be any of the listed people. The line does not provide enough information to determine which specific person it is."
+    },
+    {
+      "id": "val-10007-a1",
+      "kind": "new",
+      "expect": "new",
+      "short": "Wilhelmina",
+      "text": "I met my new neighbour for the first time today, and it turns out she's also called Wilhelmina \u2014 a completely different Wilhelmina from the one I already know and this one's a physiotherapist.",
+      "verdict": "disagree",
+      "reason": "The line mentions that the new neighbour is called 'Wilhelmina' and is a physiotherapist. The proposed reading states that the new neighbour is also called 'Wilhelmina' but is a completely different Wilhelmina who works at Jetstream Brewery. This suggests that the new neighbour is not the same as the one who works at Jetstream Brewery, which is listed in the original list. Therefore, the proposed reading is not supported by the line."
+    },
+    {
+      "id": "val-10007-a2",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Calla",
+      "text": "Calla was in such a great mood today, it was honestly contagious.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Calla was in such a great mood today, it was honestly contagious.' This indicates that the mood was positive, which could be attributed to any of the listed people. The line does not specify which person it is, and it does not provide enough information to determine which person it is."
+    },
+    {
+      "id": "val-10007-a5",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Calla",
+      "text": "Calla has had a cold all week and still sounds pretty rough.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Calla has had a cold all week and still sounds pretty rough.' This statement does not provide any specific information that would allow us to identify which of the listed people is 'Calla'. The line simply states that 'Calla' has had a cold and is still feeling unwell, without specifying which 'Calla' it refers to."
+    },
+    {
+      "id": "val-10007-a6",
+      "kind": "new",
+      "expect": "new",
+      "short": "Yara",
+      "text": "I\u2014 I met someone new today, a friend of a friend called Yara who works as a data analyst, and we ended up talking for ages.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'a friend of a friend called Yara who works as a data analyst'. This suggests that Yara is a new person the speaker has met, not any of the people listed in the original list."
+    },
+    {
+      "id": "val-10008-a2",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Ulrich",
+      "text": "I mean, Ulrich sent me a funny photo.",
+      "verdict": "unclear",
+      "reason": "The line 'I mean, Ulrich sent me a funny photo.' does not provide any information that distinguishes between the different Ulrichs mentioned in the list. It could be any of the Ulrichs listed, and the line does not specify which one it is."
+    },
+    {
+      "id": "val-10008-a5",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Ulrich",
+      "text": "Ulrich called me last night.",
+      "verdict": "disagree",
+      "reason": "The line 'Ulrich called me last night' does not provide any information that distinguishes between the people listed. It could be any of the three individuals: Bertrand Fitzwilliam, Ulrich Yeats, or Ulrich Urquhart. Therefore, the line does not support the proposed reading that 'Ulrich' could be any of the listed people."
+    },
+    {
+      "id": "val-10008-a6",
+      "kind": "new",
+      "expect": "new",
+      "short": "Wilhelmina",
+      "text": "i met Wilhelmina for the first time today she\u2019s someone new at work and works as a pharmacist",
+      "verdict": "disagree",
+      "reason": "The line mentions 'someone new at work' and 'works as a pharmacist'. This description aligns with Ulrich Yeats, who is a teacher and works as a pharmacist. The proposed reading that 'Wilhelmina' is a new person the speaker has just met, not any of the people listed, does not support the line because it does not provide enough information to distinguish between the new person and Ulrich Yeats."
+    },
+    {
+      "id": "val-10009-a2",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Ginevra",
+      "text": "Ginevra borrowed my bike pump, so I should probably chase that up at some point.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Ginevra' but does not specify which Ginevra it refers to. It could be any of the listed people: Ginevra Nygaard, Ginevra Hartigan, or Ginevra Tremaine. The line does not provide enough information to determine which specific Ginevra it is referring to."
+    },
+    {
+      "id": "val-10009-a4",
+      "kind": "new",
+      "expect": "new",
+      "short": "Ginevra",
+      "text": "So I met a new climbing partner today, first time meeting her, and she's also called Ginevra, which is going to get confusing because now there are two of them in my life. This Ginevra is an architect.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Ginevra Nygaard' and 'Ginevra Nygaard' again, which suggests that the speaker is referring to the same person. The proposed reading that 'Ginevra' is a new person the speaker has just met does not align with the information provided in the line."
+    },
+    {
+      "id": "val-10009-a6",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Ginevra",
+      "text": "like, Ginevra has had a cold all week and still sounds pretty rough.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Ginevra' and provides information about Ginevra Nygaard, who is a teacher. The line does not specify which Ginevra it is referring to, so it does not give enough information to determine which person it is talking about."
+    },
+    {
+      "id": "val-10010-a3",
+      "kind": "new",
+      "expect": "new",
+      "short": "Henrik",
+      "text": "i met my new neighbour for the first time today Henrik and it turns out he's a librarian",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Henrik' and states that 'it turns out he's a librarian'. The list provided includes people who are neighbors, siblings, coworkers, or climbing partners. None of these groups include a librarian. Therefore, the proposed reading that 'Henrik' is a new person the speaker has just met is not supported by the information given."
+    },
+    {
+      "id": "val-10010-a4",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Stellan",
+      "text": "Stellan recommended a podcast to me, so I'll probably give it a listen this week.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Stellan' and suggests that 'Stellan' could be any of the listed people. This implies that the line does not provide enough information to determine which specific person 'Stellan' refers to."
+    },
+    {
+      "id": "val-10010-a5",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Stellan",
+      "text": "Stellan borrowed my bike pump, uh, so I should remember to ask for it back at some point.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Stellan' and 'borrowed my bike pump', which could refer to any of the listed people. The line does not provide enough information to determine which specific person it is referring to."
+    },
+    {
+      "id": "val-10011-a1",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Yara",
+      "text": "Yara texted me about the weekend.",
+      "verdict": "unclear",
+      "reason": "The line 'Yara texted me about the weekend' does not provide any information that distinguishes between the different Yaras mentioned in the list. It could be any of the Yaras, and there is no additional context or information that would allow us to identify which specific Yara is being referred to."
+    },
+    {
+      "id": "val-10011-a5",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Yara",
+      "text": "and\u2014 Yara asked me for a lift on saturday",
+      "verdict": "unclear",
+      "reason": "The line 'and\u2014 Yara asked me for a lift on Saturday' does not provide any information that distinguishes between the different Yara mentioned in the list. It could be any of the Yara listed, and there is no additional context or information that would allow us to identify which Yara is being referred to."
+    },
+    {
+      "id": "val-10011-a6",
+      "kind": "new",
+      "expect": "new",
+      "short": "Florin",
+      "text": "I met someone new today, Florin, a friend of a friend, and it turns out he's a sound engineer.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Florin' as a friend of a friend, which is not one of the people listed. It also mentions that 'Florin' is a sound engineer, which is not one of the people listed. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "val-10012-a2",
+      "kind": "new",
+      "expect": "new",
+      "short": "Aurelio",
+      "text": "I met a brand new climbing partner today for the first time, another Aurelio of all things, so now there are two in my life \u2014 this one's a librarian.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Aurelio' and 'another Aurelio' which could refer to the same person. The speaker also mentions 'a librarian' and 'a climbing partner', which could refer to the same person. The proposed reading suggests that 'Aurelio' is a new person the speaker has just met, not any of the people listed. This reading is not supported by the information provided in the line."
+    },
+    {
+      "id": "val-10012-a3",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Wilhelmina",
+      "text": "Wilhelmina recommended a podcast to me and I finally started it.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Wilhelmina' and 'podcast', but does not specify which Wilhelmina or podcast it is referring to. It could be any of the listed people, and the line does not provide enough information to determine which Wilhelmina or podcast it is talking about."
+    },
+    {
+      "id": "val-10012-a7",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Wilhelmina",
+      "text": "I mean, Wilhelmina sent me a funny photo today and I laughed way too hard at it.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Wilhelmina' and provides a photo that the user laughed at, but it does not specify which Wilhelmina. The line does not give enough information to determine which person it is."
+    },
+    {
+      "id": "val-10012-a8",
+      "kind": "new",
+      "expect": "new",
+      "short": "Bertrand",
+      "text": "I met someone called Bertrand for the first time today, a new climbing partner, and he works as a data analyst.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Bertrand' and states that he is a new climbing partner and a data analyst. The proposed reading states that 'Bertrand' is a new person the speaker has just met, not any of the people listed. The line does not provide any information that would allow the speaker to distinguish between the people listed and 'Bertrand'. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "val-10013-a2",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Aurelio",
+      "text": "Aurelio recommended a podcast to me.",
+      "verdict": "disagree",
+      "reason": "The line states 'Aurelio recommended a podcast to me.' The proposed reading suggests that 'Aurelio' could be any of the listed people called Aurelio. The line does not provide any information that distinguishes between the listed people or that indicates it is referring to a new person or that it cannot tell which person it is. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "val-10013-a3",
+      "kind": "same",
+      "expect": "aurelio-winterbourne",
+      "short": "Aurelio",
+      "text": "My friend Aurelio is coming over for dinner on Friday.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Aurelio' and the list provides information about Aurelio Winterbourne. The list also mentions Nolan Albright, who is not mentioned in the line. The line does not provide any additional information that would help identify who 'Aurelio' refers to. Therefore, it is not possible to determine if 'Aurelio' refers to Aurelio Winterbourne or Nolan Albright based solely on the information provided."
+    },
+    {
+      "id": "val-10013-a4",
+      "kind": "same",
+      "expect": "nolan-albright",
+      "short": "Nolan",
+      "text": "Nolan, who works as a carpenter, lent me an umbrella.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Nolan' and specifies that 'Nolan' works as a carpenter. The proposed reading states that Nolan Albright is the user's neighbour, which is a different person. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "val-10013-a6",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Aurelio",
+      "text": "like Aurelio texted me about the weekend",
+      "verdict": "disagree",
+      "reason": "The line 'like Aurelio texted me about the weekend' does not provide any information that distinguishes between the three listed people. It simply states that Aurelio texted the user about the weekend, without specifying which Aurelio it refers to."
+    },
+    {
+      "id": "val-10014-a1",
+      "kind": "new",
+      "expect": "new",
+      "short": "Calla",
+      "text": "Someone new started at work today and her name is Calla \u2014 a completely different Calla from the one I already know, which threw me for a second. This one's a librarian, and it was the first time we'd ever met.",
+      "verdict": "disagree",
+      "reason": "The line mentions that the new person's name is 'Calla' and that it was the first time they had met. This suggests that the speaker has met this person before, but not with the name 'Calla'. The speaker is also aware that this 'Calla' is a librarian, which is different from the Calla they know."
+    },
+    {
+      "id": "val-10014-a3",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Ottoline",
+      "text": "Ottoline recommended a podcast to me and I finally started it today.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Ottoline' and 'podcast', but it does not specify which person is being referred to. The line does not provide enough information to determine if it is referring to Ottoline Gilchrist, Ottoline Ravenscroft, or any of the other listed individuals. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "val-10014-a7",
+      "kind": "same",
+      "expect": "henrik-ainsworth",
+      "short": "Henrik",
+      "text": "My neighbour Henrik called me last night, so I was up later than I meant to be.",
+      "verdict": "no-verdict",
+      "reason": "the judge returned no valid verdict for this row"
+    },
+    {
+      "id": "val-10014-a8",
+      "kind": "same",
+      "expect": "calla-dorsey",
+      "short": "Calla",
+      "text": "uh, My sister Calla is learning to bake bread, apparently, and I'm fully expecting to be the taste tester.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Calla' and the list includes Calla Dorsey, who is the user's sister. The line also mentions 'Calla' and the list includes Calla Ravenscroft, who is the user's climbing partner. The line does not specify which Calla it is referring to, so it cannot be determined which one it is."
+    },
+    {
+      "id": "val-10015-a1",
+      "kind": "pick",
+      "expect": "marisol-beaumont",
+      "short": "Marisol",
+      "text": "Marisol, the one who works as a sound engineer, has started learning to bake bread, which I think is lovely.",
+      "verdict": "no-verdict",
+      "reason": "the judge returned no valid verdict for this row"
+    },
+    {
+      "id": "val-10016-a1",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Florin",
+      "text": "Florin has had a cold all week and still sounds pretty rough.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Florin' and states that 'Florin has had a cold all week and still sounds pretty rough.' This information is consistent with the description of Florin Irving, who is described as a pharmacist and is the user's old classmate. The line does not provide any additional information that would allow us to determine which specific person it is referring to."
+    },
+    {
+      "id": "val-10016-a5",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Florin",
+      "text": "Florin asked me for a lift on Saturday, and I said yes before I even checked my plans.",
+      "verdict": "unclear",
+      "reason": "The line states that 'Florin asked me for a lift on Saturday, and I said yes before I even checked my plans.' This implies that the person being referred to as 'Florin' is the same as the person who asked for a lift. The line does not provide any information that would allow us to determine which specific person 'Florin' refers to from the list of people."
+    },
+    {
+      "id": "val-10018-a4",
+      "kind": "new",
+      "expect": "new",
+      "short": "Elowen",
+      "text": "I met a new Elowen for the very first time today, my new climbing partner, who works as a physiotherapist; she\u2019s different from the Elowen I already know.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Elowen' and 'physiotherapist' which are not listed in the provided information. It also states that the person is a new climbing partner, which is not mentioned in the given information. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "val-10018-a7",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Aurelio",
+      "text": "Aurelio called me last night.",
+      "verdict": "unclear",
+      "reason": "The line 'Aurelio called me last night' does not provide any information that distinguishes between the three individuals listed. It could be any of the three people, and the line does not specify which one it is."
+    },
+    {
+      "id": "val-10018-a8",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Aurelio",
+      "text": "well\u2014 Aurelio was in a great mood today.",
+      "verdict": "disagree",
+      "reason": "The line 'well\u2014 Aurelio was in a great mood today' does not provide any information that distinguishes between the three individuals listed. It could be referring to any of the three Aurelios, and there is no additional context or information that would allow us to determine which one it is."
+    },
+    {
+      "id": "val-10019-a1",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Florin",
+      "text": "Florin called me last night, totally out of the blue, and we ended up talking for ages.",
+      "verdict": "unclear",
+      "reason": "The line states that 'Florin called me last night, totally out of the blue, and we ended up talking for ages.' This indicates that the person who called is named 'Florin', but it does not specify which of the three people listed (Ottoline Sutherland, Florin Okonkwo, or Florin Calloway) is the one who called. Therefore, the line does not provide enough information to determine which person is being referred to."
+    },
+    {
+      "id": "val-10019-a3",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Florin",
+      "text": "Florin is learning to bake bread at the moment, which I think is lovely.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Florin is learning to bake bread at the moment, which I think is lovely.' This statement does not provide any information that distinguishes between the different Florin individuals mentioned in the list. It could be referring to any of the Florin Okonkwo, Florin Calloway, or Ottoline Sutherland. Therefore, the line does not support the proposed reading that 'Florin' could be any of the listed people called Florin."
+    },
+    {
+      "id": "val-10019-a6",
+      "kind": "new",
+      "expect": "new",
+      "short": "Henrik",
+      "text": "I met someone brand new today at my first evening class, a guy called Henrik. He's a carpenter, and he was really easy to talk to.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Henrik' and states that he is a carpenter who was easy to talk to. The proposed reading suggests that 'Henrik' is a new person the speaker has just met, not any of the people listed."
+    },
+    {
+      "id": "val-10019-a7",
+      "kind": "pick",
+      "expect": "florin-okonkwo",
+      "short": "Florin",
+      "text": "Florin is coming over for dinner on Friday, the Florin who works as an accountant, and I still need to figure out what to cook.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Florin is coming over for dinner on Friday, the Florin who works as an accountant, and I still need to figure out what to cook.' This statement is ambiguous and does not provide enough information to definitively identify which person 'Florin' refers to. The line does not specify which person 'Florin' is, and it does not provide any additional context that would help distinguish between Ottoline Sutherland, Florin Okonkwo, or Florin Calloway."
+    },
+    {
+      "id": "val-10020-a2",
+      "kind": "new",
+      "expect": "new",
+      "short": "Percival",
+      "text": "I met a new Percival today at my evening class, which is funny because now I know two of them. This one's a carpenter and we got talking before the session started.",
+      "verdict": "disagree",
+      "reason": "The line mentions that the speaker has previously met Percival Sutherland and Aurelio Ravenscroft, and now knows two of them. The new Percival is described as a carpenter who was met at the evening class. This information is consistent with the previous knowledge of Percival Sutherland and Aurelio Ravenscroft, who are both chefs. The new Percival is not mentioned in the list of people the speaker has previously met, so the proposed reading that the line supports the new person reading is not supported."
+    },
+    {
+      "id": "val-10020-a3",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Percival",
+      "text": "Percival borrowed my bike pump so i should remember to ask for it back at some point",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Percival' and provides context about the person's occupation and hometown, which aligns with the information given for Percival Sutherland. The line does not specify which Percival it is referring to, so it does not give enough information to definitively identify the person."
+    },
+    {
+      "id": "val-10020-a4",
+      "kind": "pick",
+      "expect": "percival-sutherland",
+      "short": "Percival",
+      "text": "My brother Percival called me last night, uh, which was a nice surprise.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Percival' and the list provides information about Percival Sutherland, who is the user's brother. The line also mentions 'Percival Gilchrist', which is not listed in the provided information. The line does not provide any additional context or information that would help determine which Percival it is referring to."
+    },
+    {
+      "id": "val-10020-a6",
+      "kind": "new",
+      "expect": "new",
+      "short": "Viveka",
+      "text": "I met Viveka for the first time today, my new climbing partner. She's a carpenter, and we got on really well at the wall.",
+      "verdict": "disagree",
+      "reason": "The line mentions Viveka as a carpenter, which is a new profession for the speaker. The speaker has not previously met anyone with this profession, so Viveka is likely a new person. The line does not provide enough information to definitively identify Viveka as Percival Sutherland or Aurelio Ravenscroft."
+    },
+    {
+      "id": "val-10020-a7",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Percival",
+      "text": "Percival remembered my birthday, which honestly made my whole day.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Percival remembered my birthday, which honestly made my whole day.' This statement is neutral and does not provide any information that would help identify which specific person is being referred to. It could be any of the listed people, and the line does not specify which one."
+    },
+    {
+      "id": "val-10021-a1",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Wilhelmina",
+      "text": "Wilhelmina is coming over for dinner on Friday, which I'm really looking forward to.",
+      "verdict": "unclear",
+      "reason": "The line states 'Wilhelmina is coming over for dinner on Friday, which I'm really looking forward to.' This indicates that the person coming over is Wilhelmina, but it does not specify which Wilhelmina. The line does not provide enough information to determine which specific Wilhelmina it is."
+    },
+    {
+      "id": "val-10021-a3",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Wilhelmina",
+      "text": "Wilhelmina lent me an umbrella, so I should remember to return it.",
+      "verdict": "disagree",
+      "reason": "The line 'Wilhelmina lent me an umbrella, so I should remember to return it.' does not provide any information that distinguishes between the listed people. It simply states that Wilhelmina lent the umbrella, and the user should remember to return it. This statement is neutral and does not specify which Wilhelmina it refers to."
+    },
+    {
+      "id": "val-10021-a5",
+      "kind": "new",
+      "expect": "new",
+      "short": "Adaeze",
+      "text": "So today I met another Adaeze, which threw me off a bit since I already know an Adaeze. This is a totally different person, someone who just moved in a few doors down from me, and she's a pharmacist.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Adaeze' and 'Adaeze Prescott', indicating that the speaker has previously met Adaeze Prescott. The proposed reading states that 'Adaeze' is a new person the speaker has just met, not any of the people listed. This directly contradicts the information provided in the line."
+    },
+    {
+      "id": "val-10021-a7",
+      "kind": "new",
+      "expect": "new",
+      "short": "Stellan",
+      "text": "I met someone brand new at work today named Stellan, who just started as a physiotherapist. First time we'd ever spoken.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Stellan' and states that the speaker has just met this person at work. The proposed reading suggests that 'Stellan' is a new person the speaker has just met, not any of the people listed."
+    },
+    {
+      "id": "val-10022-a5",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Florin",
+      "text": "like, Florin recommended a podcast to me and I finally started it today. Two episodes in and I'm hooked.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Florin' and suggests that it could be any of the listed people called 'Florin'. This implies that the line does not provide enough information to determine which specific person 'Florin' refers to."
+    },
+    {
+      "id": "val-10022-a7",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Florin",
+      "text": "Apparently Florin is learning to bake bread now. I'm fully expecting to be handed a loaf at some point.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Florin' and states that 'Florin is learning to bake bread now. I'm fully expecting to be handed a loaf at some point.' This implies that 'Florin' is learning to bake bread, which could be any of the listed people. The line does not provide enough information to determine which specific person 'Florin' refers to."
+    },
+    {
+      "id": "val-10022-a8",
+      "kind": "pick",
+      "expect": "florin-lachance",
+      "short": "Florin",
+      "text": "Florin remembered my birthday, the one who works as a sound engineer. It genuinely made my whole day.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Florin remembered my birthday, the one who works as a sound engineer.' This directly points to Florin Lachance, who is the user's climbing partner and works as a sound engineer. The line does not mention any other person, and it does not provide any information that would allow us to determine if the proposed reading is correct."
+    },
+    {
+      "id": "val-10023-a1",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Fenella",
+      "text": "Fenella remembered my birthday, which honestly made my whole day.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Fenella remembered my birthday, which honestly made my whole day.' This statement is neutral and does not provide any information that would help identify which specific person Fenella is referring to. It could be any of the listed people, and the line does not give enough context to determine which one it is."
+    },
+    {
+      "id": "val-10023-a6",
+      "kind": "new",
+      "expect": "new",
+      "short": "Calla",
+      "text": "you know, I met a new neighbour today for the first time, and she's also called Calla, which was funny because now I know two of them. This new Calla works as a data analyst.",
+      "verdict": "disagree",
+      "reason": "The line mentions that the new Calla works as a data analyst, which is consistent with the proposed reading. The line does not provide any information that would differentiate this Calla from the others listed."
+    },
+    {
+      "id": "val-10023-a8",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Fenella",
+      "text": "Fenella lent me an umbrella and I was so grateful once it started pouring.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Fenella' and 'umbrella', which could refer to any of the listed people. The line does not provide enough information to determine which specific person it is."
+    },
+    {
+      "id": "val-10024-a6",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Stellan",
+      "text": "Stellan borrowed my bike pump, and I keep forgetting to ask for it back.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Stellan' and 'Stellan Ainsworth', which are both listed people. The line states that 'Stellan borrowed my bike pump, and I keep forgetting to ask for it back.' This implies that the person who borrowed the bike pump is the same as the person who forgot to ask for it back. Since the line does not specify which person it is, it does not give enough information to determine which person it is."
+    },
+    {
+      "id": "val-10024-a7",
+      "kind": "new",
+      "expect": "new",
+      "short": "Cosimo",
+      "text": "there's someone new at work i met for the first time today also called Cosimo which threw me a bit since i already know a Cosimo this new one works as a pharmacist",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Cosimo Blackwood' and 'Cosimo this new one' which could refer to the same person. The proposed reading suggests that 'Cosimo' is a new person, not any of the people listed. This is not supported by the information provided."
+    },
+    {
+      "id": "val-10025-a2",
+      "kind": "new",
+      "expect": "new",
+      "short": "Jasper",
+      "text": "I met my new flatmate Jasper for the first time today, and apparently he works as a data analyst.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Jasper' and states that 'he works as a data analyst'. The proposed reading suggests that 'Jasper' is a new person the speaker has just met, not any of the people listed. The line does not provide any information that would help identify 'Jasper' as one of the listed individuals or as a new person."
+    },
+    {
+      "id": "val-10025-a3",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Florin",
+      "text": "like, Florin borrowed my bike pump.",
+      "verdict": "unclear",
+      "reason": "The line 'like, Florin borrowed my bike pump.' does not provide any information that distinguishes between the different Florin individuals mentioned in the list. It could be any of the Florin individuals listed, and the line does not specify which one it is."
+    },
+    {
+      "id": "val-10025-a6",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Florin",
+      "text": "Florin remembered my birthday.",
+      "verdict": "unclear",
+      "reason": "The line 'Florin remembered my birthday' does not provide any information that distinguishes between the different Florins mentioned in the list. It could be any of the Florins listed, and the line does not specify which one."
+    },
+    {
+      "id": "val-10026-a5",
+      "kind": "same",
+      "expect": "desmond-kowalczyk",
+      "short": "Desmond",
+      "text": "Desmond, my climbing partner, is apparently learning to bake bread now.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Desmond' and the list provides information about Desmond Kowalczyk. The list also mentions 'Calla' and Calla Ainsworth, but there is no direct connection between 'Desmond' and 'Calla' in the provided information. The line does not provide any additional context or information that would help identify 'Desmond' as Desmond Kowalczyk or distinguish it from 'Calla'. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "val-10026-a6",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Calla",
+      "text": "Calla remembered my birthday, which made me smile.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Calla remembered my birthday, which made me smile.' This statement is about a birthday, which is a personal event that would be remembered by someone who has a personal connection to the event. The line does not specify which person is being referred to, so it could be any of the listed people. Therefore, the line does not give enough information to determine which specific person it is referring to."
+    },
+    {
+      "id": "val-10026-a7",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Calla",
+      "text": "Calla borrowed my bike pump earlier.",
+      "verdict": "disagree",
+      "reason": "The line states 'Calla borrowed my bike pump earlier.' The proposed reading suggests that 'Calla' could be any of the listed people called Calla. The line does not provide any information that distinguishes between the different people named Calla. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "val-10026-a8",
+      "kind": "new",
+      "expect": "new",
+      "short": "Calla",
+      "text": "I met someone new at work today who's also called Calla, a different one from the Calla I already know, and she works as a nurse.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Calla' as a nurse, which is a different person from the Calla who is a carpenter. The list provided includes Calla Ainsworth, who is a carpenter, and Calla Ainsworth, who is a nurse. The line does not specify which Calla it is referring to, so it is unclear which person it is describing."
+    },
+    {
+      "id": "val-10027-a2",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Desmond",
+      "text": "Desmond texted me about the weekend, which I wasn't expecting.",
+      "verdict": "unclear",
+      "reason": "The line 'Desmond texted me about the weekend, which I wasn't expecting' does not provide any information that distinguishes between the listed people. It simply states that Desmond texted the user about the weekend, and the user was not expecting it. This statement is neutral and does not specify which Desmond is being referred to."
+    },
+    {
+      "id": "val-10027-a3",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Desmond",
+      "text": "Desmond remembered my birthday and that made me feel really good",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Desmond remembered my birthday and that made me feel really good'. This statement is neutral and does not provide any information that would allow us to determine which specific Desmond is being referred to. It could be any of the listed people, including Desmond Quintero, Desmond Calloway, or Desmond Everly, as long as they are the same person as the one who remembered the birthday."
+    },
+    {
+      "id": "val-10028-a3",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Cosimo",
+      "text": "Oh, and Cosimo is learning to bake bread now, apparently there's been a lot of trial and error with the sourdough.",
+      "verdict": "disagree",
+      "reason": "The line mentions Cosimo is learning to bake bread, and it specifically states that there has been a lot of trial and error with the sourdough. This information is specific to Cosimo Prescott, who is the user's climbing partner. The line does not provide any additional information that would allow us to determine which of the other listed people (Cosimo Zamora or Percival Jessop) is Cosimo."
+    },
+    {
+      "id": "val-10028-a5",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Cosimo",
+      "text": "Cosimo borrowed my bike pump and I keep forgetting to ask for it back.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Cosimo' and 'Cosimo Zamora', 'Cosimo Prescott', and 'Cosimo Zamora' again. The line does not specify which Cosimo it is referring to, and it does not provide any additional information that would help identify which Cosimo is being referred to."
+    },
+    {
+      "id": "val-10029-a2",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Jasper",
+      "text": "Jasper called me last night which i wasn't expecting at all",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Jasper called me last night which i wasn't expecting at all', and it does not specify which Jasper is being referred to. The list provided includes Leopold Ravenscroft, Jasper Sutherland, and Jasper Ellery, but the line does not provide enough information to determine which specific Jasper is being referred to."
+    },
+    {
+      "id": "val-10029-a3",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Jasper",
+      "text": "Jasper lent me an umbrella today, which saved me completely.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Jasper' and 'umbrella', which could refer to any of the listed people. The line does not provide enough information to determine which specific person it is referring to."
+    },
+    {
+      "id": "val-10029-a4",
+      "kind": "new",
+      "expect": "new",
+      "short": "Percival",
+      "text": "I met a new neighbour for the very first time today, Percival, and it turns out he works as a chef.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Percival' and states that the speaker has just met this person. The proposed reading suggests that 'Percival' is a new person the speaker has just met, not any of the people listed."
+    },
+    {
+      "id": "val-10030-a4",
+      "kind": "new",
+      "expect": "new",
+      "short": "Ginevra",
+      "text": "I met a new climbing partner today, also named Ginevra, which threw me a bit since I already know a different Ginevra. This one's a librarian and we'd never met before today.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Ginevra' and 'Ginevra Dunleavy' as the librarian, which is a librarian and not the same person as the user's coworker Ginevra Dunleavy. This indicates that the line is pointing to a different reading (another listed person)."
+    },
+    {
+      "id": "val-10030-a6",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Ginevra",
+      "text": "Ginevra texted me about the weekend earlier.",
+      "verdict": "disagree",
+      "reason": "The line 'Ginevra texted me about the weekend earlier' does not provide any information that distinguishes between the three listed people. It could be referring to any of them, and the line does not specify which one."
+    },
+    {
+      "id": "val-10030-a7",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Ginevra",
+      "text": "you know, Ginevra lent me an umbrella today.",
+      "verdict": "disagree",
+      "reason": "The line 'you know, Ginevra lent me an umbrella today.' does not provide any information that distinguishes between the three listed people. It could be referring to any of them, and the line does not specify which one."
+    },
+    {
+      "id": "val-10031-a1",
+      "kind": "new",
+      "expect": "new",
+      "short": "Stellan",
+      "text": "I\u2014 I met Stellan for the very first time today at work; they're new here and work as a librarian.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Stellan' and states that they met 'Stellan' for the very first time today at work. The proposed reading suggests that 'Stellan' is a new person the speaker has just met, not any of the people listed."
+    },
+    {
+      "id": "val-10031-a5",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Percival",
+      "text": "Percival asked me for a lift on saturday",
+      "verdict": "unclear",
+      "reason": "The line states 'Percival asked me for a lift on Saturday', which could refer to any of the listed Percivals. The line does not provide enough information to distinguish between the listed Percivals or to identify a new Percival."
+    },
+    {
+      "id": "val-10031-a6",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Percival",
+      "text": "Percival was in a great mood today.",
+      "verdict": "unclear",
+      "reason": "The line 'Percival was in a great mood today' does not provide any information that distinguishes between the listed Percivals. It could be any of the listed Percivals, and there is no additional context or information that would point to a specific Percival."
+    },
+    {
+      "id": "val-10031-a7",
+      "kind": "pick",
+      "expect": "percival-everly",
+      "short": "Percival",
+      "text": "My climbing partner Percival remembered my birthday.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Percival remembered my birthday' and the proposed reading states that 'Percival' means 'Percival Everly'. The line does not provide any additional information that would help determine which person it is. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "val-10032-a6",
+      "kind": "new",
+      "expect": "new",
+      "short": "Emrys",
+      "text": "you know, I met someone new today, a chap called Emrys who's just moved in next door, and it turns out he's a teacher.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Emrys who's just moved in next door, and it turns out he's a teacher.' This indicates that Emrys is a new person the speaker has met, not any of the people listed. The speaker is describing a new acquaintance, not a person they have previously discussed."
+    },
+    {
+      "id": "val-10032-a7",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Cosimo",
+      "text": "Cosimo is coming over for dinner on Friday, so I need to think about what I'm cooking.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Cosimo is coming over for dinner on Friday, so I need to think about what I'm cooking.' This statement does not provide any information that distinguishes between the different Cosimos listed in the original text. It could be any of the Cosimos listed, and the line does not specify which one it is."
+    },
+    {
+      "id": "val-10032-a8",
+      "kind": "new",
+      "expect": "new",
+      "short": "Cosimo",
+      "text": "I met a Cosimo today for the first time, a friend of a friend, so not the Cosimo I already know, and this one works as a paramedic.",
+      "verdict": "disagree",
+      "reason": "The line mentions Cosimo Urquhart, who is a sound engineer and the user's neighbour. It also mentions Ottoline Blackwood, who is a librarian and the user's old classmate. The proposed reading states that Cosimo is a friend of a friend who works as a paramedic, which is a different occupation from the ones mentioned in the list. Therefore, the proposed reading is not supported by the information provided in the line."
+    },
+    {
+      "id": "val-10033-a4",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Florin",
+      "text": "Florin remembered my birthday which honestly made my whole day",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Florin remembered my birthday which honestly made my whole day'. This statement is neutral and does not provide any information that would help identify which specific person is being referred to. It could be any of the listed people, and the line does not give enough context to determine which one."
+    },
+    {
+      "id": "val-10033-a5",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Florin",
+      "text": "Apparently Florin is learning to bake bread now, which I did not see coming.",
+      "verdict": "disagree",
+      "reason": "The line mentions that 'Florin is learning to bake bread now, which I did not see coming.' This statement is about someone learning to bake bread, but it does not specify which person is learning to bake bread. The line does not provide any information that would allow us to determine which of the three listed people (Calla Jessop, Florin Urquhart, or Florin Beaumont) is learning to bake bread."
+    },
+    {
+      "id": "val-10033-a7",
+      "kind": "pick",
+      "expect": "florin-urquhart",
+      "short": "Florin",
+      "text": "uh, Florin, my coworker, called me last night and we ended up talking way longer than I expected.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Florin' and 'coworker', which aligns with Florin Urquhart being the user's coworker. The line also mentions 'Florin' and 'climbing partner', which aligns with Florin Beaumont being the user's climbing partner. The line does not provide enough information to determine which specific person 'Florin' refers to."
+    },
+    {
+      "id": "val-10033-a8",
+      "kind": "new",
+      "expect": "new",
+      "short": "Ginevra",
+      "text": "I met Ginevra for the first time today, a friend of a friend who turned out to be a paramedic. She had some wild stories.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'a friend of a friend who turned out to be a paramedic', which could refer to either Florin Urquhart or Ginevra. However, the line does not provide enough information to definitively identify who 'a friend of a friend' is. It could be either Florin Urquhart or Ginevra, or it could be a new person. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "val-10034-a2",
+      "kind": "new",
+      "expect": "new",
+      "short": "Elowen",
+      "text": "I met someone brand new today, Elowen, a friend of a friend who came along to lunch. She works as a nurse and honestly I could have listened to her stories all afternoon.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Elowen' and states that she is a friend of a friend who came along to lunch. The proposed reading states that 'Elowen' is a new person the speaker has just met, not any of the people listed. The line does not provide any information that would allow the speaker to distinguish between the people listed and the new person. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "val-10034-a5",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Nolan",
+      "text": "Nolan recommended a podcast to me and I ended up listening to three episodes back to back.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Nolan' and provides information about a podcast recommendation, but it does not specify which person Nolan is. The line does not give any additional information that would allow us to determine which of the listed people Nolan is."
+    },
+    {
+      "id": "val-10034-a7",
+      "kind": "pick",
+      "expect": "nolan-calloway",
+      "short": "Nolan",
+      "text": "Nolan texted me about the weekend and I still haven't replied. The Nolan who works as a librarian, to be clear.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Nolan texted me about the weekend and I still haven't replied. The Nolan who works as a librarian, to be clear.' This suggests that the person referred to as 'Nolan' is the librarian mentioned in the list, which is Nolan Calloway. The line does not provide any additional information that would allow us to determine if Nolan is the librarian or the cousin or the sister."
+    },
+    {
+      "id": "val-10034-a8",
+      "kind": "new",
+      "expect": "new",
+      "short": "Rania",
+      "text": "i met my new flatmate for the first time today and her name is Rania which threw me cuz that's not the Rania i already know this one works as a pharmacist and seems lovely",
+      "verdict": "disagree",
+      "reason": "The line mentions that the person is a pharmacist, which is not the Rania the speaker already knows. This suggests that the person is a new acquaintance, not any of the people listed."
+    },
+    {
+      "id": "val-10035-a1",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Zoltan",
+      "text": "so\u2014 Zoltan had a cold all week, poor thing, and it doesn't seem to be letting up.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Zoltan' and provides context about Zoltan's cold, but does not specify which Zoltan. It could be any of the listed Zoltons: Zoltan Ellery, Zoltan Ainsworth, or Zoltan Quintero. The line does not give enough information to definitively identify which Zoltan it is."
+    },
+    {
+      "id": "val-10035-a3",
+      "kind": "new",
+      "expect": "new",
+      "short": "Marisol",
+      "text": "I met Marisol for the first time today, a friend of a friend who came along to lunch, and she works as a carpenter.",
+      "verdict": "disagree",
+      "reason": "The line mentions Marisol as a friend of a friend who came along to lunch, and Marisol is described as a carpenter. This information is consistent with the list of people the speaker has told the journal about, specifically Zoltan Ellery and Desmond Quintero. The line does not provide any additional information that would allow the speaker to identify Marisol as one of the people listed or as a new person."
+    },
+    {
+      "id": "val-10035-a4",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Zoltan",
+      "text": "Zoltan is coming over for dinner on Friday, so I should figure out what I'm actually cooking.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Zoltan is coming over for dinner on Friday, so I should figure out what I'm actually cooking.' This statement does not provide any information that distinguishes between the different Zoltans listed in the original text. The original text only mentions Zoltan Ellery, Zoltan Ainsworth, and Zoltan Ellery (repeated), but does not specify which Zoltan is being referred to. Therefore, the line does not support the proposed reading that 'Zoltan' could be any of the listed people called Zoltan."
+    },
+    {
+      "id": "val-10036-a2",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Jasper",
+      "text": "Jasper borrowed my bike pump and I keep forgetting to ask for it back.",
+      "verdict": "disagree",
+      "reason": "The line 'Jasper borrowed my bike pump and I keep forgetting to ask for it back' does not provide any information that distinguishes between the people listed. It could be referring to any of the three individuals: Jasper Blackwood, Rania Moreau-Hill, or Jasper Sutherland. The line does not specify which person it is, so it does not point to a different reading or give enough information to identify the person."
+    },
+    {
+      "id": "val-10036-a4",
+      "kind": "new",
+      "expect": "new",
+      "short": "Stellan",
+      "text": "I met someone brand new today at my new evening class, Stellan, and it turns out he works as a sound engineer.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Stellan' and states that the person works as a sound engineer. The proposed reading suggests that 'Stellan' is a new person the speaker has just met, not any of the people listed. The line does not provide any information that would help distinguish between the people listed or the new person. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "val-10036-a5",
+      "kind": "same",
+      "expect": "jasper-blackwood",
+      "short": "Jasper",
+      "text": "Jasper remembered my birthday, which felt lovely, and it got me thinking about how he grew up in Fairhaven.",
+      "verdict": "no-verdict",
+      "reason": "the judge returned no valid verdict for this row"
+    },
+    {
+      "id": "val-10036-a6",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Jasper",
+      "text": "Jasper called me last night and we talked for way longer than I expected.",
+      "verdict": "disagree",
+      "reason": "The line states 'Jasper called me last night and we talked for way longer than I expected.' This indicates that someone called Jasper, but it does not specify which person. The proposed reading that 'Jasper' could be any of the listed people is supported because the line does not provide enough information to determine which specific person was called."
+    },
+    {
+      "id": "val-10036-a8",
+      "kind": "new",
+      "expect": "new",
+      "short": "Jasper",
+      "text": "I met my new neighbour for the first time today and his name is also Jasper, like, so now I know two of them, and this one works as a carpenter.",
+      "verdict": "disagree",
+      "reason": "The line mentions that the new neighbour's name is also Jasper, which is the same as the name of the person Jasper Blackwood works as a nurse. This suggests that the new neighbour is Jasper Blackwood, who is the user's coworker."
+    },
+    {
+      "id": "val-10037-a4",
+      "kind": "new",
+      "expect": "new",
+      "short": "Thea",
+      "text": "I met Thea for the first time today, a friend of a friend who tagged along, and she's a data analyst. We got on surprisingly well for strangers.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Thea' as a friend of a friend who tagged along, and it is not specified that Thea is one of the people listed (Dagny Carrow or Wilhelmina Irving). Therefore, the line does not provide enough information to determine if Thea is Dagny Carrow or Wilhelmina Irving."
+    },
+    {
+      "id": "val-10037-a5",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Dagny",
+      "text": "Dagny recommended a podcast to me and I finally started it today.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Dagny' and provides a context about a podcast recommendation, but it does not specify which person Dagny is referring to. The context only indicates that Dagny recommended a podcast, and the line does not provide enough information to determine which of the three listed people Dagny is."
+    },
+    {
+      "id": "val-10037-a6",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Dagny",
+      "text": "um, Dagny had a cold all week and still sounded rough when we spoke.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Dagny' and provides a description of Dagny's condition, but does not specify which Dagny it is referring to. The line does not give any additional information that would allow the reader to determine which Dagny is being referred to."
+    },
+    {
+      "id": "val-10037-a8",
+      "kind": "pick",
+      "expect": "dagny-carrow",
+      "short": "Dagny",
+      "text": "I mean, Dagny remembered my birthday, and I mean Dagny my neighbour, which honestly made my whole day.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Dagny remembered my birthday, and I mean Dagny my neighbour, which honestly made my whole day.' The proposed reading is that 'Dagny' means Dagny Carrow, who is the user's neighbour. The line does not provide any additional information that would help identify which person 'Dagny' refers to. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "val-10038-a1",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Bertrand",
+      "text": "Bertrand called me last night, which I wasn't expecting at all.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Bertrand called me last night, which I wasn't expecting at all.' This statement does not provide any information that distinguishes between the listed people. It simply states that Bertrand called the person, and the person was not expecting it. The line does not specify which Bertrand it is referring to, so it does not give enough information to determine which person it is."
+    },
+    {
+      "id": "val-10038-a3",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Bertrand",
+      "text": "Apparently Bertrand is learning to bake bread now, which made me smile.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Bertrand' and states that 'Bertrand is learning to bake bread now, which made me smile.' This implies that the person being referred to is Bertrand, as the line does not specify which Bertrand it is. The line does not provide any additional information that would allow us to determine which specific Bertrand it is."
+    },
+    {
+      "id": "val-10038-a4",
+      "kind": "new",
+      "expect": "new",
+      "short": "Ottoline",
+      "text": "So I met my new flatmate for the very first time today, and get this, she's also called Ottoline, a completely different Ottoline from the one I already know. This new one works as a paramedic.",
+      "verdict": "disagree",
+      "reason": "The line mentions that the new person is called 'Ottoline' and works as a paramedic. This is a completely different person from the ones listed, as Ottoline Urquhart is a teacher and Ottoline Fitzwilliam is a librarian. The line does not provide any information that would allow the reader to distinguish between the two Ottolines."
+    },
+    {
+      "id": "val-10038-a5",
+      "kind": "same",
+      "expect": "wilhelmina-fitzwilliam",
+      "short": "Wilhelmina",
+      "text": "I stayed dry on the way home because my cousin Wilhelmina lent me an umbrella.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'my cousin Wilhelmina lent me an umbrella.' The proposed reading states that 'Wilhelmina' means Wilhelmina Fitzwilliam. The line does not provide any additional information that would help identify the specific cousin or the person who lent the umbrella. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "val-10038-a8",
+      "kind": "new",
+      "expect": "new",
+      "short": "Henrik",
+      "text": "There's someone new at work called Henrik, and I met him for the very first time today. He works as a librarian.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Henrik' and states that the speaker has just met him. The proposed reading suggests that 'Henrik' is a new person the speaker has just met, not any of the people listed. The line does not provide any information that would allow the speaker to distinguish between the people listed or to identify 'Henrik' as a new person."
+    },
+    {
+      "id": "val-10039-a3",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Yara",
+      "text": "um,\u2014 um, Yara was in such a great mood today, it was kind of contagious.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Yara was in such a great mood today, it was kind of contagious.' The proposed reading suggests that 'Yara' could be any of the listed people called Yara, and the line does not provide enough information to determine which specific Yara it refers to. Therefore, the line does not support the proposed reading."
+    },
+    {
+      "id": "val-10039-a4",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Yara",
+      "text": "Yara is coming over for dinner on Friday, so I should probably figure out what I'm cooking.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Yara is coming over for dinner on Friday, so I should probably figure out what I'm cooking.' This statement does not provide any information that distinguishes between the listed people. It could be referring to any of the four individuals mentioned, and the line does not specify which one."
+    },
+    {
+      "id": "val-10039-a5",
+      "kind": "new",
+      "expect": "new",
+      "short": "Ottoline",
+      "text": "I met a new neighbour for the first time today, Ottoline, and it turns out she's a sound engineer, which sounds like a fascinating job.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Ottoline' and states that it turns out she is a sound engineer, which is a job that could be interesting. The list provided includes people who work in different fields such as accounting, physiotherapy, librarianship, and data analysis. The fact that Ottoline is a sound engineer is not mentioned in the list, but it is a job that could be interesting. Therefore, the line does not provide enough information to definitively identify Ottoline as one of the people listed or as a new person."
+    },
+    {
+      "id": "val-10040-a3",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Thea",
+      "text": "Thea called me last night, which was a nice surprise.",
+      "verdict": "disagree",
+      "reason": "The line 'Thea called me last night, which was a nice surprise.' does not provide any information that distinguishes between the three listed people. It simply states that Thea called the user, and the user finds it a nice surprise. There is no additional context or information that would allow us to determine which of the three people Thea is."
+    },
+    {
+      "id": "val-10040-a6",
+      "kind": "new",
+      "expect": "new",
+      "short": "Bertrand",
+      "text": "I met someone new at work today for the very first time, Bertrand, and he works as a teacher.",
+      "verdict": "disagree",
+      "reason": "The line mentions 'Bertrand' and states that he works as a teacher. The proposed reading suggests that 'Bertrand' is a new person the speaker has just met, not any of the people listed. The line does not provide any information that would allow the speaker to distinguish between the people listed or a new person."
+    },
+    {
+      "id": "val-10040-a7",
+      "kind": "new",
+      "expect": "new",
+      "short": "Thea",
+      "text": "At\u2014 At my new evening class today I met a Thea for the first time, a completely different Thea from the one I already know, and this one works as a chef.",
+      "verdict": "disagree",
+      "reason": "The line mentions that the speaker met a Thea for the first time, who is a completely different Thea from the one they already know. This indicates that the speaker has met a new person, not any of the people listed."
+    },
+    {
+      "id": "val-10040-a8",
+      "kind": "ambiguous",
+      "expect": "ambiguous",
+      "short": "Thea",
+      "text": "Apparently Thea is learning to bake bread now, which I did not expect.",
+      "verdict": "unclear",
+      "reason": "The line mentions 'Thea' learning to bake bread, which could be any of the listed people called Thea. The line does not provide enough information to determine which specific person it is."
+    }
+  ]
+}

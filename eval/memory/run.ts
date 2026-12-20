@@ -19,9 +19,13 @@ import { ExtractionFailed, PROVIDER_HOSTS, replayScenario } from "./replay";
 import { interleaveByCategory, loadScenarios } from "./scenario.mjs";
 import { scoreProbe, summarize } from "./score.mjs";
 import { snapshotDigest, takeSnapshot } from "./snapshot.mjs";
-import { assertPlanAuth, createPlanRunner } from "../lib/claude-plan.mjs";
+import { assertPlanAuth } from "../lib/claude-plan.mjs";
+import { exploratoryByKind, loadCalibration, planRoles, rolesLine } from "../lib/roles.mjs";
+import { rubricHash, runCalibration } from "../lib/calibrate.mjs";
+import { asMemoryProbe, memoryVerdict } from "../lib/calibration-items.mjs";
+import { plantedCheck, plantedItems } from "../lib/planted.mjs";
 import {
-  BRIEF_SCHEMA, JUDGE_MODEL, PROBE_SCHEMA, RUBRIC_VERSION, applyVerdict, ask, briefInput, cacheKey,
+  BRIEF_SCHEMA, JUDGE_MODEL, PROBE_SCHEMA, RUBRIC_VERSION, SYSTEM_PROMPT, applyVerdict, ask, briefInput, cacheKey,
   normalizeProbeVerdict, probeInput,
 } from "./judge.mjs";
 import { CALIBRATION, disagreements } from "./judge-calibration.mjs";
@@ -230,8 +234,15 @@ type Judged = {
 // Claude as the only judge of stale/status/order/ambiguity (judge.mjs).
 // Calibration runs first; verdicts are cached by input hash across runs.
 async function judge({ results, sources }: { results: any[]; sources: Record<string, any> }): Promise<Judged> {
-  await assertPlanAuth();
-  const client = createPlanRunner();
+  // The scenarios are written by Claude (anthropic), so their judge is Codex; checked before any judge call.
+  const calibrationFile = loadCalibration(join(resultsRoot, "calibration.json"));
+  const plan = planRoles({ writerFamilies: ["anthropic"], kind: "memory", calibration: calibrationFile, env });
+  if (plan.violations.length) { console.error(`memory eval: role violation: ${plan.violations.join("; ")}`); process.exit(2); }
+  const { runner: client, judge: roleJudge } = plan.byFamily.anthropic;
+  if (roleJudge.backend === "claude") await assertPlanAuth();
+  const judgeId = `${roleJudge.backend}:${client.model}`;
+  const judgeLabel = `${client.model} via ${roleJudge.backend === "codex" ? "Codex" : "Claude Code headless"} (plan)`;
+  if (roleJudge.exploratory) console.log(`judge: ${judgeId} is not calibrated for memory; judged numbers are exploratory`);
   const cachePath = newestRunFile(resultsRoot, "judgments.json");
   const cache: Record<string, any> = cachePath ? readJson(cachePath).cache ?? {} : {};
   const used: Record<string, any> = {};
@@ -239,9 +250,9 @@ async function judge({ results, sources }: { results: any[]; sources: Record<str
   const usage = { input_tokens: 0, output_tokens: 0 };
   const models = new Set<string>();
   const cached = async (kind: string, text: string, schema: object) => {
-    const key = cacheKey(kind, text);
+    const key = cacheKey(kind, text, judgeId);
     if (!cache[key]) {
-      const { verdict, model, usage: u } = await ask(client, text, schema);
+      const { verdict, model, usage: u } = await ask(client, text, schema, judgeLabel);
       calls += 1;
       usage.input_tokens += u?.input_tokens ?? 0;
       usage.output_tokens += u?.output_tokens ?? 0;
@@ -252,6 +263,47 @@ async function judge({ results, sources }: { results: any[]; sources: Record<str
     return cache[key].verdict;
   };
   const byId = new Map(scenarios.map((s) => [s.id, s]));
+
+  // Before any main judging: locked-rubric calibration on the human anchor set
+  // (uncached, so the two showings are independent calls), then planted errors,
+  // also uncached so every run tests today's judge. Planted items never enter memory.json's metrics.
+  const memoryJudgeOne = async (item: any, viaCache: boolean) => {
+    const { scenario, probe, result, rule } = asMemoryProbe(item);
+    const { text, checks } = probeInput(scenario, probe, result, rule);
+    let verdict;
+    if (viaCache) verdict = await cached("probe", text, PROBE_SCHEMA);
+    else {
+      const out = await ask(client, text, PROBE_SCHEMA, judgeLabel);
+      calls += 1;
+      usage.input_tokens += out.usage?.input_tokens ?? 0;
+      usage.output_tokens += out.usage?.output_tokens ?? 0;
+      verdict = out.verdict;
+    }
+    return memoryVerdict(normalizeProbeVerdict(verdict, checks));
+  };
+  const anchorCalibration = await runCalibration({
+    anchorPath: join(root, "eval/anchor/anchor.jsonl"), resultsDir: resultsRoot,
+    runner: { backend: roleJudge.backend, model: client.model }, kind: "memory",
+    rubric: rubricHash(SYSTEM_PROMPT, PROBE_SCHEMA, { template: [probeInput, asMemoryProbe], verdict: [normalizeProbeVerdict, memoryVerdict], version: RUBRIC_VERSION }),
+    judgeOne: (item: any) => memoryJudgeOne(item, false),
+  });
+  console.log(`judge anchor calibration: n=${anchorCalibration.n}${anchorCalibration.n ? ` kappa ${anchorCalibration.kappa?.toFixed(2)} [${anchorCalibration.lower?.toFixed(2)}, ${anchorCalibration.upper?.toFixed(2)}] consistency ${anchorCalibration.consistency?.toFixed(2)}` : ""} → ${anchorCalibration.calibrated ? "calibrated" : "not calibrated (exploratory)"}`);
+  const plantedVerdicts = [];
+  for (const item of plantedItems("memory", { seed: 1, n: 10 })) plantedVerdicts.push(await memoryJudgeOne(item, false));
+  const planted = plantedCheck(plantedVerdicts);
+  console.log(`judge planted errors: caught ${planted.caught}/${planted.n}${planted.exploratory ? " — below 90%, run is exploratory" : ""}`);
+  // Per verdict: only 'stale' comes from the calibrated probe judge (kind 'memory'). Brief, status, order and
+  // ambiguity verdicts are other judge functions; each stays exploratory until its own kind is calibrated.
+  const exploratoryByVerdict = {
+    stale: !anchorCalibration.calibrated || planted.exploratory,
+    ...exploratoryByKind({
+      calibration: calibrationFile, judges: [{ backend: roleJudge.backend, model: client.model }], forced: planted.exploratory,
+      kinds: { brief: "memory-brief", status: "memory-status", order: "memory-order", ambiguity: "memory-ambiguity" },
+    }),
+  };
+  const exploratory = Object.values(exploratoryByVerdict).some(Boolean);
+  console.log(`judge status per verdict: ${Object.entries(exploratoryByVerdict).map(([k, v]) => `${k} ${v ? "exploratory" : "calibrated"}`).join(", ")}`);
+  const roles = { ...plan.roles, exploratory }; // this run's calibration entry is now the latest
 
   const calibration = [];
   for (const c of CALIBRATION) {
@@ -287,15 +339,15 @@ async function judge({ results, sources }: { results: any[]; sources: Record<str
     probes.set(`${r.scenario}:${r.probeIndex}`, normalizeProbeVerdict(await cached("probe", text, PROBE_SCHEMA), checks));
   }
   writeJson(join(runDir, "judgments.json"), {
-    model: JUDGE_MODEL, rubricVersion: RUBRIC_VERSION, calibration,
+    model: judgeLabel, rubricVersion: RUBRIC_VERSION, calibration, anchorCalibration, planted,
     briefs: briefVerdicts,
     probes: Object.fromEntries(probes),
     cache: used,
   });
-  console.log(`judge: ${calls} new Claude calls (${usage.input_tokens} in / ${usage.output_tokens} out tokens), ${Object.keys(used).length - calls} cached`);
+  console.log(`judge: ${calls} new ${roleJudge.backend} calls (${usage.input_tokens} in / ${usage.output_tokens} out tokens), ${Object.keys(used).length - calls} cached`);
   return {
     probes, briefs,
-    meta: { model: JUDGE_MODEL, servedBy: [...models], rubricVersion: RUBRIC_VERSION, calibrated,
+    meta: { model: judgeLabel, backend: roleJudge.backend, exploratory, exploratoryByVerdict, roles, anchorCalibration, planted, servedBy: [...models], rubricVersion: RUBRIC_VERSION, calibrated,
       calibration: `${calibration.filter((c) => c.agreed).length}/${calibration.length}`, newCalls: calls, usage },
   };
 }
@@ -346,9 +398,10 @@ function score({ results, sources }: { results: unknown[]; sources: Record<strin
       statusRule: "decided is correct when a retrieved entity description or active relation contains a decided marker and none contains a tentative marker; Lumen stores no tentative/decided field, so this scores the stored text",
       limitation: "N=1 extraction per scenario: no run-to-run spread is claimed",
       ...(judged ? {
+        roles: judged.meta.roles,
         judge: {
           ...judged.meta,
-          scope: "stale (retrieval and brief), status, order and ambiguity are Claude's verdicts only; recall, rank and precision stay deterministic",
+          scope: "stale (retrieval and brief), status, order and ambiguity are the judge's verdicts only, each exploratory until its own judge kind is calibrated (exploratoryByVerdict); recall, rank and precision stay deterministic",
           rubric: "eval/memory/judge.mjs SYSTEM_PROMPT; calibration cases in eval/memory/judge-calibration.mjs",
           ruleAgreement: Object.fromEntries(Object.entries(ruleAgreement).map(([k, [a, n]]) => [k, `${a}/${n}`])),
         },
@@ -376,6 +429,7 @@ function score({ results, sources }: { results: unknown[]; sources: Record<strin
   console.log(`scored ${rows.length}/${memory.scenarios.probesTotal} probes from ${memory.scenarios.scored}/${scenarios.length} scenarios`);
   console.log(`first expected rank: 1st ${t.firstRank.at1} · 2nd–3rd ${t.firstRank.at2to3} · later ${t.firstRank.later} · not retrieved ${t.firstRank.none} · precision@3 ${t.precisionAt3.hit}/${t.precisionAt3.of} · background insertions ${t.inserted.items} in ${t.inserted.probes} probes · same-story items ${t.sameStory}`);
   console.log(`recall@1 ${t.recallAt1.hit}/${t.recallAt1.of} · recall@3 ${t.recallAt3.hit}/${t.recallAt3.of} · recall@8 ${t.recall.hit}/${t.recall.of} (k covered the whole graph in ${t.coversGraph.probes}/${t.coversGraph.of} probes) · extraction misses ${t.extractionMisses.count}/${t.extractionMisses.ofExpected} · precision@8 ${t.precision.hit}/${t.precision.of}`);
+  if (judged) console.log(rolesLine(judged.meta.roles as any));
   console.log(`stale probes ${t.stale.probes}/${t.stale.of} (retrieval ${t.stale.retrieval}/${t.stale.of}; vacuous ${t.staleVacuous}) · stale briefs ${t.briefs.stale}/${t.briefs.of} · status ${t.status.correct}/${t.status.of} · order ${t.order.kept}/${t.order.of} · ambiguity ${t.ambiguity.acknowledged}/${t.ambiguity.of} · distractor confusion ${t.distractors.confused}/${t.distractors.of}`);
 }
 

@@ -36,6 +36,17 @@ const POOLS = {
     project: ['boat refit', 'recipe zine', 'allotment shed', 'violin restoration', 'family history archive', 'campervan conversion', 'mural commission', 'beekeeping setup'],
     event: ['film premiere', 'sailing regatta', 'poetry slam', 'engagement party', 'farmers market stall', 'marathon relay'],
   },
+  // Anchor set only (eval/anchor): never used by train, val or test, so anchor cases can't collide with them.
+  anchor: {
+    first: ['Alaric', 'Bronagh', 'Caspian', 'Delphine', 'Eldric', 'Florentyna', 'Gideon', 'Honora', 'Idris', 'Jocasta', 'Kasimir', 'Linnea', 'Matthias', 'Nerys', 'Oswin', 'Perpetua', 'Ruairi', 'Sabine', 'Thaddeus', 'Ulla', 'Vaclav', 'Winnifred', 'Xanthe', 'Yannick', 'Zephyrine', 'Anselm', 'Bettina', 'Corentin'],
+    last: ['Ashenhurst', 'Beauchamp', 'Cotterill', 'Dellamore', 'Eldridge', 'Featherstone', 'Grimshaw', 'Hollingsworth', 'Iverson', 'Jesmond', 'Kingsley-Hart', 'Lamberton', 'Merriweather', 'Nightingale', 'Ormerod', 'Pemberley', 'Quarrington', 'Rookwood', 'Silverstone', 'Treadwell', 'Upcott', 'Vollmer', 'Wexcombe', 'Yarborough'],
+    town: ['Aldenbrook', 'Barrowmere', 'Crestholm', 'Dunwhistle', 'Embervale', 'Fallowfield', 'Glimmerstead', 'Harrowgate Mill', 'Inglenook', 'Jessamy Bay', 'Kittiwake Point', 'Larchmont Rise', 'Marlowe Quay', 'Nettlecombe'],
+    similarTowns: [['Ambersley', 'Amberley'], ['Brookhurst', 'Brookhaven'], ['Cresswell', 'Crestwell'], ['Dovercourt', 'Dovermoor']],
+    org: ['Arbourlight', 'Bellflower', 'Copperleaf', 'Dawnhollow', 'Elderwick', 'Flintmoor', 'Goldcrest', 'Hearthstone', 'Islington Row', 'Jadeport', 'Kilnworth', 'Lumière Row'],
+    orgSuffix: ['Cooperative', 'Ironworks', 'Bookshop', 'Surgery', 'Planetarium', 'Kitchens'],
+    project: ['harpsichord repair', 'zine about local birds', 'dry-stone wall', 'tiny-house plans', 'cider press', 'oral history recordings', 'stained-glass panel', 'bat box survey'],
+    event: ['lantern parade', 'barn dance', 'quiz night fundraiser', 'apple day', 'beach clean-up', 'carol concert'],
+  },
 };
 
 /** Flat name parts per kind for one split (what the disjointness checks compare). */

@@ -34,3 +34,78 @@ test('dedupe keeps the first of near-identical items within a split', () => {
   ]);
   assert.deepEqual(kept.map((x) => x.id), ['a', 'c']);
 });
+
+// --- Task 7: held-out sets ---
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { heldOutItems, leakageByTemplate, nameCollisions } from './leakage.mjs';
+
+function fixture() {
+  const dir = mkdtempSync(join(tmpdir(), 'heldout-'));
+  writeFileSync(join(dir, 'a.json'), JSON.stringify({
+    id: 'scn-a', category: 'continuity',
+    sessions: [{ turns: ["I've been training for the Ridgeline half marathon with my running coach, Tobias Wren."] }],
+    probes: [{ ask: 'What did my coach say about my injury after the long run last week?', expect_retrieved: ['Tobias Wren'] }],
+  }));
+  const anchor = join(dir, 'anchor.jsonl');
+  writeFileSync(anchor, `${JSON.stringify({
+    id: 'h1', kind: 'alias', verdictClass: 'same', author: 'human', writtenAt: '2026-01-01',
+    history: [{ session: 1, turns: ['Met Priya Raman at the pottery class.'] }], ask: 'Is Priya the one from pottery?',
+    entities: [{ id: 'e1', name: 'Priya Raman' }],
+  })}\n`);
+  return { memoryScenariosDir: dir, anchorPath: anchor };
+}
+
+test('heldOutItems lists scenario turns, probes, anchor turns and asks, with full names', () => {
+  const items = heldOutItems(fixture());
+  const byKind = (k) => items.filter((i) => i.kind === k).length;
+  assert.equal(byKind('turn'), 2);
+  assert.equal(byKind('query'), 2);
+  assert.ok(items.some((i) => i.names.includes('Tobias Wren')));
+  assert.ok(items.some((i) => i.names.includes('Priya Raman')));
+});
+
+test('an 8-gram shared with a memory-scenario probe is leakage', () => {
+  const held = heldOutItems(fixture());
+  const report = leakageReport(
+    [{ id: 'q9', kind: 'query', text: 'Remind me what my coach said about my injury after the long run last week' }], held);
+  assert.deepEqual(report.map((r) => [r.testId, r.reason]), [['q9', 'shared 8-gram']]);
+});
+
+test('an anchor case reusing a full name from a generated world is a collision; a shared first name is not', () => {
+  const held = heldOutItems(fixture());
+  const c = nameCollisions([
+    { id: 'w1', names: ['priya raman', 'Hamish Doyle'] },
+    { id: 'w2', names: ['Priya Okafor'] },
+  ], held);
+  assert.deepEqual(c.map((x) => [x.testId, x.name]), [['w1', 'priya raman']]);
+  assert.match(c[0].otherId, /h1/);
+});
+
+test('leakageByTemplate counts collisions per query template', () => {
+  const records = [{ world: { queries: [
+    { id: 'q1', template: 'paraphrase.indirect' }, { id: 'q2', template: 'paraphrase.indirect' }, { id: 'q3', template: 'temporal_change.current' },
+  ] } }];
+  const report = [
+    { testId: 'q1', otherId: 'x', reason: 'shared 8-gram' }, { testId: 'q1', otherId: 'y', reason: 'near-duplicate' },
+    { testId: 'q2', otherId: 'x', reason: 'shared 8-gram' }, { testId: 'q3', otherId: 'z', reason: 'near-duplicate' },
+    { testId: 'w1-t1', otherId: 'z', reason: 'near-duplicate' },
+  ];
+  assert.deepEqual(leakageByTemplate(report, records), { 'paraphrase.indirect': 3, 'temporal_change.current': 1 });
+});
+
+import { duplicateReport } from './leakage.mjs';
+
+test('C3: duplicateReport counts exact and near-duplicate (Jaccard >= 0.8) items within one split', () => {
+  const items = [
+    { id: 'a', text: 'Felix fixed the gate on Saturday morning before lunch with his brother' },
+    { id: 'b', text: 'felix FIXED the gate, on Saturday morning before lunch with his brother!' },
+    { id: 'c', text: 'Felix fixed the gate on Saturday morning before lunch with his sister' },
+    { id: 'd', text: 'Mira is learning to bake sourdough bread at home' },
+  ];
+  const r = duplicateReport(items);
+  assert.deepEqual(r.duplicates.map((d) => [d.id, d.of, d.reason]), [['b', 'a', 'exact'], ['c', 'a', 'near-duplicate']]);
+  assert.equal(r.share, 0.5);
+  assert.equal(duplicateReport([]).share, 0);
+});

@@ -86,3 +86,9 @@ test('worlds only use names from their own split', () => {
     }
   }
 });
+
+test('the anchor name pool shares no name with train, val or test', () => {
+  const anchor = Object.values(namePool('anchor')).flat();
+  const others = new Set(SPLITS.flatMap((s) => Object.values(namePool(s)).flat()));
+  assert.deepEqual(anchor.filter((n) => others.has(n)), []);
+});

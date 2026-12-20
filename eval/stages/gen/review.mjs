@@ -8,9 +8,7 @@ function rng(seed) {
   return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
-/** records: worlds.jsonl rows ({ world, written }). */
-export function reviewSample(records, { perFamily = 10, seed = 1 } = {}) {
-  const rand = rng(seed);
+function collectItems(records, rand) {
   const items = [];
   for (const { world, written } of records) {
     const names = new Map(world.finalGraph.entities.map((e) => [e.id, e.name]));
@@ -26,13 +24,58 @@ export function reviewSample(records, { perFamily = 10, seed = 1 } = {}) {
       });
     }
   }
+  return items.sort((a, b) => a.sortKey - b.sortKey);
+}
+
+/** records: worlds.jsonl rows ({ world, written }). */
+export function reviewSample(records, { perFamily = 10, seed = 1 } = {}) {
   const byFamily = new Map();
-  for (const item of items.sort((a, b) => a.sortKey - b.sortKey)) {
+  for (const item of collectItems(records, rng(seed))) {
     const list = byFamily.get(item.family) ?? [];
     if (list.length < perFamily) list.push(item);
     byFamily.set(item.family, list);
   }
   return [...byFamily.values()].flat().map(({ sortKey, ...item }) => item);
+}
+
+/**
+ * Batch `index` (1-based) of a sample proportional to kept counts per family
+ * (largest remainder, at least one per family). `exclude` lists removed query ids
+ * (manifest.removedDuplicateQueries); they are neither sampled nor counted. Each family's items are shuffled
+ * once with the seed and batches take consecutive slices, so batches never overlap.
+ */
+export function proportionalSample(records, { batch = 50, seed = 1, index = 1, exclude = [] } = {}) {
+  const removed = new Set(exclude);
+  const byFamily = new Map();
+  for (const item of collectItems(records, rng(seed))) {
+    if (removed.has(item.queryId)) continue;
+    if (!byFamily.has(item.family)) byFamily.set(item.family, []);
+    byFamily.get(item.family).push(item);
+  }
+  const families = [...byFamily.keys()].sort();
+  const total = families.reduce((n, f) => n + byFamily.get(f).length, 0);
+  const alloc = new Map();
+  const rem = [];
+  for (const f of families) {
+    const exact = (byFamily.get(f).length / total) * batch;
+    alloc.set(f, Math.max(1, Math.floor(exact)));
+    rem.push({ f, frac: exact - Math.floor(exact) });
+  }
+  let used = [...alloc.values()].reduce((a, b) => a + b, 0);
+  rem.sort((a, b) => b.frac - a.frac || a.f.localeCompare(b.f));
+  for (let i = 0; used < batch && i < rem.length * batch; i++, used++) alloc.set(rem[i % rem.length].f, alloc.get(rem[i % rem.length].f) + 1);
+  const bySize = [...families].sort((a, b) => alloc.get(b) - alloc.get(a));
+  for (let i = 0; used > batch && i < 1000; i++) {
+    const f = bySize.find((g) => alloc.get(g) > 1);
+    if (!f) break;
+    alloc.set(f, alloc.get(f) - 1); used -= 1;
+  }
+  const out = [];
+  for (const f of families) {
+    const n = alloc.get(f);
+    out.push(...byFamily.get(f).slice((index - 1) * n, index * n));
+  }
+  return out.map(({ sortKey, ...item }) => item);
 }
 
 export function recordReview(sample, verdicts) {
@@ -91,4 +134,42 @@ document.getElementById('dl').onclick = () => {
 };
 </script>
 `;
+}
+
+/** A review or adjudication batch file: the items plus the manifest.version they were sampled from. */
+export function batchDoc(version, items, extra = {}) {
+  if (typeof version !== 'string' || !version) throw new Error('review: the manifest has no version; rebuild the split before sampling');
+  return { version, ...extra, items };
+}
+
+/** The items of a batch file, only when it was sampled from `version` (the split's current manifest.version). */
+export function batchItems(doc, version, what = 'batch') {
+  const from = Array.isArray(doc) ? null : doc?.version ?? null;
+  if (!from) throw new Error(`review: ${what} has no version stamp; regenerate it from the current split (review-cli page)`);
+  if (from !== version) throw new Error(`review: ${what} was sampled from ${from}, but this split is now ${version ?? 'unversioned'}; regenerate the batch`);
+  return doc.items;
+}
+
+/**
+ * Adds one recorded batch (or the single sample) to manifest.review. Refuses a batch sampled from
+ * another version, and a batch number already recorded. Returns { manifest, tally, sample }.
+ */
+export function applyReview(manifest, doc, verdicts, { batch, now = new Date().toISOString() } = {}) {
+  const sample = batchItems(doc, manifest.version, batch ? `batch ${batch}` : 'the review sample');
+  const tally = recordReview(sample, verdicts);
+  const prior = batch && manifest.review?.batches ? manifest.review : null;
+  if (prior && prior.version && prior.version !== manifest.version) throw new Error(`review: manifest.review belongs to ${prior.version}, not ${manifest.version}`);
+  if (prior?.batches.includes(Number(batch))) throw new Error(`review: batch ${batch} is already recorded`);
+  const out = { ...manifest };
+  if (prior) {
+    const perFamily = JSON.parse(JSON.stringify(prior.perFamily));
+    for (const [f, t] of Object.entries(tally.perFamily)) {
+      const p = (perFamily[f] ??= { ok: 0, wrong: 0, unreviewed: 0, of: 0 });
+      for (const k of Object.keys(t)) p[k] += t[k];
+    }
+    out.review = { ...prior, perFamily, version: manifest.version, reviewedAt: now, sampled: prior.sampled + sample.length, wrongIds: [...prior.wrongIds, ...tally.wrongIds], batches: [...prior.batches, Number(batch)] };
+  } else {
+    out.review = { reviewer: 'owner', version: manifest.version, reviewedAt: now, sampled: sample.length, ...tally, ...(batch ? { batches: [Number(batch)] } : {}) };
+  }
+  return { manifest: out, tally, sample };
 }

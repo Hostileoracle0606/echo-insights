@@ -1,0 +1,22 @@
+[project]
+name = "lumen-dataqa"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "data-designer==1.1.0",
+    "scipy==1.18.1",
+    "numpy==2.5.5",
+    "torch==2.15.0",
+    "transformers==5.27.0",
+]
+
+[dependency-groups]
+dev = ["pytest==8.4.1"]
+
+[tool.uv]
+package = false
+environments = ["sys_platform == 'darwin' and platform_machine == 'arm64'", "sys_platform == 'linux' and platform_machine == 'x86_64'"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

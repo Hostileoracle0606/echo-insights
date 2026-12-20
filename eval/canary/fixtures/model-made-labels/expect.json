@@ -1,0 +1,4 @@
+{
+  "exit": 1,
+  "reason": "training labels must be depth 0"
+}
