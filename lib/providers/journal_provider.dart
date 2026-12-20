@@ -44,6 +44,7 @@ import '../services/gemini_live_client.dart';
 import '../services/memory_control_service.dart';
 import '../services/notebook_commit_service.dart' as commit_service;
 import '../services/notebook_runtime_service.dart';
+import '../services/mem0_memory_service.dart';
 import '../services/retrieve_memory_service.dart';
 import '../logic/timing_marks.dart';
 import 'timing_provider.dart';
@@ -1740,12 +1741,23 @@ class JournalNotifier extends Notifier<JournalState> {
     _lastMemoryQuery = dedupKey;
     final service = ref.read(retrieveMemoryServiceProvider);
     // User scope: every conversation the user has had, not just this one.
-    final retrieval = await service.retrieveResult(
-      query: query,
-      question: memoryQueryRoutingEnabled ? question : null,
-      notebookId: notebookId,
-      scope: RetrievalScope.user,
-    );
+    Future<MemoryRetrieval> retrieve() => service.retrieveResult(
+          query: query,
+          question: memoryQueryRoutingEnabled ? question : null,
+          notebookId: notebookId,
+          scope: RetrievalScope.user,
+        );
+    // MEM0_RECALL_ENABLED: Mem0's memories and the computed facts, in parallel.
+    final retrieval = mem0RecallEnabled
+        ? await recallMemory(
+            query: question.length >= 2 ? question : query,
+            retrieve: retrieve,
+            searchMem0: ref.read(mem0MemoryServiceProvider).search,
+            dehydrate: (t) async =>
+                (await ref.read(pseudonymServiceProvider).dehydrate(t)).text,
+            rehydrate: ref.read(pseudonymServiceProvider).rehydrateModelOutput,
+          )
+        : await retrieve();
     if (!isCurrent() || generation != _memoryTurnGeneration) return null;
     _recalledThisSession.addAll(retrieval.entityIds);
     if (retrieval.entityIds.isNotEmpty || retrieval.quotes.isNotEmpty) {

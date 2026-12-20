@@ -10,6 +10,8 @@ import '../services/extract_graph_service.dart';
 import '../services/fresh_access_token.dart';
 import '../services/memory_control_service.dart';
 import '../services/memory_correction_service.dart';
+import '../services/mem0_memory_service.dart';
+import '../services/mem0_rebuild_service.dart';
 import '../services/memory_fact_service.dart';
 import '../services/model_inputs.dart';
 import '../services/notebook_commit_service.dart';
@@ -106,6 +108,35 @@ final notebookRuntimeServiceProvider = Provider<NotebookRuntimeService>((ref) {
     baseUrl: Env.notebookRuntimeUrl,
     accessTokenProvider: () => _accessToken(client),
   );
+});
+
+/// Mem0 recall for the live memory tool (MEM0_RECALL_ENABLED).
+final mem0MemoryServiceProvider = Provider<Mem0MemoryService>((ref) {
+  final client = ref.watch(supabaseClientProvider);
+  return Mem0MemoryService(
+    baseUrl: Env.notebookRuntimeUrl,
+    accessTokenProvider: () => _accessToken(client),
+  );
+});
+
+/// Rebuilds and first-time backfills Mem0 from this phone's journal
+/// (MEM0_RECALL_ENABLED). Pseudonymization happens here, never on the server.
+final mem0RebuildRunnerProvider = Provider<Mem0RebuildRunner>((ref) {
+  final client = ref.watch(supabaseClientProvider);
+  final forgotten = ref.watch(forgetRedactorProvider);
+  final pseudonyms = ref.watch(pseudonymServiceProvider);
+  final runner = Mem0RebuildRunner(Mem0RebuildService(
+    gateway: SupabaseMem0RebuildGateway(client),
+    store: FileMem0RebuildStore(),
+    baseUrl: Env.notebookRuntimeUrl,
+    accessTokenProvider: () => _accessToken(client),
+    userId: () => client.auth.currentUser?.id,
+    dehydrateAll: pseudonyms.dehydrateAll,
+    redact: forgotten.redact,
+    ensureRedactorLoaded: forgotten.ensureLoaded,
+  ));
+  ref.onDispose(runner.stop);
+  return runner;
 });
 
 final extractGraphServiceProvider = Provider<ExtractGraphService>((ref) {

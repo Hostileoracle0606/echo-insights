@@ -7,6 +7,7 @@ import '../audio/audio_output.dart';
 import '../security/app_lock.dart' show AppLockStatus;
 import '../security/app_lock_provider.dart';
 import '../services/live_credentials.dart';
+import '../services/mem0_memory_service.dart' show mem0RecallEnabled;
 import 'auth_provider.dart';
 import 'catch_up_provider.dart';
 import 'journal_provider.dart'
@@ -39,6 +40,7 @@ final audioOutputProvider = Provider<AudioOutput>((ref) {
 final accountLocalCleanupProvider = Provider<Future<void> Function()>((ref) {
   return () async {
     ref.read(catchUpProvider.notifier).signedOut();
+    if (mem0RecallEnabled) ref.read(mem0RebuildRunnerProvider).stop();
     ref.read(openingPrepProvider).clear();
     ref.read(forgottenThisRunProvider).clear();
     await Future.wait<void>([
@@ -226,6 +228,8 @@ class _VoiceServicesScopeState extends ConsumerState<VoiceServicesScope>
     if (ref.read(authProvider).valueOrNull == null) return;
     try {
       ref.read(catchUpProvider.notifier).request();
+      // Behind MEM0_RECALL_ENABLED: a no-op with the flag off.
+      if (mem0RecallEnabled) ref.read(mem0RebuildRunnerProvider).request();
     } catch (error) {
       debugPrint('Catch-up not started: ${error.runtimeType}');
     }
