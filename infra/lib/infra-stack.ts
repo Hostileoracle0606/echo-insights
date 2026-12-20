@@ -409,6 +409,20 @@ export class InfraStack extends cdk.Stack {
       }),
     );
 
+    // GET /v1/memory/export: the caller's Mem0 memories for "Export my journal", served by the read-only
+    // search function (mem0_ro).
+    routes.push(
+      ...api.addRoutes({
+        path: "/v1/memory/export",
+        methods: [apigatewayv2.HttpMethod.GET],
+        authorizer,
+        integration: new integrations.HttpLambdaIntegration(
+          "MemoryExportIntegration",
+          memorySearch,
+        ),
+      }),
+    );
+
     routes.push(
       ...api.addRoutes({
         path: "/v1/memory/backfill",
@@ -475,6 +489,7 @@ export class InfraStack extends cdk.Stack {
       "POST /v1/notebooks/{notebookId}/live-sessions": routeThrottle,
       "POST /v1/notebooks/{notebookId}/extractions": routeThrottle,
       "POST /v1/memory/search": routeThrottle,
+      "GET /v1/memory/export": { ThrottlingBurstLimit: 5, ThrottlingRateLimit: 1 },
       // Backfill adds several Gemini calls per entry; the erase drain is one caller, a call a minute.
       "POST /v1/memory/backfill": { ThrottlingBurstLimit: 10, ThrottlingRateLimit: 3 },
       "POST /v1/memory/erase": { ThrottlingBurstLimit: 5, ThrottlingRateLimit: 2 },

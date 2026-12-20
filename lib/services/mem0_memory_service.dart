@@ -40,6 +40,39 @@ class Mem0MemoryService {
     }
   }
 
+  /// GET /v1/memory/export: every Mem0 memory of the signed-in user, with
+  /// names restored by [rehydrate] (the notes hold stand-ins). Throws on any
+  /// failure, so the export can say the memories are missing.
+  Future<List<Map<String, dynamic>>> exportAll({
+    Future<String> Function(String text)? rehydrate,
+    Duration timeout = const Duration(seconds: 30),
+  }) async {
+    if (_baseUrl.isEmpty) throw StateError('Mem0 export is not configured');
+    final token = await _accessTokenProvider();
+    if (token == null || token.isEmpty) throw StateError('Not signed in');
+    final response = await _client.get(
+      Uri.parse('$_baseUrl/v1/memory/export'),
+      headers: {'authorization': 'Bearer $token'},
+    ).timeout(timeout);
+    if (response.statusCode != 200) {
+      throw StateError('Mem0 export answered ${response.statusCode}');
+    }
+    final body = jsonDecode(response.body);
+    final memories = body is Map ? body['memories'] : null;
+    if (memories is! List) throw StateError('Mem0 export malformed');
+    return [
+      for (final m in memories)
+        if (m is Map)
+          {
+            'id': m['id'],
+            'memory': rehydrate == null || m['memory'] is! String
+                ? m['memory']
+                : await rehydrate(m['memory'] as String),
+            'metadata': m['metadata'] is Map ? m['metadata'] : const {},
+          },
+    ];
+  }
+
   Future<String> _search(String query) async {
     final token = await _accessTokenProvider();
     if (token == null || token.isEmpty) return '';

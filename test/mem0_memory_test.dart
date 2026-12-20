@@ -35,6 +35,40 @@ void main() {
       expect(jsonDecode(seen.body), {'query': 'how many coins'});
     });
 
+    test('exportAll fetches the caller\'s memories with a GET and restores names',
+        () async {
+      final service = Mem0MemoryService(
+        baseUrl: 'https://rt.example',
+        accessTokenProvider: () async => 'tok',
+        client: MockClient((r) async {
+          expect(r.method, 'GET');
+          expect(r.url.toString(), 'https://rt.example/v1/memory/export');
+          expect(r.headers['authorization'], 'Bearer tok');
+          return http.Response(
+              jsonEncode({
+                'memories': [
+                  {'id': 'm1', 'memory': 'User met P1', 'metadata': {'date': 'd'}}
+                ]
+              }),
+              200);
+        }),
+      );
+      final out = await service.exportAll(
+          rehydrate: (t) async => t.replaceAll('P1', 'Ava'));
+      expect(out, [
+        {'id': 'm1', 'memory': 'User met Ava', 'metadata': {'date': 'd'}}
+      ]);
+    });
+
+    test('exportAll throws on a failure (the export then says so)', () async {
+      final service = Mem0MemoryService(
+        baseUrl: 'https://rt.example',
+        accessTokenProvider: () async => 'tok',
+        client: MockClient((r) async => http.Response('no', 503)),
+      );
+      expect(service.exportAll(), throwsA(isA<StateError>()));
+    });
+
     test('failures come back empty', () async {
       expect(
           await service(MockClient((_) async => http.Response('no', 500)))

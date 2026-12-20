@@ -46,5 +46,6 @@ export function createLazyMem0({ enabled, readGeminiKey, readConnectionString, b
     deleteNotebook: async (args) => (await get()).deleteNotebook(args),
     deleteEntry: async (args) => (await get()).deleteEntry(args),
     existingEntryIds: async (args) => (await get()).existingEntryIds(args),
+    exportUser: async (args) => (await get()).exportUser(args),
   };
 }

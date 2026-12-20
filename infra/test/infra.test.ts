@@ -57,7 +57,7 @@ test("exposes authenticated live-session, graph-extraction and close-session rou
     RouteKey: "POST /v1/notebooks/{notebookId}/brief",
   });
   template.resourceCountIs("AWS::ApiGatewayV2::Authorizer", 1);
-  template.resourceCountIs("AWS::ApiGatewayV2::Route", 8);
+  template.resourceCountIs("AWS::ApiGatewayV2::Route", 9);
   template.hasResourceProperties("AWS::ApiGatewayV2::Stage", {
     StageName: "$default",
     AutoDeploy: true,
@@ -107,8 +107,8 @@ test("creates the stage after the routes its throttles name", () => {
   const routes = Object.keys(template.findResources("AWS::ApiGatewayV2::Route"));
   const [stage] = Object.values(template.findResources("AWS::ApiGatewayV2::Stage"));
 
-  expect(routes).toHaveLength(8);
-  expect(Object.keys(stage.Properties.RouteSettings)).toHaveLength(8);
+  expect(routes).toHaveLength(9);
+  expect(Object.keys(stage.Properties.RouteSettings)).toHaveLength(9);
   expect(stage.DependsOn).toEqual(expect.arrayContaining(routes));
 });
 
@@ -450,6 +450,25 @@ test("the search function connects as the read-only Mem0 role, with its own secr
   const searchPolicy = JSON.stringify(policies.filter((p) => p.Properties.Roles.some((r) => r.Ref === searchRole)));
   expect(searchPolicy).toContain(reader);
   expect(searchPolicy).not.toContain(writer);
+});
+
+test("GET /v1/memory/export is user-authorized and served by the read-only search function", () => {
+  const template = synthesizeTemplate();
+  const routes = Object.values(template.findResources("AWS::ApiGatewayV2::Route")) as Array<{
+    Properties: Record<string, unknown>;
+  }>;
+  const exportRoute = routes.find((r) => r.Properties.RouteKey === "GET /v1/memory/export");
+  const search = routes.find((r) => r.Properties.RouteKey === "POST /v1/memory/search");
+  expect(exportRoute).toBeDefined();
+  expect(exportRoute!.Properties.AuthorizationType).toBe("CUSTOM");
+  expect(exportRoute!.Properties.AuthorizerId).toEqual(search!.Properties.AuthorizerId);
+  const integrations = template.findResources("AWS::ApiGatewayV2::Integration") as Record<
+    string, { Properties: { IntegrationUri: unknown } }
+  >;
+  const uriOf = (route: { Properties: Record<string, unknown> }) =>
+    integrations[String((route.Properties.Target as { "Fn::Join": [string, unknown[]] })["Fn::Join"][1][1] as unknown as string)
+      .replace(/^.*?([A-Za-z0-9]+)$/, "$1")]?.Properties.IntegrationUri;
+  expect(JSON.stringify(uriOf(exportRoute!))).toEqual(JSON.stringify(uriOf(search!)));
 });
 
 test("exposes a user-authorized backfill route and a secret-authenticated erase route", () => {

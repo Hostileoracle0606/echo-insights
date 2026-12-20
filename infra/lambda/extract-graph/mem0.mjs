@@ -235,3 +235,26 @@ export function createMem0SearchHandler({ mem0, authorizedUserId, supabaseUrl, p
     }
   };
 }
+
+/**
+ * GET /v1/memory/export → { memories: [{ id, memory, metadata }] }: every Mem0 memory of the caller, for
+ * "Export my journal" (export_my_data's `mem0` line points here; the app adds these to the file). The user
+ * id comes from the authorizer only. Notes are pseudonymized: the app restores names.
+ */
+export function createMem0ExportHandler({ mem0, authorizedUserId }) {
+  return async (event) => {
+    const userId = authorizedUserId(event);
+    const reply = (statusCode, body) => ({ statusCode, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    if (!userId) return reply(401, { error: "unauthorized" });
+    try {
+      return reply(200, { memories: await mem0.exportUser({ userId }) });
+    } catch {
+      return reply(503, { status: "rejected", code: "providerUnavailable" });
+    }
+  };
+}
+
+/** The search function serves both read routes (same read-only role). */
+export function routeMemoryRead({ search, exportAll }) {
+  return (event) => (event?.routeKey === "GET /v1/memory/export" ? exportAll(event) : search(event));
+}

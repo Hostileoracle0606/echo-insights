@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { authorizedUserId, createExtractGraphHandler } from "../lambda/extract-graph/core.mjs";
-import { createMem0Memory, createMem0SearchHandler, memoryDate } from "../lambda/extract-graph/mem0.mjs";
+import { createMem0ExportHandler, createMem0Memory, createMem0SearchHandler, memoryDate } from "../lambda/extract-graph/mem0.mjs";
 
 const notebookId = "00000000-0000-4000-8000-000000000001";
 
@@ -217,4 +217,24 @@ test("the extractor's increment is kept as a change, never with a previous value
     { entity: "coins", attribute: "count", valueNum: 1, status: "confirmed", change: "increment" },
     { entity: "coins", attribute: "goal", valueNum: 50, status: "proposed" },
   ]);
+});
+
+test("export returns the caller's own Mem0 memories, user id from the authorizer only", async () => {
+  const asked = [];
+  const mem0 = { exportUser: async ({ userId }) => { asked.push(userId); return [{ id: "m1", memory: "User likes tea", metadata: { date: "2023-11-30" } }]; } };
+  const handle = createMem0ExportHandler({ mem0, authorizedUserId });
+  const res = await handle({ ...event({}), queryStringParameters: { userId: "someone-else" } });
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(JSON.parse(res.body), { memories: [{ id: "m1", memory: "User likes tea", metadata: { date: "2023-11-30" } }] });
+  assert.deepEqual(asked, ["user-123"]);
+  assert.equal((await handle(event({}, null))).statusCode, 401);
+  const failing = createMem0ExportHandler({ mem0: { exportUser: async () => { throw new Error("db"); } }, authorizedUserId });
+  assert.equal((await failing(event({}))).statusCode, 503);
+});
+
+test("the search function routes GET /v1/memory/export to the export handler", async () => {
+  const { routeMemoryRead } = await import("../lambda/extract-graph/mem0.mjs");
+  const route = routeMemoryRead({ search: async () => "search", exportAll: async () => "export" });
+  assert.equal(await route({ routeKey: "GET /v1/memory/export" }), "export");
+  assert.equal(await route({ routeKey: "POST /v1/memory/search" }), "search");
 });
