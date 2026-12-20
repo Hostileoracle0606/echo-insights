@@ -21,14 +21,18 @@ test("keeps the Gemini credential in a retained secret without template plaintex
   });
 
   const secrets = template.findResources("AWS::SecretsManager::Secret");
-  expect(Object.values(secrets)).toHaveLength(1);
-  expect(Object.values(secrets)[0]).not.toHaveProperty("Properties.SecretString");
+  // The Gemini key, the Mem0 database connection string, the erase secret and the Supabase service-role
+  // key; none has a plaintext value.
+  expect(Object.values(secrets)).toHaveLength(4);
+  for (const secret of Object.values(secrets)) {
+    expect(secret).not.toHaveProperty("Properties.SecretString");
+  }
 });
 
 test("exposes authenticated live-session, graph-extraction and close-session routes", () => {
   const template = synthesizeTemplate();
 
-  template.resourceCountIs("AWS::Lambda::Function", 5);
+  template.resourceCountIs("AWS::Lambda::Function", 8);
   template.hasResourceProperties("AWS::ApiGatewayV2::Authorizer", {
     AuthorizerType: "REQUEST",
     EnableSimpleResponses: true,
@@ -53,7 +57,7 @@ test("exposes authenticated live-session, graph-extraction and close-session rou
     RouteKey: "POST /v1/notebooks/{notebookId}/brief",
   });
   template.resourceCountIs("AWS::ApiGatewayV2::Authorizer", 1);
-  template.resourceCountIs("AWS::ApiGatewayV2::Route", 5);
+  template.resourceCountIs("AWS::ApiGatewayV2::Route", 8);
   template.hasResourceProperties("AWS::ApiGatewayV2::Stage", {
     StageName: "$default",
     AutoDeploy: true,
@@ -72,6 +76,9 @@ test("exposes authenticated live-session, graph-extraction and close-session rou
         ThrottlingBurstLimit: 40,
         ThrottlingRateLimit: 20,
       },
+      "POST /v1/memory/search": { ThrottlingBurstLimit: 40, ThrottlingRateLimit: 20 },
+      "POST /v1/memory/backfill": { ThrottlingBurstLimit: 10, ThrottlingRateLimit: 3 },
+      "POST /v1/memory/erase": { ThrottlingBurstLimit: 5, ThrottlingRateLimit: 2 },
       "POST /v1/notebooks/{notebookId}/close": {
         ThrottlingBurstLimit: 40,
         ThrottlingRateLimit: 20,
@@ -100,8 +107,8 @@ test("creates the stage after the routes its throttles name", () => {
   const routes = Object.keys(template.findResources("AWS::ApiGatewayV2::Route"));
   const [stage] = Object.values(template.findResources("AWS::ApiGatewayV2::Stage"));
 
-  expect(routes).toHaveLength(5);
-  expect(Object.keys(stage.Properties.RouteSettings)).toHaveLength(5);
+  expect(routes).toHaveLength(8);
+  expect(Object.keys(stage.Properties.RouteSettings)).toHaveLength(8);
   expect(stage.DependsOn).toEqual(expect.arrayContaining(routes));
 });
 
@@ -243,7 +250,7 @@ test("keeps every log group for 14 days and points each function at its own", ()
   const functions = Object.values(template.findResources("AWS::Lambda::Function")) as Array<{
     Properties: { LoggingConfig?: { LogGroup?: unknown } };
   }>;
-  expect(functions).toHaveLength(5);
+  expect(functions).toHaveLength(8);
   expect(groups).toHaveLength(functions.length);
   for (const [, group] of groups) {
     expect((group as { Properties: { RetentionInDays: number } }).Properties.RetentionInDays).toBe(
@@ -276,8 +283,8 @@ test("alarms on each function's errors, API 4xx and API 5xx, all to the alerts t
     Properties: { AlarmActions: unknown[] } & Record<string, unknown>;
   }>;
   const topicId = Object.keys(template.findResources("AWS::SNS::Topic"))[0];
-  // five functions + 4xx + 5xx
-  expect(alarms).toHaveLength(7);
+  // eight functions + 4xx + 5xx
+  expect(alarms).toHaveLength(10);
   for (const alarm of alarms) {
     expect(alarm.Properties.AlarmActions).toHaveLength(1);
     expect(alarm.Properties.AlarmActions[0]).toEqual({ Ref: topicId });
@@ -288,7 +295,7 @@ test("alarms on each function's errors, API 4xx and API 5xx, all to the alerts t
     expect(alarm.Properties.Threshold).toBeGreaterThan(1);
   }
   const lambdaAlarms = alarms.filter((a) => a.Properties.Namespace === "AWS/Lambda");
-  expect(lambdaAlarms).toHaveLength(5);
+  expect(lambdaAlarms).toHaveLength(8);
   for (const a of lambdaAlarms) {
     expect(a.Properties.MetricName).toBe("Errors");
     expect(a.Properties.Threshold).toBe(3);
@@ -334,5 +341,108 @@ test("keeps management events for a year in a private, TLS-only, retained bucket
         }),
       ]),
     },
+  });
+});
+
+test("exposes an authenticated Mem0 search route on its own function", () => {
+  const template = synthesizeTemplate();
+
+  const routes = Object.values(template.findResources("AWS::ApiGatewayV2::Route")) as Array<{
+    Properties: Record<string, unknown>;
+  }>;
+  const search = routes.find((route) => route.Properties.RouteKey === "POST /v1/memory/search");
+  const extraction = routes.find(
+    (route) => route.Properties.RouteKey === "POST /v1/notebooks/{notebookId}/extractions",
+  );
+  expect(search).toBeDefined();
+  expect(search!.Properties.AuthorizationType).toBe("CUSTOM");
+  // The same single Supabase authorizer as extraction, but a different function behind it.
+  expect(search!.Properties.AuthorizerId).toEqual(extraction!.Properties.AuthorizerId);
+  expect(search!.Properties.Target).not.toEqual(extraction!.Properties.Target);
+
+  template.hasResourceProperties("AWS::Lambda::Function", {
+    Description: "Searches the caller's Mem0 memories without exposing Gemini credentials",
+    Handler: "index.handler",
+    Timeout: 15,
+    Environment: {
+      Variables: Match.objectLike({
+        MEM0_ENABLED: { Ref: "Mem0Enabled" },
+        MEM0_DB_SECRET_ARN: Match.anyValue(),
+        GEMINI_SECRET_ARN: Match.anyValue(),
+      }),
+    },
+  });
+});
+
+test("runs Mem0 in the extraction function only when the flag is on, off by default", () => {
+  const template = synthesizeTemplate();
+
+  template.hasParameter("Mem0Enabled", { Type: "String", Default: "false", AllowedValues: ["true", "false"] });
+  template.hasResourceProperties("AWS::Lambda::Function", {
+    Description: "Extracts validated graph patches without exposing Gemini credentials",
+    Handler: "index.handler",
+    Environment: {
+      Variables: Match.objectLike({
+        MEM0_ENABLED: { Ref: "Mem0Enabled" },
+        MEM0_DB_SECRET_ARN: Match.anyValue(),
+      }),
+    },
+  });
+  // The connection string lives in a retained secret with no value in the template.
+  template.hasResource("AWS::SecretsManager::Secret", {
+    DeletionPolicy: "Retain",
+    Properties: { Name: "echo-insights/mem0-db-connection" },
+  });
+  const secrets = Object.values(template.findResources("AWS::SecretsManager::Secret"));
+  for (const secret of secrets) expect(secret).not.toHaveProperty("Properties.SecretString");
+});
+
+test("exposes a user-authorized backfill route and a secret-authenticated erase route", () => {
+  const template = synthesizeTemplate();
+  const routes = Object.values(template.findResources("AWS::ApiGatewayV2::Route")) as Array<{
+    Properties: Record<string, unknown>;
+  }>;
+  const find = (key: string) => routes.find((route) => route.Properties.RouteKey === key);
+  const extraction = find("POST /v1/notebooks/{notebookId}/extractions")!;
+  const backfill = find("POST /v1/memory/backfill")!;
+  const erase = find("POST /v1/memory/erase")!;
+
+  expect(backfill.Properties.AuthorizationType).toBe("CUSTOM");
+  expect(backfill.Properties.AuthorizerId).toEqual(extraction.Properties.AuthorizerId);
+  expect(backfill.Properties.Target).not.toEqual(extraction.Properties.Target);
+  // The erase route has no user authorizer; the function checks x-internal-secret itself.
+  expect(erase.Properties.AuthorizationType).toBe("NONE");
+  expect(erase.Properties).not.toHaveProperty("AuthorizerId");
+
+  template.hasResourceProperties("AWS::Lambda::Function", {
+    Description: "Erases queued Mem0 memories for deleted users, notebooks, entries and forgotten people",
+    Timeout: 29,
+    Environment: {
+      Variables: Match.objectLike({
+        MEM0_ENABLED: { Ref: "Mem0Enabled" },
+        MEM0_DB_SECRET_ARN: Match.anyValue(),
+        MEM0_ERASE_SECRET_ARN: Match.anyValue(),
+        SUPABASE_SERVICE_KEY_SECRET_ARN: Match.anyValue(),
+      }),
+    },
+  });
+  template.hasResourceProperties("AWS::Lambda::Function", {
+    Description: "Adds a user's pseudonymized journal entries to Mem0 after the forget redaction",
+    Timeout: 29,
+    Environment: { Variables: Match.objectLike({ MEM0_ENABLED: { Ref: "Mem0Enabled" } }) },
+  });
+
+  // Only the erase function is given the service-role key and the erase secret.
+  const withKey = Object.values(template.findResources("AWS::Lambda::Function")).filter((fn) =>
+    JSON.stringify((fn as { Properties: unknown }).Properties).includes("SUPABASE_SERVICE_KEY_SECRET_ARN"),
+  );
+  expect(withKey).toHaveLength(1);
+  template.hasResource("AWS::SecretsManager::Secret", {
+    DeletionPolicy: "Retain",
+    Properties: { Name: "echo-insights/mem0-erase-secret" },
+  });
+  template.hasResource("AWS::SecretsManager::Secret", {
+    DeletionPolicy: "Retain",
+    Properties: { Name: "echo-insights/supabase-service-role-key" },
   });
 });

@@ -28,12 +28,12 @@ function jsonResponse(statusCode, body) {
   };
 }
 
-function authorizedUserId(event) {
+export function authorizedUserId(event) {
   const value = event?.requestContext?.authorizer?.lambda?.userId;
   return typeof value === "string" && value.length > 0 ? value : null;
 }
 
-function bearerAuthorization(headers = {}) {
+export function bearerAuthorization(headers = {}) {
   const value = headers.authorization ?? headers.Authorization;
   return typeof value === "string" && /^Bearer\s+\S+/i.test(value) ? value : null;
 }
@@ -163,6 +163,12 @@ function sanitizeFacts(value) {
         !placeholderValues.has(raw.previousValueText.trim().toLowerCase()) &&
         raw.previousValueText.trim().toLowerCase() !== fact.valueText?.toLowerCase()) {
       fact.previousValueText = raw.previousValueText.trim();
+    }
+    // An increment is a numeric change to the last total, never a total itself (event log).
+    if (raw.change === "increment" && fact.valueNum !== undefined && fact.status === "confirmed") {
+      fact.change = "increment";
+      delete fact.previousValueNum;
+      delete fact.previousValueText;
     }
     facts.push(fact);
   }
@@ -415,17 +421,11 @@ function patchFromProviderResponse(payload) {
 const redactionSeparator = "\u0001";
 
 /**
- * [body] with every forgotten name in the turn, the recent conversation and
- * the question being answered replaced by "someone", through one
- * redact_forgotten_text call as the user. Throws on any failure.
+ * [texts] with every forgotten name replaced by "someone", through one redact_forgotten_text call as the
+ * user (their token). Same length and order back. Throws on any failure.
  */
-async function redactRequest({ supabaseUrl, publishableKey, authorization, fetchImpl, body }) {
-  const followUp = body.context.answeringFollowUp;
-  const texts = [
-    body.text,
-    ...body.context.recentConversation.map((turn) => turn.text),
-    ...(followUp ? [followUp.question ?? "", followUp.reason ?? ""] : []),
-  ].map((text) => String(text).replaceAll(redactionSeparator, ""));
+export async function redactTexts({ supabaseUrl, publishableKey, authorization, fetchImpl, texts: input }) {
+  const texts = input.map((text) => String(text).replaceAll(redactionSeparator, ""));
   const response = await fetchImpl(new URL("/rest/v1/rpc/redact_forgotten_text", supabaseUrl), {
     method: "POST",
     headers: {
@@ -442,6 +442,27 @@ async function redactRequest({ supabaseUrl, publishableKey, authorization, fetch
   if (typeof out !== "string") throw new Error("redaction malformed");
   const parts = out.split(redactionSeparator);
   if (parts.length !== texts.length) throw new Error("redaction misaligned");
+  return parts;
+}
+
+/**
+ * [body] with every forgotten name in the turn, the recent conversation and
+ * the question being answered replaced by "someone", through one
+ * redact_forgotten_text call as the user. Throws on any failure.
+ */
+async function redactRequest({ supabaseUrl, publishableKey, authorization, fetchImpl, body }) {
+  const followUp = body.context.answeringFollowUp;
+  const parts = await redactTexts({
+    supabaseUrl,
+    publishableKey,
+    authorization,
+    fetchImpl,
+    texts: [
+      body.text,
+      ...body.context.recentConversation.map((turn) => turn.text),
+      ...(followUp ? [followUp.question ?? "", followUp.reason ?? ""] : []),
+    ],
+  });
   const turns = body.context.recentConversation.length;
   return {
     text: parts[0],
@@ -469,8 +490,11 @@ export function createExtractGraphHandler({
   now = () => Date.now(),
   newOwnerToken = () => randomUUID(),
   sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
+  // Optional second memory (mem0.mjs createMem0Memory): each newly extracted turn is also added to it.
+  // Fail-open and never changes the reply; settled before the handler returns (a Lambda freezes after).
+  mem0 = null,
 }) {
-  async function handle(event) {
+  async function handle(event, pending = []) {
     const userId = authorizedUserId(event);
     if (!userId) return jsonResponse(401, { error: "unauthorized" });
 
@@ -561,6 +585,15 @@ export function createExtractGraphHandler({
       if (!permanentCredential) throw new Error("Gemini credential is empty");
     } catch {
       return jsonResponse(503, { status: "rejected", code: "providerUnavailable" });
+    }
+
+    if (mem0) {
+      // The same text the extractor gets: pseudonymized by the app, forget-redacted above.
+      pending.push(
+        Promise.resolve()
+          .then(() => mem0.addTurn({ userId, text: redacted.text, spokenAt: body.spokenAt, notebookId, turnId: body.turnId }))
+          .catch(() => {}),
+      );
     }
 
     const factKeys = await readFactKeys({
@@ -668,7 +701,16 @@ export function createExtractGraphHandler({
     return jsonResponse(503, { status: "rejected", code: "providerUnavailable" });
   }
 
-  return guardHandler("extract-graph", handle, () =>
+  async function handleSettled(event) {
+    const pending = [];
+    try {
+      return await handle(event, pending);
+    } finally {
+      await Promise.allSettled(pending);
+    }
+  }
+
+  return guardHandler("extract-graph", handleSettled, () =>
     jsonResponse(503, { status: "rejected", code: "providerUnavailable" }),
   );
 }
