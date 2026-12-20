@@ -31,7 +31,8 @@
         "supersedesFactId",
         "provenance",
         "sourceNotebookId",
-        "sourceEntryId"
+        "sourceEntryId",
+        "change"
       ],
       "properties": {
         "id": { "type": "string", "format": "uuid" },
@@ -62,7 +63,11 @@
           "enum": ["extracted", "user_corrected"]
         },
         "sourceNotebookId": { "type": ["string", "null"], "format": "uuid" },
-        "sourceEntryId": { "type": ["string", "null"], "format": "uuid" }
+        "sourceEntryId": { "type": ["string", "null"], "format": "uuid" },
+        "change": {
+          "description": "set: the value is a total. increment: a change to add to the last total (\"one more coin\"); the value at any time is the last total plus the increments after it.",
+          "enum": ["set", "increment"]
+        }
       },
       "anyOf": [
         { "properties": { "valueNum": { "type": "number" } } },

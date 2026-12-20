@@ -16,6 +16,7 @@ export const factsSection = `FACTS — typed values the user states, so Lumen ca
 - Every fact's entity must also be in \`entities\` (or EXISTING ENTITIES): "savings goal" in "my savings goal is 5k" is an entity (concept) as well as the subject of the fact.
 - A plan with a concrete value is still a fact: "I'm planning to raise my savings goal to 10k next year" is the savings goal's amount 10000, status proposed, with eventDate for next year.
 - eventDate: YYYY-MM-DD, only when the user says when it happened or will happen; resolve "last Tuesday" or "next month" from SAID AT. Otherwise omit it.
+- A numeric change without a new total ("I picked up another coin", "added 8 more postcards", "lost 2 more kg"): valueNum is the change (1, 8, -2 for a decrease), with change "increment". Use change "increment" only when the user reports an amount added or removed, never for a total ("I now have 38 coins" is valueNum 38 with no change). Use the same entity and attribute as the total it changes (EXISTING FACT KEYS).
 - A change "from X to Y": value Y, with previousValueNum or previousValueText X. Only give a previous value the user actually says in the NEW UTTERANCE ("from 1500 to 1700", "it used to be 5k"); "bumped it up to 6k" has none, so leave both previous fields out.
 - Never record from RECENT CONVERSATION or from what Lumen said, a value the user is unsure of ("maybe 5k?"), a feeling or an opinion. Return an empty \`facts\` array when there are none.`;
 
@@ -232,6 +233,11 @@ export const extractGraphFunction = {
             eventDate: { type: "string", description: "YYYY-MM-DD" },
             previousValueNum: { type: "number" },
             previousValueText: { type: "string" },
+            change: {
+              type: "string",
+              enum: ["set", "increment"],
+              description: "increment: valueNum is an amount added (or removed, negative) to the last total, not a new total. Omit for a total.",
+            },
           },
           required: ["entity", "attribute", "status"],
         },

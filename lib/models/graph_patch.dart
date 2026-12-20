@@ -81,6 +81,10 @@ class FactPatch {
   final num? previousValueNum;
   final String? previousValueText;
 
+  /// 'set' (the value is the new total) or 'increment' (the value is added to
+  /// the current one: "two more postcards"). Sent only when not 'set'.
+  final String change;
+
   const FactPatch({
     required this.entity,
     required this.attribute,
@@ -91,6 +95,7 @@ class FactPatch {
     this.eventAt,
     this.previousValueNum,
     this.previousValueText,
+    this.change = 'set',
   });
 
   /// Null when [json] is not a usable fact: a checkpoint never fails on one.
@@ -123,6 +128,7 @@ class FactPatch {
       eventAt: text(json['eventAt']),
       previousValueNum: json['previousValueNum'] is num ? json['previousValueNum'] as num : null,
       previousValueText: text(json['previousValueText']),
+      change: json['change'] == 'increment' ? 'increment' : 'set',
     );
   }
 
@@ -136,6 +142,7 @@ class FactPatch {
         if (eventAt != null) 'eventAt': eventAt,
         if (previousValueNum != null) 'previousValueNum': previousValueNum,
         if (previousValueText != null) 'previousValueText': previousValueText,
+        if (change != 'set') 'change': change,
       };
 }
 

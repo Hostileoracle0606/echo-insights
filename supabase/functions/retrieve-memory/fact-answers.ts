@@ -55,7 +55,15 @@ function sameValue(a: MemoryFact, b: MemoryFact): boolean {
     (a.unit ?? "").toLowerCase() === (b.unit ?? "").toLowerCase();
 }
 
-/** Confirmed versions in the order they were true; a repeat is one version. */
+const unitsMatch = (a: MemoryFact, b: MemoryFact) =>
+  !a.unit || !b.unit || a.unit.toLowerCase() === b.unit.toLowerCase();
+
+/**
+ * Confirmed versions in the order they were true; a repeat is one version. The facts are an event
+ * log: an increment ("one more coin") is added to the version before it, giving a new version whose
+ * value is the running total. A stated total starts over. Increments before any total add up to a
+ * version that stays marked as a change (its starting point was never said).
+ */
 function versions(facts: MemoryFact[]): MemoryFact[] {
   const sorted = facts
     .filter((f) => f.status === "confirmed")
@@ -63,7 +71,17 @@ function versions(facts: MemoryFact[]): MemoryFact[] {
       when(a) - when(b) || Date.parse(a.statedAt) - Date.parse(b.statedAt) || a.id.localeCompare(b.id)
     );
   const out: MemoryFact[] = [];
-  for (const f of sorted) {
+  for (const raw of sorted) {
+    let f = raw;
+    if (raw.change === "increment" && raw.valueNum !== null) {
+      const prev = out[out.length - 1];
+      f = prev && prev.valueNum !== null && unitsMatch(prev, raw)
+        ? { ...raw, valueNum: arithmetic([prev.valueNum, raw.valueNum], false), unit: raw.unit ?? prev.unit,
+            change: prev.change === "increment" ? "increment" : "set" }
+        : raw;
+      out.push(f);
+      continue;
+    }
     if (out.length && sameValue(out[out.length - 1], f)) out[out.length - 1] = f;
     else out.push(f);
   }
@@ -316,4 +334,43 @@ export function answerFromFacts(
   if (route.timeScope === "previous") return previous(k, facts);
   if (route.timeScope === "as_of") return asOf(question, k, facts);
   return current(k, facts);
+}
+
+const day = (ms: number) => {
+  const d = new Date(ms);
+  return `${d.getUTCDate()} ${SHORT_MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+};
+
+/**
+ * The live recall context's facts (v2): one line per entity attribute, newest value first with
+ * when it became true, then up to [earlier] older values with the window each was true for
+ * (from its time until the next version's). Mem0 keeps every dated version for the model to
+ * pick from; Graphiti gives each fact a valid-from/until. Plans (proposed) are marked as plans.
+ */
+export function factLines(entities: FactEntity[], facts: MemoryFact[], earlier = 2): string[] {
+  const names = new Map(entities.map((e) => [e.id, e.name]));
+  const groups = new Map<string, MemoryFact[]>();
+  for (const f of facts) {
+    if (!names.has(f.entityId)) continue;
+    const k = `${f.entityId}\u0000${f.attribute}`;
+    groups.set(k, [...(groups.get(k) ?? []), f]);
+  }
+  const lines: string[] = [];
+  for (const group of groups.values()) {
+    const k = { entityId: group[0].entityId, attribute: group[0].attribute, name: names.get(group[0].entityId)! };
+    const v = versions(group);
+    if (v.length) {
+      const now = v[v.length - 1];
+      const past = v.slice(0, -1).slice(-earlier).reverse()
+        .map((f) => `${value(f)} (${day(when(f))} until ${day(when(v[v.indexOf(f) + 1]))})`);
+      const shown = now.change === "increment" ? `+${value(now)} (a change; no total was said)` : value(now);
+      lines.push(`- ${cap(label(k))}: ${shown} (true from ${day(when(now))}, said ${said(now)})` +
+        (past.length ? `; earlier: ${past.join(", ")}` : ""));
+    }
+    const plan = group.filter((f) => f.status === "proposed").sort((a, b) => when(b) - when(a))[0];
+    if (plan && (!v.length || when(plan) > when(v[v.length - 1]))) {
+      lines.push(`- ${cap(label(k))}: planned ${value(plan)} (for ${day(when(plan))}, said ${said(plan)})`);
+    }
+  }
+  return lines;
 }

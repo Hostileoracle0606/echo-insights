@@ -15,6 +15,7 @@ type Row = Record<string, unknown>;
 class FakeDb {
   entities: Row[] = [];
   embeddings: Row[] = [];
+  facts: Row[] = [];
   /** Run before an upsert lands, to model a racing run that stored first. */
   beforeUpsert?: () => void;
   /** Run before a delete lands, to model a racing run that replaced the row. */
@@ -37,6 +38,8 @@ class FakeDb {
         ? db.entities
         : table === "entity_embeddings"
         ? db.embeddings
+        : table === "memory_facts"
+        ? db.facts
         : [{ id: NB, user_id: OWNER }];
     const run = () => {
       const matches = (r: Row) => preds.every((p) => p(r));
@@ -200,4 +203,21 @@ Deno.test("LM-102 vectors: the replace delete is keyed on the old hash, so a new
   assertEquals(db.embeddings.length, 1);
   assertEquals(db.embeddings[0].content_hash, newHash);
   assertEquals(db.embeddings[0].embedding, JSON.stringify([7]));
+});
+
+Deno.test("facts: an entity is embedded with its current confirmed facts, and a new value re-embeds it", async () => {
+  const { db, run, addEntity } = setup();
+  addEntity("postcards", "Postcards", "Postcards collected by the user");
+  const f = (id: string, value_num: number, at: string, extra: Row = {}) => ({
+    id, user_id: OWNER, entity_id: "postcards", attribute: "new_since_restart", value_num, value_text: null,
+    unit: null, event_at: at, stated_at: at, status: "confirmed", retracted_at: null, ...extra,
+  });
+  db.facts.push(f("a", 17, "2023-08-11T00:00:00Z"), f("x", 99, "2023-12-01T00:00:00Z", { retracted_at: "2023-12-02T00:00:00Z" }));
+  await run();
+  assertEquals(db.embeddings[0].content_hash, await sha("Postcards\nPostcards collected by the user\nnew since restart: 17"));
+
+  db.facts.push(f("b", 25, "2023-11-30T00:00:00Z"));
+  const out = await run();
+  assertEquals(out.embedded, 1);
+  assertEquals(db.embeddings[0].content_hash, await sha("Postcards\nPostcards collected by the user\nnew since restart: 25"));
 });

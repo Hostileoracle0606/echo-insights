@@ -4,15 +4,47 @@ import { errorClass, safeLog } from "../_shared/safe-log.ts";
 
 const CHUNK = 10;
 
-async function contentHash(name: string, description: string | null): Promise<string> {
+/**
+ * What is embedded for an entity: its name, description and current stored facts ("count: 25"),
+ * so a question that only matches a fact ("how much weight have I lost?") still finds the entity
+ * the fact is about. Mem0 embeds each fact's text; this reuses the entity vectors instead of a
+ * second index. A changed fact changes the hash, so the reconcile sweep re-embeds it.
+ */
+function embedText(name: string, description: string | null, facts: string[] = []): string {
+  return [`${name}\n${description ?? ""}`, ...facts].join("\n");
+}
+
+async function contentHash(name: string, description: string | null, facts: string[] = []): Promise<string> {
   const digest = await crypto.subtle.digest(
     "SHA-256",
-    new TextEncoder().encode(`${name}\n${description ?? ""}`),
+    new TextEncoder().encode(embedText(name, description, facts)),
   );
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 type EntityRow = { id: string; name: string; description: string | null };
+type FactRow = {
+  entity_id: string; attribute: string; value_num: number | null; value_text: string | null;
+  unit: string | null; event_at: string | null; stated_at: string;
+};
+
+/** Each entity's latest confirmed value per attribute, as "attribute: value unit" (sorted). */
+function currentFactText(rows: FactRow[]): Map<string, string[]> {
+  const latest = new Map<string, FactRow>();
+  const at = (f: FactRow) => Date.parse(f.event_at ?? f.stated_at);
+  for (const f of rows) {
+    const k = `${f.entity_id}\u0000${f.attribute}`;
+    const cur = latest.get(k);
+    if (!cur || at(f) > at(cur) || (at(f) === at(cur) && Date.parse(f.stated_at) > Date.parse(cur.stated_at))) latest.set(k, f);
+  }
+  const out = new Map<string, string[]>();
+  for (const f of latest.values()) {
+    const v = f.value_num !== null ? String(f.value_num) : f.value_text ?? "";
+    out.set(f.entity_id, [...(out.get(f.entity_id) ?? []), `${f.attribute.replace(/_/g, " ")}: ${f.unit ? `${v} ${f.unit}` : v}`]);
+  }
+  for (const lines of out.values()) lines.sort();
+  return out;
+}
 type EmbeddingRow = { entity_id: string; content_hash: string; embedding_model: string };
 
 export interface EmbedEntitiesDeps {
@@ -75,6 +107,21 @@ export function createHandler(deps: EmbedEntitiesDeps): (req: Request) => Promis
     const existingRows = (existing ?? []) as EmbeddingRow[];
     const have = new Map(existingRows.map((r) => [r.entity_id, r]));
 
+    // The owner's current facts for these entities (not retracted, confirmed). Fail-open: without
+    // them the entity is embedded from name and description, as before.
+    let factText = new Map<string, string[]>();
+    if (rows.length) {
+      const { data: factRows, error: factErr } = await admin
+        .from("memory_facts")
+        .select("entity_id,attribute,value_num,value_text,unit,event_at,stated_at,status,retracted_at")
+        .eq("user_id", owner)
+        .in("entity_id", rows.map((r) => r.id));
+      if (!factErr) {
+        factText = currentFactText(((factRows ?? []) as (FactRow & { status: string; retracted_at: string | null })[])
+          .filter((f) => f.status === "confirmed" && f.retracted_at === null));
+      }
+    }
+
     // Prune orphans for this notebook.
     const currentIds = new Set(rows.map((r) => r.id));
     const orphans = existingRows.map((r) => r.entity_id).filter((id) => !currentIds.has(id));
@@ -88,18 +135,19 @@ export function createHandler(deps: EmbedEntitiesDeps): (req: Request) => Promis
     }
 
     // Stale = missing OR content changed OR model changed.
-    const stale: { id: string; name: string; description: string | null; hash: string }[] = [];
+    const stale: { id: string; name: string; description: string | null; facts: string[]; hash: string }[] = [];
     for (const r of rows) {
-      const hash = await contentHash(r.name, r.description);
+      const facts = factText.get(r.id) ?? [];
+      const hash = await contentHash(r.name, r.description, facts);
       const cur = have.get(r.id);
       if (!cur || cur.content_hash !== hash || cur.embedding_model !== embedder.modelId) {
-        stale.push({ id: r.id, name: r.name, description: r.description, hash });
+        stale.push({ id: r.id, name: r.name, description: r.description, facts, hash });
       }
     }
 
     const batch = stale.slice(0, CHUNK);
     if (batch.length) {
-      const vecs = await embedder.embed(batch.map((s) => `${s.name}\n${s.description ?? ""}`));
+      const vecs = await embedder.embed(batch.map((s) => embedText(s.name, s.description, s.facts)));
       // LM-102: the row key is (notebook_id, entity_id); content_hash and
       // embedding_model version it. The first vector stored for a version wins.
       // A changed hash or model replaces the old row: the delete matches the
