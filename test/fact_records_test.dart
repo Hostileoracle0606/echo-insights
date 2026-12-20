@@ -3,6 +3,7 @@ import 'package:lumen/logic/fact_records.dart';
 import 'package:lumen/logic/noise_filter.dart';
 import 'package:lumen/models/entity.dart';
 import 'package:lumen/models/graph_patch.dart';
+import 'package:lumen/models/journal_state.dart';
 
 // EC-03: what extraction found becomes the rows record_memory_facts decides
 // on (repeat, supersede, pinned). Entity names map to the same slugs merge()
@@ -57,16 +58,33 @@ void main() {
     expect(patch.facts.map((f) => f.entity), ['Savings Goal']);
   });
 
-  test('facts are keyed by the slug merge gives the entity', () {
-    final rows = factRecords(const GraphPatch(
-      entities: [],
-      relations: [],
-      supersedes: [],
-      facts: [_fact],
-    ));
+  JournalState withEntity(String id, String name) => JournalState.empty()
+      .copyWith(entities: {
+        id: Entity(
+          id: id,
+          name: name,
+          type: EntityType.concept,
+          metadata: const {},
+          mentions: 1,
+          firstSeen: DateTime.utc(2026, 11, 22),
+          lastSeen: DateTime.utc(2026, 11, 22),
+        ),
+      });
+
+  test('facts are keyed by the id of the entity with that name', () {
+    final rows = factRecords(
+      const GraphPatch(
+        entities: [],
+        relations: [],
+        supersedes: [],
+        facts: [_fact],
+      ),
+      // LM-94: ids are random; the fact finds its entity by the name's slug.
+      state: withEntity('5f1c1d0e-0000-4000-8000-000000000001', 'Savings Goal'),
+    );
     expect(rows, [
       {
-        'entityId': 'savings-goal',
+        'entityId': '5f1c1d0e-0000-4000-8000-000000000001',
         'attribute': 'amount',
         'valueNum': 8000,
         'unit': 'USD',
@@ -77,11 +95,22 @@ void main() {
   });
 
   test('a removed or forgotten entity gets no facts', () {
-    final rows = factRecords(
-      const GraphPatch(entities: [], relations: [], supersedes: [], facts: [_fact]),
-      suppressed: {'savings-goal'},
-    );
-    expect(rows, isEmpty);
+    const patch =
+        GraphPatch(entities: [], relations: [], supersedes: [], facts: [_fact]);
+    final state = withEntity('5f1c1d0e-0000-4000-8000-000000000001', 'Savings Goal');
+    expect(
+        factRecords(patch, state: state, suppressed: {'savings-goal'}), isEmpty);
+    expect(
+        factRecords(patch,
+            state: state,
+            suppressed: {'5f1c1d0e-0000-4000-8000-000000000001'}),
+        isEmpty);
+  });
+
+  test('a fact whose entity is not in the notebook gets no row', () {
+    const patch =
+        GraphPatch(entities: [], relations: [], supersedes: [], facts: [_fact]);
+    expect(factRecords(patch, state: JournalState.empty()), isEmpty);
   });
 
   test('spokenAt carries the local offset, so "yesterday" is the user\'s day', () {

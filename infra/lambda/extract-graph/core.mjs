@@ -1,3 +1,19 @@
+// Graph extraction: one request in, one patch out (LM-94, request version 3).
+//
+// What this Lambda does with text, plainly:
+// - It receives the turn, the recent conversation, the question being answered
+//   and the existing entities and relations, all with names swapped for
+//   stand-ins and forgotten names redacted ON THE PHONE. It holds them in
+//   memory for the one request and sends them to Gemini (paid-API terms).
+// - It returns the model's patch to the phone. The phone merges it into the
+//   graph, seals the rows with the device key and saves ciphertext.
+// - It reads no text from the database and calls no database function. Its
+//   one database request is a GET on `notebooks` for the id (does this
+//   notebook exist for this user). It writes nothing to the database.
+// - It does keep the swapped PATCH in the DynamoDB idempotency cache for 7
+//   days (see acquireExtraction in index.mjs). That is the decided exception
+//   (spec section 7: kept until the Phase 3 rollout, LM-111, then removed);
+//   until then it must be named wherever the handover is described.
 import { createHash, randomUUID } from "node:crypto";
 
 import { guardHandler } from "./safe-log.mjs";
@@ -235,10 +251,37 @@ function validSpokenAt(value) {
   );
 }
 
+const maxFactKeys = 60;
+
+/**
+ * LM-94: the attribute names already stored for the turn's entities, sent by
+ * the phone (the Lambda used to read them from the database). `entityId` is
+ * the id the request's own `context.entities` gives the entity (a stand-in's
+ * id, never the real one); `attribute` and `unit` have had names swapped on
+ * the phone. Optional: a turn with none just shows "(none yet)".
+ */
+function validFactKeys(factKeys) {
+  if (factKeys == null) return true;
+  if (!Array.isArray(factKeys) || factKeys.length > maxFactKeys) return false;
+  return factKeys.every(
+    (key) =>
+      key &&
+      typeof key === "object" &&
+      boundedString(key.entityId, 160) &&
+      boundedString(key.attribute, 80) &&
+      (key.unit == null || boundedString(key.unit, 40)),
+  );
+}
+
 function validRequest(body) {
   return (
     body &&
+    // LM-94: version 3 is the only version. Older bodies had no version and
+    // relied on the Lambda to redact forgotten names and read fact keys from
+    // the database; it does neither any more.
+    body.version === 3 &&
     validSpokenAt(body.spokenAt) &&
+    validFactKeys(body.factKeys) &&
     boundedString(body.turnId, 100) &&
     boundedString(body.extractorVersion, 100) &&
     boundedString(body.text, 50000) &&
@@ -361,35 +404,6 @@ function validPatch(value) {
   return true;
 }
 
-/**
- * The attribute names already stored for the turn's entities, read with the
- * user's own token. Facts are a bonus: when this fails, extraction goes on
- * without them.
- */
-async function readFactKeys({ supabaseUrl, publishableKey, authorization, fetchImpl, entityIds }) {
-  if (!entityIds.length) return [];
-  try {
-    const response = await fetchImpl(new URL("/rest/v1/rpc/list_memory_fact_keys", supabaseUrl), {
-      method: "POST",
-      headers: {
-        accept: "application/json",
-        "content-type": "application/json",
-        apikey: publishableKey,
-        authorization,
-      },
-      body: JSON.stringify({ p_entity_ids: entityIds }),
-      signal: AbortSignal.timeout(2000),
-    });
-    if (!response.ok) return [];
-    const keys = await response.json();
-    return Array.isArray(keys)
-      ? keys.filter((k) => k && typeof k.entityId === "string" && typeof k.attribute === "string")
-      : [];
-  } catch {
-    return [];
-  }
-}
-
 function patchFromProviderResponse(payload) {
   const parts = payload?.candidates?.[0]?.content?.parts;
   if (!Array.isArray(parts)) return null;
@@ -408,54 +422,6 @@ function patchFromProviderResponse(payload) {
     }
   }
   return null;
-}
-
-// Joins the texts for one call: a control character is a gap to the
-// database's matcher, so no name spans two of them. Taken out of each first.
-const redactionSeparator = "\u0001";
-
-/**
- * [body] with every forgotten name in the turn, the recent conversation and
- * the question being answered replaced by "someone", through one
- * redact_forgotten_text call as the user. Throws on any failure.
- */
-async function redactRequest({ supabaseUrl, publishableKey, authorization, fetchImpl, body }) {
-  const followUp = body.context.answeringFollowUp;
-  const texts = [
-    body.text,
-    ...body.context.recentConversation.map((turn) => turn.text),
-    ...(followUp ? [followUp.question ?? "", followUp.reason ?? ""] : []),
-  ].map((text) => String(text).replaceAll(redactionSeparator, ""));
-  const response = await fetchImpl(new URL("/rest/v1/rpc/redact_forgotten_text", supabaseUrl), {
-    method: "POST",
-    headers: {
-      accept: "application/json",
-      "content-type": "application/json",
-      apikey: publishableKey,
-      authorization,
-    },
-    body: JSON.stringify({ p_text: texts.join(redactionSeparator) }),
-    signal: AbortSignal.timeout(5000),
-  });
-  if (!response.ok) throw new Error("redaction unavailable");
-  const out = await response.json();
-  if (typeof out !== "string") throw new Error("redaction malformed");
-  const parts = out.split(redactionSeparator);
-  if (parts.length !== texts.length) throw new Error("redaction misaligned");
-  const turns = body.context.recentConversation.length;
-  return {
-    text: parts[0],
-    context: {
-      ...body.context,
-      recentConversation: body.context.recentConversation.map((turn, index) => ({
-        ...turn,
-        text: parts[1 + index],
-      })),
-      answeringFollowUp: followUp
-        ? { ...followUp, question: parts[1 + turns], reason: parts[2 + turns] }
-        : followUp,
-    },
-  };
 }
 
 export function createExtractGraphHandler({
@@ -483,6 +449,9 @@ export function createExtractGraphHandler({
       return jsonResponse(400, { error: "invalidRequest" });
     }
 
+    // The only database request this Lambda makes: does this notebook exist
+    // for this user (RLS, the user's own token)? `select=id`: an id, no text.
+    // There is no other read and no write.
     const notebookUrl = new URL("/rest/v1/notebooks", supabaseUrl);
     notebookUrl.searchParams.set("select", "id");
     notebookUrl.searchParams.set("id", `eq.${notebookId}`);
@@ -505,18 +474,11 @@ export function createExtractGraphHandler({
       return jsonResponse(503, { status: "rejected", code: "providerUnavailable" });
     }
 
-    // LM-63: a forgotten name never reaches the model, whatever the app knew.
-    // A reinstalled app or a second device has no list of the people the user
-    // forgot, so the turn, the recent conversation and the question being
-    // answered go through the database's redaction, with the user's own
-    // token. Fails closed: no answer, no model call. The cache key and hash
-    // stay those of the request, so a retry finds its result.
-    let redacted;
-    try {
-      redacted = await redactRequest({ supabaseUrl, publishableKey, authorization, fetchImpl, body });
-    } catch {
-      return jsonResponse(503, { status: "rejected", code: "providerUnavailable" });
-    }
+    // LM-94: nothing here reads text from the database or calls a database
+    // function. A forgotten name is redacted on the phone before the request
+    // is built (the phone holds the list; the server holds only ciphertext),
+    // and the fact keys come in the request body.
+    const redacted = { text: body.text, context: body.context };
 
     const cacheKey = `${userId}:${notebookId}:${body.turnId}:${body.extractorVersion}`;
     const inputHash = extractionInputHash(body);
@@ -563,13 +525,7 @@ export function createExtractGraphHandler({
       return jsonResponse(503, { status: "rejected", code: "providerUnavailable" });
     }
 
-    const factKeys = await readFactKeys({
-      supabaseUrl,
-      publishableKey,
-      authorization,
-      fetchImpl,
-      entityIds: redacted.context.entities.map((entity) => entity.id),
-    });
+    const factKeys = Array.isArray(body.factKeys) ? body.factKeys : [];
 
     const providerBody = {
       system_instruction: {

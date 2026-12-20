@@ -1,4 +1,3 @@
-import '../logic/noise_filter.dart';
 import '../logic/turn_state.dart' show Speaker;
 import '../models/entity.dart';
 import '../models/follow_up.dart';
@@ -90,6 +89,18 @@ NEW UTTERANCE:
 """$text"""''';
 }
 
+final _possessive = RegExp(r"(?<=\p{L})['\u2019]s(?![\p{L}\p{N}])", unicode: true);
+final _wordBreak = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
+
+/// Lower-cased words of [text], single-spaced: a trailing 's is dropped and
+/// any other punctuation (a hyphen, an em-dash) is a break, so "Priya's",
+/// "Mary-Kate" and "Priya\u2014she" read as words. Letters of any script stay.
+String _words(String text) => text
+    .toLowerCase()
+    .replaceAll(_possessive, '')
+    .replaceAll(_wordBreak, ' ')
+    .trim();
+
 ExtractionContext compileExtractionContext({
   required String transcript,
   required JournalState state,
@@ -99,11 +110,16 @@ ExtractionContext compileExtractionContext({
   int budget = defaultExtractionTokenBudget,
   int Function(String text) countTokens = estimateExtractionTokens,
 }) {
-  final normalizedTranscript = normalizeName(transcript);
+  final normalizedTranscript = _words(transcript);
   final exactIds = <String>[];
+  // Whole words only ("Al" is not in "Alan"), and a one-word name needs three
+  // characters: a short name would otherwise match inside everything.
+  final paddedTranscript = ' $normalizedTranscript ';
   for (final entity in state.entities.values) {
-    final normalized = normalizeName(entity.name);
-    if (normalized.length >= 2 && normalizedTranscript.contains(normalized)) {
+    final normalized = _words(entity.name);
+    final oneWord = !normalized.contains(' ');
+    if (normalized.runes.length >= (oneWord ? 3 : 2) &&
+        paddedTranscript.contains(' $normalized ')) {
       exactIds.add(entity.id);
     }
   }
@@ -146,10 +162,8 @@ ExtractionContext compileExtractionContext({
       final entity = state.entities[id];
       if (entity == null || entities.any((item) => item.id == id)) continue;
       entities.add(entity);
-      if (!fits()) {
-        entities.removeLast();
-        break;
-      }
+      // One that does not fit is skipped: a smaller one behind it may.
+      if (!fits()) entities.removeLast();
     }
 
     final keptIds = entities.map((entity) => entity.id).toSet();

@@ -1,6 +1,8 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/entity.dart';
+import 'notebook_commit_service.dart' show NotebookSealer;
+import 'transcript_store.dart' show TurnSealer, openTurnIfSealed;
 
 /// One conversation turn as the closing card and the brief read it.
 typedef InputTurn = ({String speaker, String text, String? spokenAt});
@@ -12,6 +14,7 @@ class CardInput {
     required this.revision,
     required this.turns,
     required this.candidates,
+    this.newEntityIds = const {},
   });
 
   /// The notebook's revision, read before [turns].
@@ -22,6 +25,11 @@ class CardInput {
 
   /// The notebook's entities the card may remember, most mentioned first.
   final List<Entity> candidates;
+
+  /// Which of [candidates] only this conversation mentions (their
+  /// `user_entities.notebook_count` is 1). The runtime used to read this from
+  /// the database; since LM-93 the app says it.
+  final Set<String> newEntityIds;
 }
 
 /// What the session brief is written from (LM-56).
@@ -136,9 +144,19 @@ InputTurn inputTurnFromRow(Map<String, dynamic> row) => (
     );
 
 class SupabaseModelInputs implements ModelInputSource {
-  SupabaseModelInputs(this._client);
+  /// [graph], when given (LM-94), reads the notebook's rows through the
+  /// phone's opener: the conversation's follow-ups and entries are ciphertext
+  /// and are opened there. MVP (2026-12-18): memory is readable by the server
+  /// again, so which candidates are new and the user's top entities come from
+  /// `user_entities`, as before LM-94.
+  ///
+  SupabaseModelInputs(this._client, {NotebookSealer? graph, TurnSealer? turns})
+      : _graph = graph,
+        _sealedTurns = turns;
 
   final SupabaseClient _client;
+  final NotebookSealer? _graph;
+  final TurnSealer? _sealedTurns;
 
   Future<int> _revision(String notebookId) async {
     final row = await _client
@@ -152,13 +170,15 @@ class SupabaseModelInputs implements ModelInputSource {
   Future<List<InputTurn>> _turns(String notebookId) async {
     final rows = await _client
         .from('conversation_turns')
-        .select('speaker, text, spoken_at, context_text')
+        .select('turn_id, speaker, text, spoken_at, context_text, enc_v, payload')
         .eq('notebook_id', notebookId)
         .order('spoken_at', ascending: false)
         .order('turn_id', ascending: false)
         .limit(1000);
-    return recentTurns(
-        [for (final row in rows.reversed) inputTurnFromRow(row)]);
+    return recentTurns([
+      for (final row in rows.reversed)
+        inputTurnFromRow(await openTurnIfSealed(_sealedTurns, notebookId, row)),
+    ]);
   }
 
   static Entity _entity(Map<String, dynamic> row) => Entity(
@@ -177,8 +197,49 @@ class SupabaseModelInputs implements ModelInputSource {
             DateTime.fromMillisecondsSinceEpoch(0),
       );
 
+  /// The ids among [ids] whose `user_entities.notebook_count` is 1.
+  Future<Set<String>> _newEntityIds(List<String> ids) async {
+    if (ids.isEmpty) return const {};
+    final rows = await _client
+        .from('user_entities')
+        .select('id, notebook_count')
+        .inFilter('id', ids);
+    return {
+      for (final row in rows)
+        if ((row['notebook_count'] as num?)?.toInt() == 1) row['id'] as String,
+    };
+  }
+
+  /// The order the runtime's `rememberCandidates` used: mentions, then the
+  /// most recent, then id.
+  static List<Entity> _candidates(Iterable<Entity> entities) {
+    final sorted = entities.toList()
+      ..sort((a, b) {
+        final byMentions = b.mentions.compareTo(a.mentions);
+        if (byMentions != 0) return byMentions;
+        final bySeen = b.lastSeen.compareTo(a.lastSeen);
+        return bySeen != 0 ? bySeen : a.id.compareTo(b.id);
+      });
+    return sorted.take(cardCandidateCount).toList();
+  }
+
+  Future<CardInput> _cardFromGraph(String notebookId, NotebookSealer graph) async {
+    final revision = await _revision(notebookId);
+    final (turns, snapshot) =
+        await (_turns(notebookId), graph.readSnapshot(notebookId)).wait;
+    final candidates = _candidates(snapshot?.state.entities.values ?? const []);
+    return CardInput(
+      revision: revision,
+      turns: turns,
+      candidates: candidates,
+      newEntityIds: await _newEntityIds([for (final c in candidates) c.id]),
+    );
+  }
+
   @override
   Future<CardInput> card(String notebookId) async {
+    final graph = _graph;
+    if (graph != null) return _cardFromGraph(notebookId, graph);
     // The revision first: a turn saved after it may be missing from the
     // turns, so the card must not claim to cover it.
     final revision = await _revision(notebookId);
@@ -196,15 +257,78 @@ class SupabaseModelInputs implements ModelInputSource {
           .order('id', ascending: true)
           .limit(cardCandidateCount),
     ).wait;
+    final candidates = [for (final row in rows) _entity(row)];
     return CardInput(
       revision: revision,
       turns: turns,
-      candidates: [for (final row in rows) _entity(row)],
+      candidates: candidates,
+      newEntityIds: await _newEntityIds([for (final c in candidates) c.id]),
+    );
+  }
+
+  Future<BriefInput> _briefFromGraph(
+      String notebookId, NotebookSealer graph) async {
+    final revision = await _revision(notebookId);
+    final (turns, stored, snapshot) = await (
+      _turns(notebookId),
+      _client.from('session_briefs').select('brief').maybeSingle(),
+      graph.readSnapshot(notebookId),
+    ).wait;
+    final state = snapshot?.state;
+    final entities = state?.entities.values.toList() ?? const <Entity>[];
+    final byRecent = [...entities]
+      ..sort((a, b) => b.lastSeen.compareTo(a.lastSeen));
+    final withQuestions = [
+      for (final e in byRecent)
+        if ((e.questions ?? const []).any((q) => q.trim().isNotEmpty)) e,
+    ].take(10).toList();
+    // The user's whole graph, not this notebook only (readable memory).
+    final topRows = await _client
+        .from('user_entities')
+        .select('id, name, type, description, mentions')
+        .order('mentions', ascending: false)
+        .limit(15);
+    final top = [for (final row in topRows) _entity(row)];
+
+    ({List<String> focus, String openingThread})? previous;
+    final brief = stored?['brief'];
+    if (brief is Map) {
+      previous = (
+        focus: [
+          for (final item in (brief['focus'] as List?) ?? const [])
+            if (item is String && item.trim().isNotEmpty) item,
+        ].take(10).toList(),
+        openingThread: (brief['openingThread'] as String?) ?? '',
+      );
+    }
+    final open = [
+      for (final f in state?.followUps ?? const [])
+        if (!f.answered && f.question.trim().isNotEmpty) f,
+    ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return BriefInput(
+      revision: revision,
+      turns: turns,
+      previous: previous,
+      followUps: [for (final f in open.take(10)) f.question],
+      questions: [
+        for (final e in withQuestions)
+          (
+            name: e.name,
+            questions: [
+              for (final q in e.questions!)
+                if (q.trim().isNotEmpty) q,
+            ].take(20).toList(),
+          ),
+      ],
+      topEntities: [for (final e in top) (name: e.name, type: e.type.name)],
+      entities: [...withQuestions, ...top],
     );
   }
 
   @override
   Future<BriefInput> brief(String notebookId) async {
+    final graph = _graph;
+    if (graph != null) return _briefFromGraph(notebookId, graph);
     final revision = await _revision(notebookId);
     final results = await Future.wait<Object?>([
       _turns(notebookId),

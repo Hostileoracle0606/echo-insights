@@ -7,7 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumen/logic/turn_state.dart';
 import 'package:lumen/models/journal_state.dart';
+import 'package:lumen/privacy/draft_copy.dart';
 import 'package:lumen/privacy/privacy_claims.dart';
+import 'package:lumen/services/key_setup_service.dart' show OldRows;
 import 'package:lumen/providers/journal_provider.dart';
 import 'package:lumen/providers/privacy_screen_provider.dart';
 import 'package:lumen/screens/dashboard/privacy_sheet.dart';
@@ -120,6 +122,53 @@ Future<void> _tapMic(WidgetTester tester) async {
 
 void main() {
   group('the screen', () {
+    testWidgets('shows the MVP privacy lines, labelled draft, only for an '
+        'encrypted account', (t) async {
+      await _pumpScreen(t, const WhoHearsYouScreen(conversationsEncrypted: true));
+      expect(find.byKey(const Key('draftPrivacyNote')), findsOneWidget);
+      expect(find.text(draftPrivacyLabel.toUpperCase()), findsOneWidget);
+      for (final line in draftPrivacyLines) {
+        expect(find.text(line), findsOneWidget);
+      }
+    });
+
+    testWidgets('no draft line while keys are missing or old plaintext rows '
+        'remain', (t) async {
+      await _pumpScreen(t, const WhoHearsYouScreen());
+      expect(find.byKey(const Key('draftPrivacyNote')), findsNothing);
+    });
+
+    test('the draft is off in a release build until the owner approves it', () {
+      expect(
+          showDraftPrivacyCopy(conversationsEncrypted: true, releaseMode: true),
+          isFalse);
+      expect(
+          showDraftPrivacyCopy(
+              conversationsEncrypted: true, releaseMode: true, approved: true),
+          isTrue);
+      expect(
+          showDraftPrivacyCopy(
+              conversationsEncrypted: false, releaseMode: true, approved: true),
+          isFalse,
+          reason: 'approval never overrides a missing key');
+      expect(ownerApprovedPrivacyCopy, isFalse);
+    });
+
+    test('the draft limits "cannot read" to at rest in our database, gives the '
+        'real retention, and says whose log it is', () {
+      final all = draftPrivacyLines.join(' ');
+      expect(all, contains('At rest in our database we cannot read them'));
+      expect('cannot read'.allMatches(all).length, 1,
+          reason: 'the only "cannot read" is the one limited to the database');
+      expect(all, contains('about a week'));
+      expect(all, contains('Google may keep prompts and responses in its own logs'));
+      expect(all, contains('stored readable'));
+      expect(all, contains('we keep a written log of our own access'));
+      expect(all, contains('live voice conversation'));
+      expect(all, isNot(contains('briefly')));
+      expect(all, isNot(contains('locked and logged')));
+    });
+
     testWidgets('names every party, with the "today" Google line', (t) async {
       await _pumpScreen(t, const WhoHearsYouScreen());
       for (final name in [
@@ -185,6 +234,71 @@ void main() {
           shipped.contains(entry.key) ? findsOneWidget : findsNothing,
           reason: '${entry.key}',
         );
+      }
+    });
+
+    testWidgets('for a sealed account the Forget line says the name is always '
+        'replaced in saved words (no opt-in)', (t) async {
+      await _pumpScreen(
+        t,
+        const WhoHearsYouScreen(
+            shipped: {PrivacyFeature.forgetPerson}, sealedAccount: true),
+      );
+      expect(find.text(forgetPersonSealedClaim), findsOneWidget);
+      expect(find.text(gatedClaims[PrivacyFeature.forgetPerson]!), findsNothing);
+      expect(forgetPersonSealedClaim, isNot(contains('you can also erase')));
+      expect(forgetPersonSealedClaim, contains('always'));
+      expect(forgetPersonSealedClaim, contains('two or more words'));
+    });
+
+    testWidgets('Supabase says what is true for each kind of account', (t) async {
+      // Old account (plaintext rows): the existing line.
+      await _pumpScreen(t, const WhoHearsYouScreen());
+      expect(find.textContaining("isn't encrypted with a key only you hold"),
+          findsOneWidget);
+
+      // Sealed account, no plaintext left: conversations are ciphertext, the
+      // memory graph is readable by us.
+      await _pumpScreen(
+          t,
+          const WhoHearsYouScreen(
+              sealedAccount: true,
+              conversationsEncrypted: true,
+              oldRows: OldRows.none));
+      expect(find.textContaining("isn't encrypted"), findsNothing);
+      expect(find.text(supabaseSealedClaim), findsOneWidget);
+      expect(supabaseSealedClaim, contains('ciphertext'));
+      expect(supabaseSealedClaim, contains('stored readable'));
+      expect(supabaseSealedClaim, contains('written rule'));
+
+      // Sealed account that still has old plaintext rows: says so.
+      await _pumpScreen(
+          t,
+          const WhoHearsYouScreen(
+              sealedAccount: true, oldRows: OldRows.some));
+      expect(find.text(supabaseSealedWithOldRowsClaim), findsOneWidget);
+      expect(supabaseSealedWithOldRowsClaim, contains('older'));
+
+      // Sealed account, the check could not be made (offline): the sealed line
+      // without any sentence about older rows either way.
+      await _pumpScreen(t, const WhoHearsYouScreen(sealedAccount: true));
+      expect(find.text(supabaseSealedUnknownClaim), findsOneWidget);
+      expect(supabaseSealedUnknownClaim, isNot(contains('older')));
+      expect(supabaseSealedUnknownClaim, contains('from now on'));
+      expect(find.text(supabaseSealedWithOldRowsClaim), findsNothing);
+    });
+
+    test('the new claims promise a written log, not automatic logging, and use '
+        'none of the banned phrases', () {
+      for (final claim in [
+        supabaseSealedClaim,
+        supabaseSealedWithOldRowsClaim,
+        supabaseSealedUnknownClaim,
+      ]) {
+        expect(claim, isNot(contains('and logged')));
+        for (final banned in ["can't read", 'cannot read', 'end-to-end', 'never stored']) {
+          expect(claim.toLowerCase(), isNot(contains(banned)));
+        }
       }
     });
 

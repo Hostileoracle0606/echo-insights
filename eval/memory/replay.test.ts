@@ -100,7 +100,7 @@ describe("replayScenario", () => {
     expect(backend.events.filter((e) => e === "extract")).toHaveLength(1);
   });
 
-  it("loses a turn whose commit is rejected and carries on, as the app does, naming the turn and the undeclared endpoints", async () => {
+  it("keeps a turn whose relation names an endpoint the model did not declare", async () => {
     const backend = fakeBackend({ relationTo: "Harbor Street" });
     const fetchImpl = providerFetch({ realFetch: backend.realFetch, budget: createBudget(10),
       providerHosts: ["generativelanguage.googleapis.com"], supabaseUrl: SUPABASE });
@@ -109,12 +109,8 @@ describe("replayScenario", () => {
       takeSnapshot: async () => { snapshotted += 1; return {} as never; } });
     expect(snapshotted).toBe(1);
     expect(backend.events.filter((e) => e === "extract")).toHaveLength(2);
-    expect(result.meta.lostTurns.map(({ patch: _p, ...rest }: { patch: unknown }) => rest)).toEqual([
-      { turnId: "job-change-decided-s1-t1", reason: "commit invalidChange", undeclaredEndpoints: ["harbor-street"] },
-      { turnId: "job-change-decided-s2-t1", reason: "commit invalidChange", undeclaredEndpoints: ["harbor-street"] },
-    ]);
-    // The model's patch is kept so the loss can be reproduced without spending quota.
-    expect(result.meta.lostTurns[0].patch.relations).toEqual([{ source: "Northwind", target: "Harbor Street", label: "near" }]);
-    expect(result.meta.actions[0].outcome).toBe("not_extracted");
+    // mergeExtraction declares Harbor Street, so commit_notebook accepts both turns.
+    expect(result.meta.lostTurns).toEqual([]);
+    expect(backend.events.filter((e) => e === "commit")).toHaveLength(2);
   });
 });

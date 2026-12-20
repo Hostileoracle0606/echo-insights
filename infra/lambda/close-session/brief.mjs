@@ -17,7 +17,7 @@ import {
   buildBriefMessage,
   writeSessionBriefFunction,
 } from "./brief-prompts.mjs";
-import { redactTexts, redactTurns } from "./redact.mjs";
+import { briefRedaction, redactTexts } from "./redact.mjs";
 import { effectiveRevision, parseBriefRequest, readBody } from "./client-input.mjs";
 import {
   nameSet,
@@ -67,12 +67,13 @@ async function rateLimitTagged(metrics, label, call) {
     throw error;
   }
 }
-const strings = (value) =>
-  Array.isArray(value) ? value.filter((item) => typeof item === "string") : [];
-
 /**
- * The app's lists with every forgotten name redacted, in one call with the
- * transcript (see redactTexts). Same shapes back.
+ * The brief's input lists with every removed or forgotten name redacted, in
+ * one redact_suppressed_text call with the transcript (see redactTexts). Same
+ * shapes back. Fails closed. The app already redacts forgotten names on the
+ * device; this is the server's own check (PR #60), so a name the phone missed
+ * (a Forget made on another phone, an unfinished Forget, a plain Remove) never
+ * reaches the brief model.
  */
 async function redactAppInput(db, request) {
   const texts = [];
@@ -91,8 +92,9 @@ async function redactAppInput(db, request) {
     focus: request.previous.focus.map(take),
     openingThread: take(request.previous.openingThread),
   };
-  const out = await redactTexts(db, texts);
+  const out = await redactTexts(db, texts, briefRedaction);
   return {
+    ...request,
     turns: request.turns.map((turn, index) => ({ ...turn, text: out[turnAt[index]] })),
     followUps: followUpAt.map((at) => out[at]),
     questions: questionAt.map((at) => ({ name: out[at.name], questions: at.questions.map((q) => out[q]) })),
@@ -106,15 +108,19 @@ async function redactAppInput(db, request) {
 
 /**
  * POST /v1/notebooks/{id}/brief: writes the opening for the user's next
- * conversation (a brief, plus the opening line spoken by Gemini TTS) into
- * session_briefs. Independent of the closing card: it has its own function,
- * and if anything fails here the previous brief simply stays.
+ * conversation (a brief, plus the opening line spoken by Gemini TTS) and hands
+ * both back to the app. It saves nothing and reads no text from the database
+ * (LM-93): the app seals the brief and the audio with the device key and saves
+ * the ciphertext itself (save_session_brief_enc).
  *
- * v2 (LM-56) splits it in two so no real name reaches the text model: a
- * write request carries the app's text with names swapped and gets the
- * brief back unsaved; the app swaps the names back and sends a speak request
- * with the real opening line, gets the audio, and saves both through
- * save_session_brief. See contracts/session-brief-v1.md.
+ * It is two requests so no real name reaches the text model: a write request
+ * carries the app's text with names swapped (and forgotten names already
+ * redacted on the device) and gets the brief back; the app swaps the names
+ * back and sends a speak request with the real opening line, and gets the
+ * audio. THE REAL OPENING LINE, with the user's real names in it, goes to
+ * Gemini's speech model (decided 2026-12-12, LM-56/LM-101): it is the one
+ * sentence with real names Google hears besides the live voice session. See
+ * contracts/close-session-v3.md.
  */
 export function createSessionBriefHandler({
   supabaseUrl,
@@ -242,8 +248,11 @@ export function createSessionBriefHandler({
     return { audioBase64: inline.data, sampleRate };
   }
 
-  // v2 write: the app's text, redacted for forgotten names; the brief comes
-  // back unsaved for the app to swap the names back into.
+  // Write: the app's text (names swapped, forgotten names already redacted on
+  // the device), redacted again here for every removed or forgotten name
+  // (redact_suppressed_text, fail-closed) before the model reads any of it;
+  // the brief comes back unsaved for the app to swap the names back into,
+  // seal and save.
   async function writeFromApp({ db, notebook, userId, startedAt, metrics, request }) {
     const input = await redactAppInput(db, request);
     const userTurns = input.turns.filter(
@@ -289,22 +298,24 @@ export function createSessionBriefHandler({
     };
   }
 
-  // v2 speak: the real opening line the app swapped back. It needs the
-  // write's token, and must be the written line with only its names
-  // changed. The same "unchanged" checks run again first, so a newer brief
-  // saved meanwhile is not overwritten by this one. The line spoken (clamped
-  // to what save_session_brief takes) comes back for the save.
+  // Speak: the real opening line the app swapped back. It needs the write's
+  // token, and must be the written line with only its names changed. The same
+  // "unchanged" checks run again first, so a newer brief saved meanwhile is not
+  // overwritten by this one. The line spoken (clamped to what the brief's save
+  // takes) comes back for the app to seal and save.
   async function speakForApp({ db, notebookId, userId, startedAt, metrics, request }) {
     const ticket = readSpeakToken(await secretFor(metrics), request.speakToken, now());
     if (!ticket || ticket.notebookId !== notebookId || ticket.userId !== userId) {
       throw new Rejection(403, "forbidden");
     }
     // The names a slot may take: the user's own entities and their aliases,
-    // as RLS shows them to this token. Read only when the line has a slot.
-    // Hosted PostgREST returns at most 1,000 rows (its max_rows), so the read
-    // asks for that many, most recently seen first: the names a brief opens
-    // with are recent ones. A name beyond them is refused, and the app then
-    // saves the brief without audio.
+    // as RLS shows them to this token (the memory graph stays readable under
+    // the MVP's encryption, 20261218000200; a removed or forgotten entity is
+    // gone from it). Read only when the line has a slot. Hosted PostgREST
+    // returns at most 1,000 rows (its max_rows), so the read asks for that
+    // many, most recently seen first: the names a brief opens with are recent
+    // ones. A name beyond them is refused, and the app then saves the brief
+    // without audio.
     let names = new Set();
     if (ticket.slots.length > 0) {
       const rows = await db.select("entities", {
@@ -317,6 +328,14 @@ export function createSessionBriefHandler({
     }
     if (!sameLineButNames(ticket.line, ticket.slots, request.openingLine, names)) {
       throw new Rejection(403, "forbidden");
+    }
+    // The real line goes to Gemini's speech model, so it is redacted like the
+    // write's input (PR #60, fail-closed): a line that still names a removed
+    // or forgotten name is not spoken, and the app keeps no new brief.
+    const [redactedLine] = await redactTexts(db, [request.openingLine], briefRedaction);
+    if (redactedLine !== request.openingLine) {
+      metrics.suppressed = true;
+      return { status: "unchanged" };
     }
     const checked = await check({ db, notebookId, metrics, revision: ticket.revision });
     if (checked === "unchanged") return { status: "unchanged" };
@@ -334,9 +353,10 @@ export function createSessionBriefHandler({
     };
   }
 
-  // Reads the notebook and decides whether a brief at [revision] (the
-  // notebook's own when null) would be news: "unchanged" when the stored one
-  // already covers it or a newer session's brief must not be replaced.
+  // Reads the notebook's flags and the stored brief's revision columns, and
+  // decides whether a brief at [revision] would be news: "unchanged" when the
+  // stored one already covers it or a newer session's brief must not be
+  // replaced. No text is read: not the brief, not the audio.
   async function check({ db, notebookId, metrics, revision = null }) {
     const notebooks = await db.select("notebooks", {
       select: "id,revision,conversation_mode,ended_at,transcript_forgotten_at",
@@ -355,10 +375,9 @@ export function createSessionBriefHandler({
       return "unchanged";
     }
 
-    // One row per user. It is both the "already done" check and the previous
-    // brief the model carries forward.
+    // One row per user: the "already done" check, from plaintext columns only.
     const rows = await db.select("session_briefs", {
-      select: "source_notebook_id,source_revision,brief,created_at",
+      select: "source_notebook_id,source_revision,created_at",
     });
     if (!Array.isArray(rows)) throw new Rejection(503, "providerUnavailable");
     const stored = rows[0] ?? null;
@@ -373,111 +392,20 @@ export function createSessionBriefHandler({
         return "unchanged";
       }
       // A delayed retry for an older session must not overwrite a newer brief.
+      // (An encrypted notebook keeps ended_at inside its ciphertext, so this
+      // is inert for it; the app checks on its side. See the LM-93 results.)
       if (!sameNotebook && timeOf(stored.created_at) > timeOf(notebook.ended_at)) {
         metrics.superseded = true;
         return "unchanged";
       }
     }
-    return { notebook, stored };
+    return { notebook };
   }
 
   async function write({ db, notebookId, userId, startedAt, metrics, request }) {
-    const checked = await check({
-      db,
-      notebookId,
-      metrics,
-      revision: request.version === 2 ? request.sourceRevision : null,
-    });
+    const checked = await check({ db, notebookId, metrics, revision: request.sourceRevision });
     if (checked === "unchanged") return checked;
-    const { notebook, stored } = checked;
-    if (request.version === 2) {
-      return writeFromApp({ db, notebook, userId, startedAt, metrics, request });
-    }
-
-    const [newestTurns, followUps, questionEntities, topEntities] = await Promise.all([
-      db.select("conversation_turns", {
-        select: "turn_id,speaker,text,spoken_at,input",
-        notebook_id: `eq.${notebookId}`,
-        order: "spoken_at.desc,turn_id.desc",
-        limit: "1000",
-      }),
-      db.select("follow_ups", {
-        answered: "eq.false",
-        select: "question",
-        order: "created_at.desc",
-        limit: "10",
-      }),
-      db.select("entities", {
-        questions: "not.is.null",
-        select: "name,questions",
-        order: "last_seen.desc",
-        limit: "10",
-      }),
-      db.select("user_entities", {
-        select: "name,type,mentions",
-        order: "mentions.desc",
-        limit: "15",
-      }),
-    ]);
-    if (![newestTurns, followUps, questionEntities, topEntities].every(Array.isArray)) {
-      throw new Rejection(503, "providerUnavailable");
-    }
-
-    const turns = await redactTurns(db, [...newestTurns].reverse());
-    const userTurns = turns.filter(
-      (turn) => turn?.speaker === "user" && typeof turn.text === "string" && turn.text.trim(),
-    );
-    metrics.turns = turns.length;
-    metrics.userTurns = userTurns.length;
-    // Nothing the user said means nothing to open with that wouldn't be invented.
-    if (userTurns.length === 0) throw new Rejection(422, "nothingToSummarize");
-
-    const followUpQuestions = followUps
-      .map((row) => row?.question)
-      .filter((q) => typeof q === "string" && q.trim());
-    const questions = questionEntities
-      .map((row) => ({ name: row?.name, questions: strings(row?.questions) }))
-      .filter((row) => typeof row.name === "string" && row.questions.length > 0);
-    const entities = topEntities.filter((row) => typeof row?.name === "string");
-    metrics.hasPrevious = Boolean(stored?.brief);
-    metrics.followUps = followUpQuestions.length;
-    metrics.entityQuestions = questions.length;
-    metrics.topEntities = entities.length;
-
-    const transcript = buildTranscript(turns);
-    metrics.transcriptChars = transcript.text.length;
-    metrics.transcriptTrimmed = transcript.trimmed;
-
-    const brief = await writeBrief({
-      metrics,
-      startedAt,
-      conversationDate: conversationDate(lastSpokenOr(userTurns)),
-      transcript,
-      previous: stored?.brief && typeof stored.brief === "object" ? stored.brief : null,
-      followUps: followUpQuestions,
-      questions,
-      topEntities: entities,
-    });
-    const { audioBase64, sampleRate } = await speak({
-      metrics,
-      startedAt,
-      openingLine: brief.openingLine,
-    });
-
-    const saved = await db.rpc("save_session_brief", {
-      p_notebook_id: notebookId,
-      p_source_revision: Number(notebook.revision),
-      p_brief: brief,
-      p_audio_base64: audioBase64,
-      p_sample_rate: sampleRate,
-    });
-    if (saved?.status === "saved") return "ready";
-    if (saved?.status === "unchanged") return "unchanged";
-    // LM-102: a brief for this revision was stored first and this one differs
-    // (a model is not deterministic). Already done, not a failure.
-    if (saved?.code === "keyReused") return "unchanged";
-    if (saved?.code === "notFound") throw new Rejection(404, "notFound");
-    throw new Rejection(503, "providerUnavailable");
+    return writeFromApp({ db, notebook: checked.notebook, userId, startedAt, metrics, request });
   }
 
   async function handle(event) {
@@ -496,11 +424,7 @@ export function createSessionBriefHandler({
     const metrics = { modelCalls: 0, version: request.version };
     let response;
     try {
-      if (request.version === 1) {
-        response = jsonResponse(200, {
-          status: await write({ db, notebookId, startedAt, metrics, request }),
-        });
-      } else if (request.kind === "speak") {
+      if (request.kind === "speak") {
         metrics.stage = "speak";
         response = jsonResponse(
           200,

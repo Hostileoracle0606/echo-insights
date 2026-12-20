@@ -148,6 +148,7 @@ class _FakeExtractor implements ExtractGraphService {
     int tokenBudget = defaultExtractionTokenBudget,
     int maxRetries = 2,
     DateTime? spokenAt,
+    Set<String> earlierSessionIds = const {},
   }) async {
     texts.add(text);
     await hold?.future;

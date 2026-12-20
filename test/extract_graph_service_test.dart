@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:lumen/logic/forgotten_text.dart';
 import 'package:lumen/logic/turn_state.dart' show Speaker;
 import 'package:lumen/models/journal_state.dart';
 import 'package:lumen/services/extract_graph_service.dart';
@@ -290,5 +291,92 @@ void main() {
       ),
       throwsA(isA<FormatException>()),
     );
+  });
+
+  group('LM-94: the version 3 request', () {
+    JournalState withPriya() => JournalState.empty().copyWith(entities: {
+          'row-1': entity('row-1', 'Priya Raman'),
+        });
+
+    Future<Map<String, dynamic>> send({
+      ForgottenText? forgotten,
+      FactKeyReader? factKeys,
+      String text = 'Priya Raman called about the move.',
+    }) async {
+      late http.Request captured;
+      final service = ExtractGraphService(
+        baseUrl: 'https://runtime.example.com',
+        accessTokenProvider: () async => 'signed-user-token',
+        pseudonyms: testPseudonyms(),
+        forgotten: forgotten,
+        factKeys: factKeys,
+        client: MockClient((request) async {
+          captured = request;
+          return http.Response(
+            jsonEncode({
+              'patch': {'entities': <dynamic>[], 'relations': <dynamic>[], 'supersedes': <dynamic>[]},
+            }),
+            200,
+          );
+        }),
+      );
+      await service.extract(
+        notebookId: notebookId,
+        turnId: 'turn-1',
+        extractorVersion: 'gemini/extract_graph/v2',
+        text: text,
+        state: withPriya(),
+        mode: 'granular',
+        retrievedEntityIds: const ['row-1'],
+        maxRetries: 0,
+      );
+      return jsonDecode(captured.body) as Map<String, dynamic>;
+    }
+
+    test('the body says version 3', () async {
+      expect((await send())['version'], 3);
+    });
+
+    test('fact keys go on the request\'s own ids, never the notebook\'s, with '
+        'names swapped', () async {
+      final asked = <List<String>>[];
+      final body = await send(factKeys: (ids) async {
+        asked.add(ids);
+        return [
+          (entityId: 'row-1', attribute: 'favourite_food', unit: null),
+          (entityId: 'not-in-the-request', attribute: 'ignored', unit: null),
+        ];
+      });
+      // The phone read them by the notebook's real id...
+      expect(asked.single, ['row-1']);
+      // ...and sent them on the id the request gives that entity.
+      final entities = (body['context'] as Map)['entities'] as List;
+      final requestId = (entities.single as Map)['id'];
+      expect(requestId, isNot('row-1'));
+      expect(body['factKeys'], [
+        {'entityId': requestId, 'attribute': 'favourite_food'},
+      ]);
+    });
+
+    test('a fact-key read that fails sends none, and the request still goes',
+        () async {
+      final body = await send(factKeys: (ids) async => throw StateError('down'));
+      expect(body.containsKey('factKeys'), isFalse);
+      expect(body['version'], 3);
+    });
+
+    test('no reader means no fact keys', () async {
+      expect((await send()).containsKey('factKeys'), isFalse);
+    });
+
+    test('a forgotten name is redacted on the phone before the request is built',
+        () async {
+      final body = await send(
+        forgotten: SimpleForgottenText(['Dana Whit']),
+        text: 'Dana Whit called again about the marathon.',
+      );
+      expect(body['text'], 'someone called again about the marathon.');
+      expect(jsonEncode(body), isNot(contains('Dana')));
+    });
   });
 }

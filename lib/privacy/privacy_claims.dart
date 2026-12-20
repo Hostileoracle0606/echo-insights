@@ -69,6 +69,36 @@ const supabaseClaim =
     'people with admin access to the database could technically read it. A '
     'written rule limits that access.';
 
+/// Supabase, for an account whose conversations are sealed on the phone and
+/// that has no old plaintext rows left. Only the conversation text is sealed:
+/// the map of people, places and facts is readable by us so search works.
+const supabaseSealedClaim =
+    'Supabase stores your journal. Your conversations, cards and briefs are '
+    'encrypted on your phone first, so Supabase holds ciphertext it cannot '
+    'open. The map of people, places and facts is stored readable, so the '
+    'people with admin access to the database could technically read that '
+    'part. A written rule limits that access.';
+
+/// The same, for a sealed account that still has older conversations stored
+/// the old way (they are encrypted only once deleted and re-recorded; there is
+/// no in-place conversion yet).
+const supabaseSealedWithOldRowsClaim =
+    'Supabase stores your journal. Conversations, cards and briefs from now on '
+    'are encrypted on your phone first, so Supabase holds ciphertext it cannot '
+    'open. Your older ones are still stored readable until you delete them. '
+    'The map of people, places and facts is stored readable too, so the '
+    'people with admin access to the database could technically read those '
+    'parts. A written rule limits that access.';
+
+/// The same for a sealed account when it is not known whether older rows
+/// remain (offline, or the check failed): nothing is said about older ones.
+const supabaseSealedUnknownClaim =
+    'Supabase stores your journal. Conversations, cards and briefs from now on '
+    'are encrypted on your phone first, so Supabase holds ciphertext it cannot '
+    'open. The map of people, places and facts is stored readable, so the '
+    'people with admin access to the database could technically read that '
+    'part. A written rule limits that access.';
+
 const supabaseEncryptedClaim =
     "Your journal is encrypted on Supabase's servers.";
 
@@ -94,6 +124,17 @@ const sharedLogClaim =
     'kept on your phone for 7 days. The live voice conversation is not '
     'part of it, and neither is anything sent while the phone is locked. '
     'Removing or forgetting a person clears it.';
+
+/// The Forget line for an account whose conversations are sealed on the phone
+/// (LM-86): there the name is always replaced in saved words, with no switch.
+/// A one-word name is the exception, as it always was.
+const forgetPersonSealedClaim =
+    "Forget (beta): you can forget a person from their page. Lumen won't bring "
+    "them up again, and they're gone from your maps. Their name is replaced "
+    'with “someone” in everything Lumen reads, and, for a name of two or more '
+    'words, always in your saved words too, as it was saved, for good. '
+    'Mentioning that name later doesn\'t bring them back. A one-word name, a '
+    'nickname or a first name alone can slip through.';
 
 /// Lines for controls that may not have shipped; shown only when listed in
 /// the `shipped` set passed to the screen.

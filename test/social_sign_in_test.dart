@@ -15,6 +15,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'support/fake_auth_gateway.dart';
 import 'support/pseudonyms.dart';
+import 'support/test_sealer.dart';
 
 void main() {
   late FakeAuthGateway gateway;
@@ -32,6 +33,7 @@ void main() {
         accessTokenProvider: () async => null,
         rpc: (fn, [params]) async => null,
         inputs: FixedInputs(),
+        sealer: TestSealer.unused(),
         pseudonyms: testPseudonyms(),
       ),
     );

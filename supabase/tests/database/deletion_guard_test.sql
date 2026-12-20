@@ -52,7 +52,8 @@
 create extension if not exists pgtap;
 
 begin;
-select plan(2 + 3 * 23 + 1 + 2 + 3 * 7 + 3);
+-- 27 inventory tables: #60's brief_name_hashes and LM-92's three key tables.
+select plan(2 + 3 * 27 + 1 + 2 + 3 * 7 + 3);
 
 -- ── inventory: table → predicate selecting one user's rows ─────────────────
 -- Placeholders: %U% user id, %N% that user's notebook id, %S% runtime session id.
@@ -69,6 +70,7 @@ insert into inventory values
   ('entity_embeddings',            'user_id = ''%U%'''),
   ('entity_suppressions',          'user_id = ''%U%'''),
   ('suppression_keys',             'user_id = ''%U%'''),
+  ('brief_name_hashes',            'user_id = ''%U%'''),
   ('conversation_turns',           'user_id = ''%U%'''),
   ('conversation_runtime_sessions','user_id = ''%U%'''),
   ('session_cards',                'user_id = ''%U%'''),
@@ -78,6 +80,11 @@ insert into inventory values
   ('memory_fact_corrections',      'user_id = ''%U%'''),
   ('conversation_state',           'user_id = ''%U%'''),
   ('memory_backfill_progress',     'user_id = ''%U%'''),
+  -- LM-92: the key tables and the encrypted forget list. A key is deleted
+  -- with its owner; an orphan key would outlive the data it protects.
+  ('key_bundles',                  'user_id = ''%U%'''),
+  ('wrapped_keys',                 'user_id = ''%U%'''),
+  ('forget_entries',               'user_id = ''%U%'''),
   -- owned through a notebook / session only (no user_id): cascade from notebooks
   ('notebook_commit_requests',     'notebook_id = ''%N%'''),
   ('conversation_runtime_inbox',   'session_id = ''%S%'''),
@@ -197,6 +204,8 @@ insert into public.entity_suppressions (user_id, entity_hash)
   select uid, 'hash' from who;
 insert into public.suppression_keys (user_id, key)
   select uid, '\x00'::bytea from who;
+insert into public.brief_name_hashes (user_id, name_hash)
+  select uid, 'hash' from who;
 insert into public.conversation_turns (notebook_id, turn_id, user_id, speaker, text, spoken_at)
   select nid, 't1', uid, 'user', 'hello', now() from who;
 insert into public.conversation_runtime_sessions (id, notebook_id, user_id, device_id, mode)
@@ -221,6 +230,16 @@ insert into public.conversation_state (notebook_id, user_id, state)
   select nid, uid, '{}'::jsonb from who;
 insert into public.memory_backfill_progress (user_id, last_created_at, last_entry_id)
   select uid, now(), gen_random_uuid() from who;
+insert into public.key_bundles (user_id, wrapped_master, kdf, mk_version, check_ct)
+  select uid, '\x00', '{}'::jsonb, 1, '\x00' from who;
+insert into public.wrapped_keys (key_id, user_id, purpose, wrapped)
+  select case name when 'U' then 'cccccccc-cccc-cccc-cccc-cccccccccccc'::uuid
+                   else 'dddddddd-dddd-dddd-dddd-dddddddddddd'::uuid end,
+         uid, 'suppression', '\x00' from who;
+insert into public.forget_entries (user_id, key_id, payload)
+  select uid, k.key_id,
+         '\x01'::bytea || decode(replace(k.key_id::text, '-', ''), 'hex') || decode(repeat('ab', 44), 'hex')
+    from who join public.wrapped_keys k on k.user_id = who.uid;
 insert into public.retrieve_rate_limits (scope, window_start, count)
   select s, now(), 1 from who, unnest(array['user:' || uid, 'notebook:' || nid]) s;
 

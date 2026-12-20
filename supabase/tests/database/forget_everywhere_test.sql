@@ -100,7 +100,7 @@ select is((select count(*)::int from public.conversation_turns where context_tex
 -- ── BUG-3: Remove leaves a current card current unless it remembers the entity ─
 select public._t_as('11111111-1111-1111-1111-111111111111');
 set local role authenticated;
-select is(public.remove_entity('garden'), '{"removedFrom": 1}'::jsonb, 'remove: garden goes');
+select is(public.remove_entity('garden'), '{"removedFrom": 1, "briefDeleted": false}'::jsonb, 'remove: garden goes');
 reset role;
 select is((select source_revision from public.session_cards where notebook_id = 'a1111111-0000-0000-0000-000000000001'),
           (select revision from public.notebooks where id = 'a1111111-0000-0000-0000-000000000001'),
@@ -110,7 +110,7 @@ select is((select (card ->> 'sourceRevision')::bigint from public.session_cards 
   'remove: and says so inside the card');
 select public._t_as('11111111-1111-1111-1111-111111111111');
 set local role authenticated;
-select is(public.remove_entity('work'), '{"removedFrom": 1}'::jsonb, 'remove: work goes');
+select is(public.remove_entity('work'), '{"removedFrom": 1, "briefDeleted": false}'::jsonb, 'remove: work goes');
 reset role;
 select is((select source_revision from public.session_cards where notebook_id = 'a1111111-0000-0000-0000-000000000002'), 5::bigint,
   'remove: N2''s card, which remembers work, is stale and will be rewritten');

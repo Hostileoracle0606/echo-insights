@@ -48,6 +48,9 @@ dependencies:
   share_plus: ^13.3.1
   local_auth: ^3.0.2
   flutter_secure_storage: ^11.2.0
+  # LM-90: AES-256-GCM (CryptoKit on iOS via cryptography_flutter), HKDF, Argon2id.
+  cryptography: ^2.9.0
+  cryptography_flutter: ^2.3.4
   sign_in_with_apple: ^8.1.0
   passkeys: ^2.24.1
 
