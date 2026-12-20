@@ -5,7 +5,7 @@
 create extension if not exists pgtap;
 
 begin;
-select plan(19);
+select plan(24);
 
 -- ── the tables, as mem0ai 3.3.1 creates them (pgvector.ts createCol, _doInitialize) ──
 select columns_are('mem0', 'mem0_memories', array['id', 'vector', 'payload'], 'mem0_memories: id, vector, payload');
@@ -68,6 +68,29 @@ select results_eq(
   $$ values ('User has 38 coins') $$, 'search works as mem0_ro on the pre-created tables');
 select is((select count(*)::int from mem0_memories where payload->>'user_id' = 'u2'), 0, 'and is scoped by the user filter');
 reset role;
+
+-- ── a table an earlier run created as mem0_ro is taken back ─────────────────
+-- Simulate it: memory_migrations re-made by mem0_ro, which could then write it.
+do $$ begin
+  execute format('grant mem0_ro to %I with set true, inherit false', current_user);
+end $$;
+drop table mem0.memory_migrations;
+grant create on schema mem0 to mem0_ro;
+set local role mem0_ro;
+create table mem0.memory_migrations (id serial primary key, user_id text not null unique);
+reset role;
+revoke create on schema mem0 from mem0_ro;
+select is((select tableowner::text from pg_tables where schemaname = 'mem0' and tablename = 'memory_migrations'),
+  'mem0_ro', 'starting point: a mem0_ro-owned table, writable by mem0_ro');
+select lives_ok($$ select public._mem0_own_tables() $$, 'the migration''s ownership step runs');
+select is((select string_agg(tableowner, ',' order by tablename) from pg_tables where schemaname = 'mem0'),
+  'mem0_app,mem0_app,mem0_app', 'every Mem0 table is mem0_app''s again');
+select ok(not has_table_privilege('mem0_ro', 'mem0.memory_migrations', 'INSERT,UPDATE,DELETE,TRUNCATE')
+      and has_table_privilege('mem0_ro', 'mem0.memory_migrations', 'SELECT'),
+  'mem0_ro can only read it now');
+select ok(not exists (select 1 from information_schema.role_table_grants
+                       where grantee = 'mem0_ro' and table_schema = 'mem0' and privilege_type <> 'SELECT'),
+  'mem0_ro holds SELECT and nothing else on any Mem0 table');
 
 select * from finish();
 rollback;

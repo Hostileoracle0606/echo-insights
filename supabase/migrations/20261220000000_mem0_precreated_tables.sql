@@ -59,3 +59,37 @@ end $$;
 
 revoke create on schema mem0 from mem0_ro;
 grant usage on schema mem0 to mem0_ro;
+
+-- 4. Ownership and grants are made right even if an earlier run of mem0ai (as
+--    either role, before this migration) created a table: CREATE TABLE IF NOT
+--    EXISTS above leaves an existing table as it is, and a table mem0_ro owns
+--    would stay writable by it. Each of the three goes to mem0_app, mem0_ro
+--    loses every privilege on it, and gets SELECT back. Kept as a function so
+--    the step can be tested on a mem0_ro-owned table; migration user only.
+create function public._mem0_own_tables()
+returns void
+language plpgsql
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  v_table text;
+begin
+  -- ALTER ... OWNER needs the privileges of the old owner and SET on the new
+  -- one, so both memberships inherit for the length of this call; by name
+  -- (GRANT ... TO CURRENT_USER crashes the local Supabase backend).
+  execute format('grant mem0_app to %I with set true, inherit true', current_user);
+  execute format('grant mem0_ro to %I with set true, inherit true', current_user);
+  foreach v_table in array array['memory_migrations', 'mem0_memories', 'mem0_memories_entities'] loop
+    if to_regclass('mem0.' || v_table) is not null then
+      execute format('alter table mem0.%I owner to mem0_app', v_table);
+      execute format('revoke all on table mem0.%I from mem0_ro', v_table);
+      execute format('grant select on table mem0.%I to mem0_ro', v_table);
+    end if;
+  end loop;
+  execute format('revoke mem0_ro from %I', current_user);
+  execute format('revoke mem0_app from %I', current_user);
+end;
+$$;
+revoke all on function public._mem0_own_tables() from public, anon, authenticated, service_role;
+
+select public._mem0_own_tables();

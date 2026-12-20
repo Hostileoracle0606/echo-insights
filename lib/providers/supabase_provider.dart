@@ -135,13 +135,31 @@ final mem0MemoryServiceProvider = Provider<Mem0MemoryService>((ref) {
   );
 });
 
-/// True when Mem0 recall is paused for this user (an erasure at its attempt
-/// cap; see mem0_recall_status). False with the flag off or on any failure.
-final mem0RecallPausedProvider = FutureProvider<bool>((ref) async {
-  if (!mem0RecallEnabled) return false;
+/// MEM0_RECALL_ENABLED, as a provider so tests can turn it on.
+final mem0RecallEnabledProvider = Provider<bool>((ref) => mem0RecallEnabled);
+
+/// The signed-in user's id, or null.
+final mem0SignedInUserIdProvider = Provider<String?>(
+    (ref) => ref.watch(authProvider).valueOrNull?.id);
+
+/// Calls mem0_recall_status() as the signed-in user.
+final mem0RecallStatusFetchProvider = Provider<Future<Object?> Function()>((ref) {
   final client = ref.watch(supabaseClientProvider);
+  return () async => client.rpc('mem0_recall_status');
+});
+
+/// True when Mem0 recall is paused for the signed-in user (an erasure at its
+/// attempt cap; see mem0_recall_status). False with the flag off, signed out,
+/// or on any failure. Rebuilt when the user changes, so another account's
+/// state is never shown; auto-disposed, and invalidated when the app resumes
+/// (Mem0PausedNotice), so the notice clears once the erasure is resolved.
+final mem0RecallPausedProvider = FutureProvider.autoDispose<bool>((ref) async {
+  if (!ref.watch(mem0RecallEnabledProvider)) return false;
+  final userId = ref.watch(mem0SignedInUserIdProvider);
+  if (userId == null) return false;
+  final fetch = ref.watch(mem0RecallStatusFetchProvider);
   try {
-    return mem0RecallPausedFrom(await client.rpc('mem0_recall_status'));
+    return mem0RecallPausedFrom(await fetch());
   } catch (_) {
     return false;
   }
