@@ -10,7 +10,8 @@ const URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-
 
 export async function answerWithTool({ question, retrieve, geminiKey, fetchImpl }: {
   question: string;
-  retrieve: (query: string) => Promise<{ context: string; quotes: unknown[] }>;
+  /** What the memory tool returns to the model; `context` is what the scorer searches (defaults to the whole reply). */
+  retrieve: (query: string) => Promise<Record<string, unknown> & { context?: string }>;
   geminiKey: string;
   fetchImpl: any;
 }) {
@@ -37,8 +38,10 @@ export async function answerWithTool({ question, retrieve, geminiKey, fetchImpl 
   const fc = first.find((p: any) => p.functionCall);
   if (!fc) throw new Error("answer: the model made no memory call");
   const query = String(fc.functionCall.args?.query ?? fc.functionCall.args?.question ?? question);
-  const { context, quotes } = await retrieve(query);
+  const response = await retrieve(query);
+  const context = typeof response.context === "string" && Object.keys(response).every((k) => k === "context" || k === "quotes")
+    ? response.context : JSON.stringify(response);
   const second = await call([user, { role: "model", parts: first },
-    { role: "user", parts: [{ functionResponse: { name: MEMORY_TOOL.name, response: { context, quotes } } }] }], false);
+    { role: "user", parts: [{ functionResponse: { name: MEMORY_TOOL.name, response } }] }], false);
   return { text: second.map((p: any) => p.text ?? "").join("").trim(), query, context };
 }
