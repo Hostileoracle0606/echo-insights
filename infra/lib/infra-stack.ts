@@ -530,6 +530,23 @@ export class InfraStack extends cdk.Stack {
         3,
       );
     }
+    // Mem0 erasures (MP-04): every drain of the queue reports, as metrics, the rows stuck at the attempt
+    // cap (re-armed every 6 hours, never dropped) and the rows open longer than 15 minutes. Either one
+    // means a deleted or forgotten person's notes are still in Mem0 and Mem0 recall is off for that user.
+    const mem0Metric = (metricName: string) =>
+      new cloudwatch.Metric({ namespace: "EchoInsights/Mem0", metricName, period: fiveMinutes, statistic: "Maximum" });
+    addAlarm(
+      "Mem0ErasureStuckAlarm",
+      "A Mem0 erasure failed 10 times: notes a user deleted or forgot are still stored (re-armed every 6 hours)",
+      mem0Metric("ErasuresStuck"),
+      1,
+    );
+    addAlarm(
+      "Mem0ErasureOverdueAlarm",
+      "A Mem0 erasure has been open for more than 15 minutes",
+      mem0Metric("ErasuresOverdue"),
+      1,
+    );
     // The authorizer logs no denials (an unauthorized token is a normal
     // answer), so a spike in sign-in failures shows as client errors at the
     // API: 30 or more 4xx in 5 minutes (includes throttling and bad input).

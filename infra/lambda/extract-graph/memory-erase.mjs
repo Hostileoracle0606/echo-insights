@@ -4,12 +4,16 @@
 //
 // Every helper is idempotent, so a row claimed twice or retried after a failure is safe. A row is finished
 // only after its helper has run; with Mem0 off the route answers 503 and claims nothing, so rows stay open.
+// A row that failed 10 times is not dropped: the database re-arms it every 6 hours (retry_after), and every
+// drain reports mem0_erasure_health as metrics, which alarm on a stuck or overdue (> 15 min) row.
 //
 // kind → action: user → forgetUser; notebook → deleteNotebook(target); entry → deleteEntry(target);
 // person → forgetUser (the whole store is erased and the device re-sends its pseudonymized journal; the
 // server never re-adds journal text itself).
 
 import { createHash, timingSafeEqual } from "node:crypto";
+
+import { emitMetrics as emitMem0Metrics } from "./mem0-guard.mjs";
 
 const reply = (statusCode, body) => ({ statusCode, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
@@ -54,6 +58,8 @@ export function createMemoryEraseHandler({
   maxBatches = 25,
   budgetMs = 20_000,
   reserveMs = 4_000,
+  // CloudWatch metrics for the erasure alarms: rows stuck at the attempt cap and rows open > 15 minutes.
+  emitMetrics = emitMem0Metrics,
 }) {
   async function rpc(name, body, serviceKey) {
     const response = await fetchImpl(new URL(`/rest/v1/rpc/${name}`, supabaseUrl), {
@@ -140,6 +146,16 @@ export function createMemoryEraseHandler({
       if (batchFailed > 0) break;
       if (rows.length < batchSize) break;
       if (batch === maxBatches - 1) more = true;
+    }
+    // Health for the alarms (infra-stack.ts): read after the drain, never changes the answer.
+    try {
+      const health = await rpc("mem0_erasure_health", {}, serviceKey);
+      if (health && Number.isFinite(health.stuck) && Number.isFinite(health.overdue)) {
+        emitMetrics({ ErasuresStuck: health.stuck, ErasuresOverdue: health.overdue });
+      }
+    } catch {
+      // No datapoint: the alarm treats missing data as not breaching; the function's error alarm and the
+      // next sweep cover a failing database.
     }
     return reply(200, { done, failed, more });
   };

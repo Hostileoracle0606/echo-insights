@@ -5,9 +5,11 @@ import { createMemoryEraseHandler, safeEqual } from "../lambda/extract-graph/mem
 
 const SECRET = "s3cret-value";
 
-function setup({ queue = [], failWith = {}, claimFails = false, finishFails = false, mem0 = undefined } = {}) {
+function setup({ queue = [], failWith = {}, claimFails = false, finishFails = false, mem0 = undefined,
+  health = { stuck: 0, overdue: 0 }, healthFails = false } = {}) {
   const calls = [];
   const finished = [];
+  const metrics = [];
   const pending = [...queue];
   const fake = mem0 === undefined
     ? Object.fromEntries(
@@ -25,6 +27,10 @@ function setup({ queue = [], failWith = {}, claimFails = false, finishFails = fa
     const body = JSON.parse(init.body);
     assert.equal(init.headers.authorization, "Bearer service-key");
     assert.equal(init.headers.apikey, "service-key");
+    if (name === "mem0_erasure_health") {
+      if (healthFails) return new Response("no", { status: 500 });
+      return Response.json(health);
+    }
     if (name === "claim_mem0_erasures") {
       if (claimFails) return new Response("no", { status: 500 });
       return Response.json(pending.splice(0, body.p_limit));
@@ -40,9 +46,10 @@ function setup({ queue = [], failWith = {}, claimFails = false, finishFails = fa
     supabaseUrl: "https://x.supabase.co",
     fetchImpl,
     batchSize: 2,
+    emitMetrics: (m) => metrics.push(m),
   });
   const call = (headers = { "x-internal-secret": SECRET }) => handler({ headers, body: "{}" }, { getRemainingTimeInMillis: () => 25_000 });
-  return { call, calls, finished, pending };
+  return { call, calls, finished, pending, metrics };
 }
 
 const row = (id, kind, target = null) => ({ id, userId: `u${id}`, kind, target });
@@ -131,4 +138,30 @@ test("running the same row again is harmless (idempotent helpers, repeated claim
   const t = setup({ queue: [row(1, "user"), row(1, "user")] });
   const res = await t.call();
   assert.equal(JSON.parse(res.body).done, 2);
+});
+
+test("each drain reports stuck and overdue erasures as metrics (the alarm's source)", async () => {
+  const t = setup({ queue: [row(1, "entry", "t1")], health: { stuck: 2, overdue: 3 } });
+  const res = await t.call();
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(t.metrics, [{ ErasuresStuck: 2, ErasuresOverdue: 3 }]);
+});
+
+test("a failed health read changes nothing else and emits no metric", async () => {
+  const t = setup({ queue: [row(1, "entry", "t1")], healthFails: true });
+  const res = await t.call();
+  assert.equal(res.statusCode, 200);
+  assert.equal(JSON.parse(res.body).done, 1);
+  assert.deepEqual(t.metrics, []);
+});
+
+test("the metric line is numbers only, in CloudWatch's embedded metric format", async () => {
+  const { metricLine } = await import("../lambda/extract-graph/mem0-guard.mjs");
+  const line = JSON.parse(metricLine({ ErasuresStuck: 1, ErasuresOverdue: 0, bogus: "Dana" }, 1_800_000_000_000));
+  assert.deepEqual(line, {
+    _aws: { Timestamp: 1_800_000_000_000, CloudWatchMetrics: [{ Namespace: "EchoInsights/Mem0", Dimensions: [[]],
+      Metrics: [{ Name: "ErasuresStuck", Unit: "Count" }, { Name: "ErasuresOverdue", Unit: "Count" }] }] },
+    ErasuresStuck: 1,
+    ErasuresOverdue: 0,
+  });
 });

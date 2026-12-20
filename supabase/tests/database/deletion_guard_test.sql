@@ -109,7 +109,7 @@ insert into exempt values
   ('mem0_erasures', 'Mem0 erase queue: outlives the user until the Lambda drains it');
 
 select columns_are('public', 'mem0_erasures',
-  array['id', 'user_id', 'kind', 'target', 'attempts', 'last_error', 'claimed_at', 'created_at', 'done_at'],
+  array['id', 'user_id', 'kind', 'target', 'attempts', 'last_error', 'claimed_at', 'created_at', 'done_at', 'retry_after'],
   'exempt mem0_erasures holds ids and a retry state only (pinned)');
 
 select columns_are('public', 'account_deletion_requests',
@@ -241,7 +241,8 @@ insert into public.conversation_state (notebook_id, user_id, state)
 insert into public.memory_backfill_progress (user_id, last_created_at, last_entry_id)
   select uid, now(), gen_random_uuid() from who;
 insert into public.mem0_rebuild_requests (user_id, requested_at)
-  select uid, now() from who;
+  select uid, now() from who
+  on conflict (user_id) do nothing;  -- a 'removed' suppression above may have flagged it already
 insert into public.key_bundles (user_id, wrapped_master, kdf, mk_version, check_ct)
   select uid, '\x00', '{}'::jsonb, 1, '\x00' from who;
 insert into public.wrapped_keys (key_id, user_id, purpose, wrapped)

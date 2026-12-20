@@ -2,7 +2,7 @@
 create extension if not exists pgtap;
 
 begin;
-select plan(42);
+select plan(47);
 
 insert into auth.users (id) values
   ('11111111-1111-1111-1111-111111111111'),
@@ -22,7 +22,7 @@ delete from public.mem0_erasures;  -- inserts above enqueue nothing, but start c
 
 -- ── table shape ────────────────────────────────────────────────────────────
 select columns_are('public', 'mem0_erasures',
-  array['id', 'user_id', 'kind', 'target', 'attempts', 'last_error', 'claimed_at', 'created_at', 'done_at']);
+  array['id', 'user_id', 'kind', 'target', 'attempts', 'last_error', 'claimed_at', 'created_at', 'done_at', 'retry_after']);
 select ok((select relrowsecurity from pg_class where oid = 'public.mem0_erasures'::regclass), 'mem0_erasures has RLS on');
 select is_empty($$ select 1 from pg_constraint where conrelid = 'public.mem0_erasures'::regclass and contype = 'f' $$,
   'mem0_erasures has no foreign key');
@@ -114,6 +114,18 @@ select public.finish_mem0_erasure((select id from public.mem0_erasures where tar
 select is((select attempts from public.mem0_erasures where target = '3'), 10, 'tenth failure reaches the cap');
 select ok(not exists (select 1 from jsonb_array_elements(public.claim_mem0_erasures(10)) c where c ->> 'target' = '3'),
   'rows at the attempts cap are not claimed');
+select ok((select retry_after > now() + interval '5 hours' from public.mem0_erasures where target = '3'),
+  'a row at the cap is re-armed with a long back-off, not dropped');
+update public.mem0_erasures set retry_after = now() - interval '1 minute', claimed_at = null where target = '3';
+select ok(exists (select 1 from jsonb_array_elements(public.claim_mem0_erasures(10)) c where c ->> 'target' = '3'),
+  'once its back-off has passed it is claimed again');
+select public.finish_mem0_erasure((select id from public.mem0_erasures where target = '3'), 'x');
+select is((select attempts from public.mem0_erasures where target = '3'), 11, 'and a further failure is counted');
+select ok((select retry_after > now() + interval '5 hours' from public.mem0_erasures where target = '3'),
+  'and backs off again');
+update public.mem0_erasures set created_at = now() - interval '20 minutes' where target = '2';
+select is(public.mem0_erasure_health(), jsonb_build_object('stuck', 1, 'overdue', 1),
+  'health counts rows at the cap and rows open longer than 15 minutes');
 
 -- ── rebuild flag + race ────────────────────────────────────────────────────
 delete from public.mem0_rebuild_requests;

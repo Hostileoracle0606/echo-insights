@@ -36,10 +36,41 @@ export function guardedLine(level, args) {
   return JSON.stringify({ source: "mem0", event: "console", level, errorClass: error ? errorClass(error) : "none" });
 }
 
+const METRIC_NAMES = new Set(["ErasuresStuck", "ErasuresOverdue"]);
+
+/**
+ * One CloudWatch embedded-metric-format line (namespace EchoInsights/Mem0): known metric names and finite
+ * numbers only, so it can never carry text. The erasure alarms (infra-stack.ts) read these.
+ */
+export function metricLine(values, nowMs = Date.now()) {
+  const metrics = Object.entries(values ?? {}).filter(
+    ([name, value]) => METRIC_NAMES.has(name) && typeof value === "number" && Number.isFinite(value),
+  );
+  return JSON.stringify({
+    _aws: {
+      Timestamp: nowMs,
+      CloudWatchMetrics: [{
+        Namespace: "EchoInsights/Mem0",
+        Dimensions: [[]],
+        Metrics: metrics.map(([name]) => ({ Name: name, Unit: "Count" })),
+      }],
+    },
+    ...Object.fromEntries(metrics),
+  });
+}
+
+let rawLog = (line) => console.log(line);
+
+/** Writes [metricLine] past the console guard (the line is numbers only). */
+export function emitMetrics(values) {
+  rawLog(metricLine(values));
+}
+
 export function installMem0Guard({ env = process.env, target = console } = {}) {
   env.MEM0_TELEMETRY = "false";
   if (target.__mem0Guarded) return;
   const write = target.log.bind(target);
+  if (target === console) rawLog = write;
   for (const level of LEVELS) {
     target[level] = (...args) => write(alreadySafeLine(args) ?? guardedLine(level, args));
   }

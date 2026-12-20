@@ -283,16 +283,16 @@ test("alarms on each function's errors, API 4xx and API 5xx, all to the alerts t
     Properties: { AlarmActions: unknown[] } & Record<string, unknown>;
   }>;
   const topicId = Object.keys(template.findResources("AWS::SNS::Topic"))[0];
-  // eight functions + 4xx + 5xx
-  expect(alarms).toHaveLength(10);
+  // 8 function error alarms, API 4xx and 5xx, and the 2 Mem0 erasure alarms.
+  expect(alarms).toHaveLength(12);
   for (const alarm of alarms) {
     expect(alarm.Properties.AlarmActions).toHaveLength(1);
     expect(alarm.Properties.AlarmActions[0]).toEqual({ Ref: topicId });
     expect(alarm.Properties.Period).toBe(300);
     expect(alarm.Properties.EvaluationPeriods).toBe(1);
     expect(alarm.Properties.TreatMissingData).toBe("notBreaching");
-    // never fires on a single failed request
-    expect(alarm.Properties.Threshold).toBeGreaterThan(1);
+    // never fires on a single failed request; one stuck or overdue Mem0 erasure is itself the incident
+    if (alarm.Properties.Namespace !== "EchoInsights/Mem0") expect(alarm.Properties.Threshold).toBeGreaterThan(1);
   }
   const lambdaAlarms = alarms.filter((a) => a.Properties.Namespace === "AWS/Lambda");
   expect(lambdaAlarms).toHaveLength(8);
@@ -405,6 +405,19 @@ test("every Mem0 function runs with mem0ai's PostHog telemetry off", () => {
   const mem0Functions = functions.filter((fn) => fn.Properties.Environment?.Variables?.MEM0_ENABLED !== undefined);
   expect(mem0Functions.length).toBeGreaterThanOrEqual(4);
   for (const fn of mem0Functions) expect(fn.Properties.Environment!.Variables!.MEM0_TELEMETRY).toBe("false");
+});
+
+test("alarms when a Mem0 erasure is stuck at its attempt cap or open longer than 15 minutes", () => {
+  const template = synthesizeTemplate();
+  for (const metric of ["ErasuresStuck", "ErasuresOverdue"]) {
+    template.hasResourceProperties("AWS::CloudWatch::Alarm", {
+      Namespace: "EchoInsights/Mem0",
+      MetricName: metric,
+      Threshold: 1,
+      ComparisonOperator: "GreaterThanOrEqualToThreshold",
+      AlarmActions: Match.anyValue(),
+    });
+  }
 });
 
 test("exposes a user-authorized backfill route and a secret-authenticated erase route", () => {
