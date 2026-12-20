@@ -21,9 +21,9 @@ test("keeps the Gemini credential in a retained secret without template plaintex
   });
 
   const secrets = template.findResources("AWS::SecretsManager::Secret");
-  // The Gemini key, the Mem0 database connection string, the erase secret and the Supabase service-role
-  // key; none has a plaintext value.
-  expect(Object.values(secrets)).toHaveLength(4);
+  // The Gemini key, the Mem0 writer and read-only connection strings, the erase secret and the Supabase
+  // service-role key; none has a plaintext value.
+  expect(Object.values(secrets)).toHaveLength(5);
   for (const secret of Object.values(secrets)) {
     expect(secret).not.toHaveProperty("Properties.SecretString");
   }
@@ -418,6 +418,38 @@ test("alarms when a Mem0 erasure is stuck at its attempt cap or open longer than
       AlarmActions: Match.anyValue(),
     });
   }
+});
+
+test("the search function connects as the read-only Mem0 role, with its own secret", () => {
+  const template = synthesizeTemplate();
+  const secrets = template.findResources("AWS::SecretsManager::Secret");
+  const idOf = (name: string) =>
+    Object.entries(secrets).find(([, r]) => (r as { Properties: { Name: string } }).Properties.Name === name)![0];
+  const writer = idOf("echo-insights/mem0-db-connection");
+  const reader = idOf("echo-insights/mem0-ro-connection");
+  template.hasResource("AWS::SecretsManager::Secret", {
+    DeletionPolicy: "Retain",
+    Properties: { Name: "echo-insights/mem0-ro-connection" },
+  });
+
+  const functions = template.findResources("AWS::Lambda::Function") as Record<
+    string,
+    { Properties: { Description: string; Role: { "Fn::GetAtt": [string, string] }; Environment: { Variables: Record<string, unknown> } } }
+  >;
+  const fn = (description: string) => Object.values(functions).find((f) => f.Properties.Description === description)!;
+  const search = fn("Searches the caller's Mem0 memories without exposing Gemini credentials");
+  const extractor = fn("Extracts validated graph patches without exposing Gemini credentials");
+  expect(search.Properties.Environment.Variables.MEM0_DB_SECRET_ARN).toEqual({ Ref: reader });
+  expect(extractor.Properties.Environment.Variables.MEM0_DB_SECRET_ARN).toEqual({ Ref: writer });
+
+  // The search function's role can read the read-only secret and never the writer's.
+  const searchRole = search.Properties.Role["Fn::GetAtt"][0];
+  const policies = Object.values(template.findResources("AWS::IAM::Policy")) as Array<{
+    Properties: { Roles: Array<{ Ref: string }>; PolicyDocument: unknown };
+  }>;
+  const searchPolicy = JSON.stringify(policies.filter((p) => p.Properties.Roles.some((r) => r.Ref === searchRole)));
+  expect(searchPolicy).toContain(reader);
+  expect(searchPolicy).not.toContain(writer);
 });
 
 test("exposes a user-authorized backfill route and a secret-authenticated erase route", () => {

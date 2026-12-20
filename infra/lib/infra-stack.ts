@@ -153,6 +153,13 @@ export class InfraStack extends cdk.Stack {
       description: "Postgres connection string for the Mem0 pgvector store (dedicated role)",
     });
     mem0DbSecret.applyRemovalPolicy(cdk.RemovalPolicy.RETAIN);
+    // The search route reads Mem0 only: it connects as mem0_ro (SELECT on mem0's tables, 5 s statements,
+    // 10 connections; migration 20261219400000) with its own secret, never the writer's.
+    const mem0RoSecret = new secretsmanager.Secret(this, "Mem0RoConnection", {
+      secretName: "echo-insights/mem0-ro-connection",
+      description: "Postgres connection string of the read-only Mem0 role (mem0_ro), for the search route",
+    });
+    mem0RoSecret.applyRemovalPolicy(cdk.RemovalPolicy.RETAIN);
     // Erasure drain (POST /v1/memory/erase, no user authorizer): pg_net/pg_cron call it with this shared
     // secret in x-internal-secret, and it reads the queue with the Supabase service-role key. Both secrets
     // are filled by hand (placeholders only here), retained, and read by the erase function alone.
@@ -221,12 +228,13 @@ export class InfraStack extends cdk.Stack {
       environment: {
         ...sharedEnvironment,
         ...mem0Environment,
+        MEM0_DB_SECRET_ARN: mem0RoSecret.secretArn,
         GEMINI_SECRET_ARN: geminiApiKey.secretArn,
       },
     });
     reserveConcurrency(memorySearch);
     geminiApiKey.grantRead(memorySearch);
-    mem0DbSecret.grantRead(memorySearch);
+    mem0RoSecret.grantRead(memorySearch);
 
     // POST /v1/memory/erase: drains public.mem0_erasures (secret-authenticated, not a user route).
     // API Gateway cuts a request at 30 s, so the function's own budget ends before that.
