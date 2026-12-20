@@ -38,7 +38,11 @@ class PreparedTurnCommit {
 }
 
 /// A step of a journalled turn whose refusals are counted.
-enum TurnStepKind { extract, commit }
+///
+/// [earlierMemory]: catch-up waited for the user's earlier-session memory
+/// (get_user_graph) to resolve a supersede. Not a refusal, but bounded so a
+/// failing read cannot strand the notebook.
+enum TurnStepKind { extract, commit, earlierMemory }
 
 class TurnJournalCheckpoint {
   const TurnJournalCheckpoint({
@@ -46,6 +50,7 @@ class TurnJournalCheckpoint {
     this.preparedCommit,
     this.extractAttempts = 0,
     this.commitAttempts = 0,
+    this.earlierMemoryAttempts = 0,
   });
 
   final FinalizedTurn turn;
@@ -58,9 +63,13 @@ class TurnJournalCheckpoint {
   /// Refused (`commitFailed`) commit attempts so far.
   final int commitAttempts;
 
+  /// Runs deferred waiting for the earlier-session memory.
+  final int earlierMemoryAttempts;
+
   int attempts(TurnStepKind kind) => switch (kind) {
         TurnStepKind.extract => extractAttempts,
         TurnStepKind.commit => commitAttempts,
+        TurnStepKind.earlierMemory => earlierMemoryAttempts,
       };
 
   TurnJournalCheckpoint _with({
@@ -68,6 +77,7 @@ class TurnJournalCheckpoint {
     PreparedTurnCommit? preparedCommit,
     int? extractAttempts,
     int? commitAttempts,
+    int? earlierMemoryAttempts,
     bool clearPrepared = false,
   }) =>
       TurnJournalCheckpoint(
@@ -76,6 +86,8 @@ class TurnJournalCheckpoint {
             clearPrepared ? null : (preparedCommit ?? this.preparedCommit),
         extractAttempts: extractAttempts ?? this.extractAttempts,
         commitAttempts: commitAttempts ?? this.commitAttempts,
+        earlierMemoryAttempts:
+            earlierMemoryAttempts ?? this.earlierMemoryAttempts,
       );
 
   Map<String, dynamic> toJson() => {
@@ -83,6 +95,8 @@ class TurnJournalCheckpoint {
         if (preparedCommit != null) 'preparedCommit': preparedCommit!.toJson(),
         if (extractAttempts > 0) 'extractAttempts': extractAttempts,
         if (commitAttempts > 0) 'commitAttempts': commitAttempts,
+        if (earlierMemoryAttempts > 0)
+          'earlierMemoryAttempts': earlierMemoryAttempts,
       };
 
   factory TurnJournalCheckpoint.fromJson(Map<String, dynamic> json) =>
@@ -97,6 +111,8 @@ class TurnJournalCheckpoint {
             : null,
         extractAttempts: (json['extractAttempts'] as num?)?.toInt() ?? 0,
         commitAttempts: (json['commitAttempts'] as num?)?.toInt() ?? 0,
+        earlierMemoryAttempts:
+            (json['earlierMemoryAttempts'] as num?)?.toInt() ?? 0,
       );
 }
 
@@ -202,6 +218,8 @@ class TurnJournalService {
       checkpoints[index] = switch (kind) {
         TurnStepKind.extract => current._with(extractAttempts: count),
         TurnStepKind.commit => current._with(commitAttempts: count),
+        TurnStepKind.earlierMemory =>
+          current._with(earlierMemoryAttempts: count),
       };
       await _writeCheckpoints(notebookId, checkpoints);
       return count;

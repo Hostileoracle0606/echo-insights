@@ -468,11 +468,37 @@ class HeadlessTurnFinisher {
     }
 
     final memory = await _earlierMemory();
-    final unresolved =
-        patch.supersedes.any((id) => !state.relations.containsKey(id));
-    if (loadEarlier != null && memory == null && unresolved) {
-      vlog('catchup', 'turn ${turn.turnId} waits for the earlier memory');
-      return (_NotPrepared.deferred, null);
+    final unresolved = [
+      for (final id in patch.supersedes)
+        if (!state.relations.containsKey(id)) id,
+    ];
+    if (loadEarlier != null && memory == null && unresolved.isNotEmpty) {
+      // Bounded like the extract fallback: a get_user_graph that keeps
+      // failing must not strand the notebook (this turn, later turns, the
+      // card and the brief). After maxAttempts runs the turn commits without
+      // the supersedes it cannot resolve; the rest of its patch is kept.
+      final count = await _journal.countAttempt(
+        notebookId: turn.notebookId,
+        turnId: turn.turnId,
+        kind: TurnStepKind.earlierMemory,
+      );
+      if (count < maxAttempts) {
+        vlog('catchup', 'turn ${turn.turnId} waits for the earlier memory');
+        return (_NotPrepared.deferred, null);
+      }
+      vlog('catchup',
+          'turn ${turn.turnId} committed without ${unresolved.length} unresolved supersede(s)');
+      patch = GraphPatch(
+        entities: patch.entities,
+        relations: patch.relations,
+        facts: patch.facts,
+        supersedes: [
+          for (final id in patch.supersedes)
+            if (!unresolved.contains(id)) id,
+        ],
+      );
+      turn = turn.copyWith(extraction: patch.toJson());
+      await _journal.persistTurn(turn);
     }
     // As the open notebook's _earlierKnown: forgotten people redacted away.
     final known = memory == null

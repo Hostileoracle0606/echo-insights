@@ -235,6 +235,50 @@ void main() {
       expect(jsonEncode(server.applied.single), contains('maya__lives_in__austin'));
     });
 
+    test('a memory that stays unavailable defers the turn at most maxAttempts '
+        'runs, then commits it with the unresolved supersede dropped', () async {
+      await journal.persistTurn(_turn(
+          transcript: 'Maya moved to Dayton.',
+          stage: DurableStage.extracted,
+          extraction: move.toJson()));
+      await journal.persistTurn(_turn(turnId: 'turn-2', requestId: 'request-2'));
+      for (var run = 1; run < HeadlessTurnFinisher.maxAttempts; run++) {
+        finisher = build(loadEarlier: () async => null);
+        final result = await finisher.finishNotebook(_notebook);
+        expect(result.deferredTurnId, 'turn-1', reason: 'run $run');
+        expect(server.commitCalls, 0);
+        final kept = (await journal.loadCheckpoints(_notebook)).first;
+        expect(kept.earlierMemoryAttempts, run);
+      }
+      finisher = build(loadEarlier: () async => null);
+      final last = await finisher.finishNotebook(_notebook);
+      expect(last.committedTurnIds, ['turn-1', 'turn-2'],
+          reason: 'the notebook is not stranded');
+      final text = jsonEncode(server.applied.first);
+      expect(text, isNot(contains('maya__lives_in__austin')));
+      expect(text, contains('Dayton'), reason: 'the rest of the patch is kept');
+    });
+
+    test('recovery before the limit commits the correction', () async {
+      await journal.persistTurn(_turn(
+          transcript: 'Maya moved to Dayton.',
+          stage: DurableStage.extracted,
+          extraction: move.toJson()));
+      for (var run = 1; run < HeadlessTurnFinisher.maxAttempts; run++) {
+        finisher = build(loadEarlier: () async => null);
+        expect((await finisher.finishNotebook(_notebook)).deferredTurnId,
+            'turn-1');
+      }
+      finisher = build(loadEarlier: () async => austin);
+      final result = await finisher.finishNotebook(_notebook);
+      expect(result.committedTurnIds, ['turn-1']);
+      final relations = {
+        for (final r in server.applied.single['relations'] as List)
+          (r as Map)['id']: r,
+      };
+      expect(relations['maya__lives_in__austin']!['supersededAt'], isNotNull);
+    });
+
     test('without a supersede, a turn commits even when the memory is unavailable',
         () async {
       finisher = build(loadEarlier: () async => null);
