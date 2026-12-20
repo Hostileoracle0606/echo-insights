@@ -29,7 +29,7 @@ GraphPatch? checkpointedPatch(FinalizedTurn turn) {
   return (
     prepared: PreparedTurnCommit(
       expectedRevision: expectedRevision,
-      change: result.change,
+      change: result.change.withTurnId(turn.turnId),
       entryId: result.entryId,
     ),
     next: result.next,

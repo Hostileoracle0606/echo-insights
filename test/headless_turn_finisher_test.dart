@@ -270,6 +270,9 @@ void main() {
       final change = server.applied.single;
       expect((change['entry'] as Map)['text'], pending.transcript);
       expect((change['entry'] as Map)['entityIds'], ['acme']);
+      // The entry is linked to its turn, so deleting it can erase that
+      // turn's Mem0 memories.
+      expect((change['entry'] as Map)['turnId'], 'turn-1');
       expect(server.revision, 6);
       expect(await journal.loadCheckpoints(_notebook), isEmpty);
     });

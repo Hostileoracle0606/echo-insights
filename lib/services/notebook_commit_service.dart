@@ -99,6 +99,10 @@ class ApplyTurnChange extends NotebookChange {
   final FollowUpContent? followUp;
   final AskedQuestionContent? askedQuestion;
 
+  /// The conversation turn this entry comes from. Stored on the entry so
+  /// deleting it can erase that turn's Mem0 memories (tagged by turn id).
+  final String? turnId;
+
   const ApplyTurnChange({
     required this.entryText,
     required this.entryEntityIds,
@@ -107,7 +111,19 @@ class ApplyTurnChange extends NotebookChange {
     required this.relations,
     this.followUp,
     this.askedQuestion,
+    this.turnId,
   });
+
+  ApplyTurnChange withTurnId(String? turnId) => ApplyTurnChange(
+        entryText: entryText,
+        entryEntityIds: entryEntityIds,
+        entryRelationIds: entryRelationIds,
+        entities: entities,
+        relations: relations,
+        followUp: followUp,
+        askedQuestion: askedQuestion,
+        turnId: turnId,
+      );
 
   factory ApplyTurnChange.fromJson(Map<String, dynamic> json) {
     if (json['kind'] != 'applyTurn') {
@@ -136,6 +152,7 @@ class ApplyTurnChange extends NotebookChange {
               (json['askedQuestion'] as Map).cast<String, dynamic>(),
             )
           : null,
+      turnId: entry['turnId'] as String?,
     );
   }
 
@@ -146,6 +163,7 @@ class ApplyTurnChange extends NotebookChange {
           'text': entryText,
           'entityIds': entryEntityIds,
           'relationIds': entryRelationIds,
+          if (turnId != null) 'turnId': turnId,
         },
         // Absent, never null: the server's upsert reads `value->'questions'`,
         // and a JSON null there is not SQL NULL — it raises 22023 inside the
