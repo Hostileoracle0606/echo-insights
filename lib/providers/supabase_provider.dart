@@ -5,7 +5,12 @@ import '../env.dart';
 import '../services/account_auth_service.dart';
 import '../services/account_deletion_service.dart';
 import '../services/deletion_pending_store.dart';
+import '../services/card_brief_sealing.dart' show byteaFromJson;
 import '../services/conversation_state_service.dart';
+import '../services/pseudonym_store.dart';
+import '../services/unfinished_forgets.dart';
+import '../services/sealed_forget_service.dart';
+import '../services/sealed_paging.dart';
 import '../services/extract_graph_service.dart';
 import '../services/fresh_access_token.dart';
 import '../services/memory_control_service.dart';
@@ -24,6 +29,8 @@ import '../services/supabase_service.dart';
 import '../services/transcript_retention_service.dart';
 import '../services/transcript_store.dart';
 import 'forget_redactor_provider.dart';
+import 'auth_provider.dart';
+import 'key_manager_provider.dart';
 import 'pseudonym_provider.dart';
 import 'shared_log_provider.dart';
 import 'voice_services_provider.dart' show deletedAccountCleanupProvider;
@@ -72,12 +79,18 @@ final accountDeletionServiceProvider = Provider<AccountDeletionService>((ref) {
 });
 
 final notebookCommitServiceProvider = Provider<NotebookCommitService>((ref) {
-  return NotebookCommitService(ref.watch(supabaseClientProvider));
+  return NotebookCommitService(
+    ref.watch(supabaseClientProvider),
+    sealer: ref.watch(graphSealerProvider),
+  );
 });
 
 final conversationStateServiceProvider =
     Provider<ConversationStateService>((ref) {
-  return ConversationStateService(ref.watch(supabaseClientProvider));
+  return ConversationStateService(
+    ref.watch(supabaseClientProvider),
+    sealer: ref.watch(graphSealerProvider),
+  );
 });
 
 final memoryCorrectionServiceProvider =
@@ -126,7 +139,8 @@ final mem0RebuildRunnerProvider = Provider<Mem0RebuildRunner>((ref) {
   final forgotten = ref.watch(forgetRedactorProvider);
   final pseudonyms = ref.watch(pseudonymServiceProvider);
   final runner = Mem0RebuildRunner(Mem0RebuildService(
-    gateway: SupabaseMem0RebuildGateway(client),
+    gateway: SupabaseMem0RebuildGateway(client,
+        sealer: ref.watch(graphSealerProvider)),
     store: FileMem0RebuildStore(),
     baseUrl: Env.notebookRuntimeUrl,
     accessTokenProvider: () => _accessToken(client),
@@ -139,6 +153,35 @@ final mem0RebuildRunnerProvider = Provider<Mem0RebuildRunner>((ref) {
   return runner;
 });
 
+/// Forget on ciphertext (MVP): opens, redacts, reseals and uploads the sealed
+/// rows that name a forgotten person. Reads only rows the caller owns (RLS).
+final sealedForgetProvider = Provider<SealedForgetService>((ref) {
+  final client = ref.watch(supabaseClientProvider);
+  final cards = ref.watch(cardBriefSealerProvider);
+  return SealedForgetService(
+    readRows: (table, columns) =>
+        readSealedRows(client, table, columns, sealedTableKeys[table]!),
+    rewrite: (rows) =>
+        client.rpc('rewrite_sealed_rows', params: {'p_rows': rows}),
+    codec: ref.watch(graphSealerProvider),
+    checkBrief: (forgotten) async {
+      final row = await client
+          .from('session_briefs')
+          .select('enc_v, payload, audio')
+          .eq('enc_v', 1)
+          .maybeSingle();
+      if (row == null) return null;
+      final opened = await cards.openBrief(Map<String, dynamic>.from(row));
+      final payload = byteaFromJson(row['payload']);
+      if (opened == null || payload == null) return null;
+      return (
+        names: forgotten.jsonNames(opened.brief),
+        hash: SealedForgetService.hashOf(payload),
+      );
+    },
+  );
+});
+
 final extractGraphServiceProvider = Provider<ExtractGraphService>((ref) {
   final client = ref.watch(supabaseClientProvider);
   return ExtractGraphService(
@@ -147,13 +190,18 @@ final extractGraphServiceProvider = Provider<ExtractGraphService>((ref) {
     pseudonyms: ref.watch(pseudonymServiceProvider),
     log: ref.watch(sharedLogProvider),
     forgotten: ref.watch(forgetRedactorProvider),
+    factKeys: (ids) => ref.read(memoryFactServiceProvider).listFactKeys(ids),
   );
 });
 
 /// What the closing card and the brief are written from, read as the user
 /// so the names can be swapped on the device first (LM-56).
 final modelInputSourceProvider = Provider<ModelInputSource>((ref) {
-  return SupabaseModelInputs(ref.watch(supabaseClientProvider));
+  return SupabaseModelInputs(
+    ref.watch(supabaseClientProvider),
+    graph: ref.watch(graphSealerProvider),
+    turns: ref.watch(graphSealerProvider),
+  );
 });
 
 /// The closing card for a conversation (LM-15): written by the notebook
@@ -167,13 +215,15 @@ final sessionCardServiceProvider = Provider<SessionCardService>((ref) {
     pseudonyms: ref.watch(pseudonymServiceProvider),
     log: ref.watch(sharedLogProvider),
     rpc: (fn, [params]) => client.rpc(fn, params: params),
+    sealer: ref.watch(cardBriefSealerProvider),
+    forgotten: ref.watch(forgetRedactorProvider),
     readCard: (notebookId) async {
       final row = await client
           .from('session_cards')
-          .select('card')
+          .select('card, enc_v, payload')
           .eq('notebook_id', notebookId)
           .maybeSingle();
-      return row?['card'];
+      return row == null ? null : Map<String, dynamic>.from(row);
     },
   );
 });
@@ -190,7 +240,10 @@ final cardDrafterProvider = Provider<CardDrafter>((ref) {
 });
 
 final transcriptStoreProvider = Provider<TranscriptStore>((ref) {
-  return SupabaseTranscriptStore(ref.watch(supabaseClientProvider));
+  return SupabaseTranscriptStore(
+    ref.watch(supabaseClientProvider),
+    sealer: ref.watch(graphSealerProvider),
+  );
 });
 
 /// The session brief (LM-40): written by the notebook runtime, read and
@@ -204,5 +257,26 @@ final sessionBriefServiceProvider = Provider<SessionBriefService>((ref) {
     inputs: ref.watch(modelInputSourceProvider),
     pseudonyms: ref.watch(pseudonymServiceProvider),
     log: ref.watch(sharedLogProvider),
+    sealer: ref.watch(cardBriefSealerProvider),
+    forgotten: ref.watch(forgetRedactorProvider),
+    registerUserDataKey:
+        ref.watch(notebookKeyDirectoryProvider).registerUserDataKey,
+    readBriefRow: () async {
+      final row = await client
+          .from('session_briefs')
+          .select(
+              'source_notebook_id, source_revision, created_at, played_at, sample_rate, audio, enc_v, payload')
+          .maybeSingle();
+      return row == null ? null : Map<String, dynamic>.from(row);
+    },
+  );
+});
+
+/// Forgets that started and are not known to have finished (Keychain), per
+/// account. See `UnfinishedForgetStore`.
+final unfinishedForgetsProvider = Provider<UnfinishedForgetStore>((ref) {
+  return UnfinishedForgetStore(
+    KeychainPseudonymStore(null, KeychainPseudonymStore.unfinishedForgetsKey),
+    userId: () => ref.read(authProvider).valueOrNull?.id,
   );
 });

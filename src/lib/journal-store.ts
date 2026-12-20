@@ -166,7 +166,7 @@ export function mergeExtraction(
   payload: ExtractedPayload,
   options: { known?: Record<string, Entity> } = {},
 ): { next: JournalState; entryId: string; change: NotebookChange } {
-  // LM-130: entities from the user's earlier sessions (cross-session-memory.ts). A turn that refers to one
+  // LM-130: entities from the user's earlier sessions (eval/memory/earlier-sessions.ts; the web wiring was reverted). A turn that refers to one
   // declares it in this notebook under the same id, with its known name, type and description.
   const known = options.known ?? {};
   const now = new Date().toISOString();

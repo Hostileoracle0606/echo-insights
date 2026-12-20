@@ -192,15 +192,15 @@ select is((select summary from public.notebooks where id = 'a1111111-0000-0000-0
 select is(
   public.save_session_brief('a1111111-0000-0000-0000-000000000002'::uuid, 7::bigint,
     '{"focus":[],"openingThread":"Priya''s move","openingLine":"How is it going?"}'::jsonb, 'AAAA', 24000),
-  '{"status":"unchanged"}'::jsonb, 'brief: a name in openingThread is not saved');
+  '{"status":"suppressed"}'::jsonb, 'brief: a name in openingThread is not saved');
 select is(
   public.save_session_brief('a1111111-0000-0000-0000-000000000002'::uuid, 7::bigint,
     '{"focus":["rent","how Priya is doing"],"openingThread":"","openingLine":"Hi there"}'::jsonb, 'AAAA', 24000),
-  '{"status":"unchanged"}'::jsonb, 'brief: a name in focus is not saved');
+  '{"status":"suppressed"}'::jsonb, 'brief: a name in focus is not saved');
 select is(
   public.save_session_brief('a1111111-0000-0000-0000-000000000002'::uuid, 7::bigint,
     '{"focus":[],"openingThread":"","openingLine":"Hey Priya, how are you?"}'::jsonb, 'AAAA', 24000),
-  '{"status":"unchanged"}'::jsonb, 'brief: a name in openingLine is not saved');
+  '{"status":"suppressed"}'::jsonb, 'brief: a name in openingLine is not saved');
 select is((select count(*)::int from public.session_briefs), 0, 'brief: nothing was stored');
 select is(
   public.save_session_brief('a1111111-0000-0000-0000-000000000002'::uuid, 7::bigint,

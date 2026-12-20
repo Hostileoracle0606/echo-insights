@@ -9,6 +9,7 @@ import 'package:lumen/models/conversation_mode.dart';
 import 'package:lumen/services/session_card_service.dart';
 
 import 'support/pseudonyms.dart';
+import 'support/test_sealer.dart';
 
 void main() {
   const notebookId = '8e03b8f4-4f20-4df3-8398-d854adc32b14';
@@ -23,6 +24,9 @@ void main() {
         headers: {'content-type': 'application/json'},
       );
 
+  late TestSealer sealer;
+  setUp(() async => sealer = await TestSealer.create());
+
   SessionCardService service(
     MockClientHandler handler, {
     SessionCardReader? readCard,
@@ -34,6 +38,7 @@ void main() {
         client: MockClient(handler),
         readCard: readCard,
         inputs: FixedInputs(),
+        sealer: sealer.sealer,
         pseudonyms: testPseudonyms(),
         rpc: rpc ??
             (fn, [__]) async => fn == 'get_card_status'
@@ -42,7 +47,9 @@ void main() {
                     'cardRevision': null,
                     'currentRevision': 7
                   }
-                : fail('no save expected'),
+                : fn == 'save_session_card_enc'
+                    ? {'status': 'saved', 'stored': true, 'sourceRevision': 7}
+                    : fail('no other save expected'),
         retryBaseDelay: Duration.zero,
       );
 
@@ -184,6 +191,7 @@ void main() {
       accessTokenProvider: () async => 'token',
       client: MockClient((_) async => fail('no request expected')),
       inputs: FixedInputs(),
+      sealer: sealer.sealer,
       pseudonyms: testPseudonyms(),
       rpc: (_, [__]) async => fail('no save expected'),
     );
@@ -194,6 +202,7 @@ void main() {
       accessTokenProvider: () async => null,
       client: MockClient((_) async => fail('no request expected')),
       inputs: FixedInputs(),
+      sealer: sealer.sealer,
       pseudonyms: testPseudonyms(),
       rpc: (_, [__]) async => fail('no save expected'),
     );
@@ -216,7 +225,7 @@ void main() {
       (_) async => fail('load never calls the runtime'),
       readCard: (id) async {
         requested.add(id);
-        return id == notebookId ? cardJson : null;
+        return id == notebookId ? {'card': cardJson} : null;
       },
     );
 
@@ -226,7 +235,7 @@ void main() {
     expect(requested, [notebookId, 'another-notebook']);
   });
 
-  test('draft posts a v2 draft to the close route, once, as the user',
+  test('draft posts a v3 draft to the close route, once, as the user',
       () async {
     final requests = <http.Request>[];
     final card = await service((request) async {
@@ -237,7 +246,7 @@ void main() {
     expect(requests, hasLength(1));
     expect(requests.single.url.path, '/v1/notebooks/$notebookId/close');
     final body = jsonDecode(requests.single.body) as Map;
-    expect(body['version'], 2);
+    expect(body['version'], 3);
     expect(body['draft'], isTrue);
     expect(
         requests.single.headers['authorization'], 'Bearer signed-user-token');
@@ -290,7 +299,7 @@ void main() {
           posts += 1;
           return json(200, {'status': 'ready', 'card': cardJson});
         },
-        readCard: (_) async => cardJson,
+        readCard: (_) async => {'card': cardJson},
         rpc: (fn, [_]) async =>
             {'status': 'present', 'cardRevision': 7, 'currentRevision': 7},
       ).close(notebookId);
@@ -307,12 +316,14 @@ void main() {
           stored = true;
           return json(200, {'status': 'ready', 'card': cardJson});
         },
-        readCard: (_) async => stored ? cardJson : null,
-        rpc: (fn, [_]) async => {
-          'status': stored ? 'present' : 'absent',
-          'cardRevision': stored ? 7 : null,
-          'currentRevision': 7,
-        },
+        readCard: (_) async => stored ? {'card': cardJson} : null,
+        rpc: (fn, [_]) async => fn == 'save_session_card_enc'
+            ? {'status': 'saved', 'stored': true, 'sourceRevision': 7}
+            : {
+                'status': stored ? 'present' : 'absent',
+                'cardRevision': stored ? 7 : null,
+                'currentRevision': 7,
+              },
       );
       final first = await cards.close(notebookId);
       final second = await cards.close(notebookId);
@@ -327,13 +338,15 @@ void main() {
           posts += 1;
           return json(200, {'status': 'ready', 'card': cardJson});
         },
-        readCard: (_) async => cardJson,
-        rpc: (fn, [_]) async => {
-          'status': 'present',
-          'cardRevision': 7,
-          'currentRevision': 7,
-          'draft': true,
-        },
+        readCard: (_) async => {'card': cardJson},
+        rpc: (fn, [_]) async => fn == 'save_session_card_enc'
+            ? {'status': 'saved', 'stored': true, 'sourceRevision': 7}
+            : {
+                'status': 'present',
+                'cardRevision': 7,
+                'currentRevision': 7,
+                'draft': true,
+              },
       ).close(notebookId);
       expect(posts, 1);
       expect(card, isNotNull);
@@ -346,7 +359,7 @@ void main() {
           posts += 1;
           return json(200, {'status': 'ready', 'card': cardJson});
         },
-        readCard: (_) async => cardJson,
+        readCard: (_) async => {'card': cardJson},
         rpc: (fn, [_]) async => {
           'status': 'present',
           'cardRevision': 7,
@@ -377,8 +390,10 @@ void main() {
           posts += 1;
           return json(200, {'status': 'ready', 'card': cardJson});
         },
-        readCard: (_) async => cardJson,
-        rpc: (fn, [_]) async => throw const SessionCardException('offline'),
+        readCard: (_) async => {'card': cardJson},
+        rpc: (fn, [_]) async => fn == 'save_session_card_enc'
+            ? {'status': 'saved', 'stored': true, 'sourceRevision': 7}
+            : throw const SessionCardException('offline'),
       ).close(notebookId);
       expect(posts, 1);
       expect(card, isNotNull);
@@ -390,7 +405,7 @@ void main() {
       final card = await service(
         (_) async =>
             json(200, {'status': 'ready', 'card': cardJson, 'saved': false}),
-        readCard: (_) async => cardJson,
+        readCard: (_) async => {'card': cardJson},
         rpc: (fn, [_]) async {
           saves.add(fn);
           return fn == 'get_card_status'
@@ -398,7 +413,7 @@ void main() {
               : {'status': 'rejected', 'code': 'keyReused'};
         },
       ).close(notebookId);
-      expect(saves, ['get_card_status', 'save_session_card']);
+      expect(saves, ['get_card_status', 'save_session_card_enc']);
       expect(card!.title, cardJson['title']);
     });
   });

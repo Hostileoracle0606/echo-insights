@@ -26,6 +26,9 @@ const handle = createMem0SearchHandler({
     },
   },
   authorizedUserId,
+  supabaseUrl: process.env.SUPABASE_URL,
+  publishableKey: process.env.SUPABASE_PUBLISHABLE_KEY,
+  fetchImpl: fetch,
 });
 
 export const handler = (event) => handle(event);

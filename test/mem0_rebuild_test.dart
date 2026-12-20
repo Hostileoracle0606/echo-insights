@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lumen/services/mem0_rebuild_service.dart';
 import 'package:lumen/services/pseudonym_service.dart' show PseudonymSwapFailed;
+import 'package:lumen/services/transcript_store.dart' show TurnSealer;
 
 class _Store implements Mem0RebuildStore {
   RebuildProgress? saved;
@@ -45,7 +46,55 @@ RebuildEntry _entry(int i, [String? text]) => RebuildEntry(
       spokenAt: DateTime.utc(2026, 1, 1).add(Duration(minutes: i)),
     );
 
+class _FakeTurnSealer implements TurnSealer {
+  final opened = <String>[];
+
+  @override
+  Future<Map<String, dynamic>> openTurnRow(
+      String notebookId, Map<String, dynamic> row) async {
+    opened.add('${row['turn_id']}');
+    return {'text': 'sealed words', 'contextText': null};
+  }
+
+  @override
+  Future<Map<String, dynamic>> sealTurnRow({
+    required String notebookId,
+    required String turnId,
+    required Map<String, dynamic> payload,
+  }) =>
+      throw UnimplementedError();
+}
+
 void main() {
+  group('rebuild rows under encryption (PR #62)', () {
+    Map<String, dynamic> row(String id, {int enc = 0, String text = 'plain'}) => {
+          'notebook_id': 'nb',
+          'turn_id': id,
+          'text': enc == 1 ? '' : text,
+          'context_text': null,
+          'spoken_at': '2026-12-01T10:00:00Z',
+          'enc_v': enc,
+          'payload': enc == 1 ? '\\x01' : null,
+        };
+
+    test('a sealed turn is opened on the phone, a plaintext one read as is',
+        () async {
+      final sealer = _FakeTurnSealer();
+      final sealed = await rebuildEntryFromRow(row('t1', enc: 1), sealer);
+      final plain = await rebuildEntryFromRow(row('t2'), sealer);
+      expect(sealed!.text, 'sealed words');
+      expect(sealed.entryId, 't1');
+      expect(plain!.text, 'plain');
+      expect(sealer.opened, ['t1']);
+    });
+
+    test('a sealed turn without the phone\'s key fails, never sends empty',
+        () async {
+      expect(() => rebuildEntryFromRow(row('t1', enc: 1), null),
+          throwsA(isA<StateError>()));
+    });
+  });
+
   final started = DateTime.utc(2026, 12, 11, 9);
   late _Store store;
   late List<List<Map<String, dynamic>>> sent;

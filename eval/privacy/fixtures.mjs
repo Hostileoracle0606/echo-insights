@@ -5,7 +5,7 @@
 // Parents before children; profiles is created by the signup trigger.
 export const SEED_ORDER = Object.freeze([
   'notebooks', 'entities', 'relations', 'journal_entries', 'conversation_turns', 'follow_ups',
-  'asked_questions', 'session_cards', 'session_briefs', 'entity_suppressions', 'suppression_keys',
+  'asked_questions', 'session_cards', 'session_briefs', 'entity_suppressions', 'suppression_keys', 'brief_name_hashes',
   'forget_erase_jobs', 'conversation_runtime_sessions', 'conversation_runtime_inbox',
   'notebook_commit_requests', 'entity_embeddings', 'retrieve_rate_limits',
   'memory_facts', 'memory_fact_corrections', 'conversation_state', 'memory_backfill_progress',
@@ -33,6 +33,7 @@ export function rowFor(table, { userId, notebookId, sessionId, marker, unique })
     session_briefs: { user_id: userId, source_revision: 1, brief: { note: marker }, audio: '\\x00', sample_rate: 24000 },
     entity_suppressions: { user_id: userId, entity_hash: `${marker}-${unique}`, kind: 'removed' },
     suppression_keys: { user_id: userId, key: `\\x${Buffer.from(unique).toString('hex')}` },
+    brief_name_hashes: { user_id: userId, name_hash: `${marker}-${unique}` },
     forget_erase_jobs: { user_id: userId, entity_hash: marker, hashes: [marker], max_words: 1 },
     conversation_runtime_sessions: { ...owned, id: uuidFrom(`session-${unique}`), device_id: uuidFrom(`device-${unique}`), mode: 'wiki' },
     conversation_runtime_inbox: { session_id: sessionId, sequence: 1 + (parseInt(Buffer.from(unique).toString('hex').slice(0, 6), 16) % 1_000_000), event_id: uuidFrom(`event-${unique}`), observation: { note: marker } },

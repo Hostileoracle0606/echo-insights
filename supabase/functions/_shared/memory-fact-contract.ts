@@ -18,7 +18,7 @@ export type MemoryFact = {
   provenance: typeof FACT_PROVENANCES[number];
   sourceNotebookId: string | null;
   sourceEntryId: string | null;
-  /** set: a total. increment: a change added to the last total (20261212000000). Absent on older rows. */
+  /** set: a total. increment: a change added to the last total (20261218100000). Absent on older rows. */
   change?: "set" | "increment";
 };
 

@@ -1,5 +1,5 @@
 -- pgTAP: a committed entry keeps the turn id it came from, and deleting it
--- queues a Mem0 erasure for that turn (20261214000000_journal_entry_turn_id.sql).
+-- queues a Mem0 erasure for that turn (20261218100300_journal_entry_turn_id.sql).
 -- Run: supabase test db
 create extension if not exists pgtap;
 

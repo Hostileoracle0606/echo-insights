@@ -172,6 +172,52 @@ void main() {
     });
   });
 
+  group('Mem0 under the phone\'s rules (PR #61/#62)', () {
+    const retrieval = MemoryRetrieval(
+        context: '## Facts\n- coins: 37', entityIds: [], quotes: []);
+
+    test('forgotten names are redacted and removed people dropped, after '
+        'names are restored', () async {
+      final r = await recallMemory(
+        query: 'q',
+        retrieve: () async => retrieval,
+        searchMem0: (_) async =>
+            '## Memory\n- P1 went hiking (said 2023-11-30)\n'
+            '- User called P2 about the shed (said 2023-12-01)\n'
+            '- User bought coins (said 2023-12-02)',
+        rehydrate: (t) async => t
+            .replaceAll('P1', 'Dana Whitfield')
+            .replaceAll('P2', 'Allotment Shed'),
+        redact: (t) => t.replaceAll('Dana Whitfield', 'someone'),
+        blocked: () => {'allotment-shed'},
+        enabled: true,
+      );
+      expect(
+          r.context,
+          '## Memory\n- someone went hiking (said 2023-11-30)\n'
+          '- User bought coins (said 2023-12-02)\n## Facts\n- coins: 37');
+    });
+
+    test('nothing left after the rules leaves Mem0 out', () async {
+      final r = await recallMemory(
+        query: 'q',
+        retrieve: () async => retrieval,
+        searchMem0: (_) async => '## Memory\n- Dana went out (said 2023-11-30)',
+        blocked: () => {'dana'},
+        enabled: true,
+      );
+      expect(identical(r, retrieval), isTrue);
+    });
+
+    test('mentionsAnySlug matches a run of words, not a part of one', () {
+      expect(mentionsAnySlug('met Dana Whitfield today', {'dana-whitfield'}),
+          isTrue);
+      expect(mentionsAnySlug('Dana went out', {'dana'}), isTrue);
+      expect(mentionsAnySlug('Danaë went out', {'dana'}), isFalse);
+      expect(mentionsAnySlug('nothing here', const {}), isFalse);
+    });
+  });
+
   group('increment facts', () {
     test('an increment renders as a change, not a total', () {
       final f = WorkingFact.tryFromJson({

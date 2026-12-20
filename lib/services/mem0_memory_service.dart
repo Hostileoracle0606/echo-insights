@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../logic/slugify.dart';
 import 'retrieve_memory_service.dart';
 
 /// Mem0 recall inside the live memory tool is off unless built with
@@ -63,6 +64,45 @@ String factsSection(String context) {
   return at < 0 ? '' : context.substring(at).split('\n## ').first;
 }
 
+/// True when [text] names one of [slugs]: any run of one to four words whose
+/// slug is in the set ("Dana Whitfield" → `dana-whitfield`, "Dana" → `dana`).
+bool mentionsAnySlug(String text, Set<String> slugs) {
+  if (slugs.isEmpty) return false;
+  final words = text
+      .split(RegExp(r"[^\p{L}\p{M}\p{N}'’-]+", unicode: true))
+      .where((w) => w.isNotEmpty)
+      .toList(growable: false);
+  for (var i = 0; i < words.length; i++) {
+    for (var n = 1; n <= 4 && i + n <= words.length; n++) {
+      final piece = words.sublist(i, i + n).join(' ');
+      if (!RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(piece)) continue;
+      if (slugs.contains(slugify(piece))) return true;
+    }
+  }
+  return false;
+}
+
+/// Mem0's memories (names restored) under the phone's rules, the same ones
+/// the graph's recall and the earlier-session view follow (PR #61/#62): a
+/// line that names a removed, suppressed or forgotten-this-run id is dropped
+/// whole, and every other line goes through the forgotten-list redactor.
+/// The search route has already run the database's redaction over the
+/// pseudonymized lines; this is the check after real names are back.
+String screenMem0Memories(
+  String memories, {
+  String Function(String text)? redact,
+  Set<String> blocked = const {},
+}) {
+  final out = <String>[];
+  for (final line in memories.split('\n')) {
+    if (line.trim().isEmpty) continue;
+    if (line.startsWith('- ') && mentionsAnySlug(line, blocked)) continue;
+    out.add(redact == null ? line : redact(line));
+  }
+  if (!out.any((line) => line.startsWith('- '))) return '';
+  return out.join('\n');
+}
+
 /// The live memory tool's recall. With [enabled] off it is exactly one
 /// retrieve-memory call. With it on, Mem0 and retrieve-memory run in
 /// parallel: Mem0's memories (names restored) then the facts section, with
@@ -73,6 +113,8 @@ Future<MemoryRetrieval> recallMemory({
   Future<String> Function(String query)? searchMem0,
   Future<String> Function(String text)? dehydrate,
   Future<String> Function(String text)? rehydrate,
+  String Function(String text)? redact,
+  Set<String> Function()? blocked,
   bool enabled = mem0RecallEnabled,
 }) async {
   if (!enabled || searchMem0 == null) return retrieve();
@@ -81,7 +123,10 @@ Future<MemoryRetrieval> recallMemory({
       final asked = dehydrate == null ? query : await dehydrate(query);
       final found = await searchMem0(asked);
       if (found.trim().isEmpty) return '';
-      return rehydrate == null ? found : await rehydrate(found);
+      final named = rehydrate == null ? found : await rehydrate(found);
+      // Read the rules after the wait: a Forget or Remove made meanwhile counts.
+      return screenMem0Memories(named,
+          redact: redact, blocked: blocked?.call() ?? const {});
     } catch (_) {
       return '';
     }

@@ -1,4 +1,4 @@
--- pgTAP tests for 20261213100000_increment_key_match.sql: an increment whose own key has no total
+-- pgTAP tests for 20261218100200_increment_key_match.sql: an increment whose own key has no total
 -- joins the user's one close total key (same last attribute word, compatible unit, close entity).
 -- Run: supabase test db.
 create extension if not exists pgtap;

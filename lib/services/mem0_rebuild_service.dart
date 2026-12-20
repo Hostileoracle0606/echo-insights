@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../logic/fact_records.dart' show isoWithOffset;
 import 'mem0_memory_service.dart' show mem0RecallEnabled;
 import 'pseudonym_service.dart' show PseudonymSwapFailed;
+import 'transcript_store.dart' show TurnSealer, openTurnIfSealed;
 
 /// MP-05/MP-07: Mem0 is written server-side, one turn at a time, but it can
 /// only be rebuilt from the device, which alone turns real names into
@@ -198,9 +199,18 @@ abstract interface class Mem0RebuildGateway {
 }
 
 class SupabaseMem0RebuildGateway implements Mem0RebuildGateway {
-  SupabaseMem0RebuildGateway(this._client);
+  /// [sealer] opens sealed turns (MVP conversation encryption, PR #62): the
+  /// server stores their words as ciphertext (`text` is ''), so they are
+  /// opened here, on the phone, with its own key, before the same forget
+  /// redaction and name swap as every other entry. Without one, a sealed turn
+  /// fails the batch (the cursor stays put) rather than being skipped: a
+  /// rebuild that silently left sealed turns out would complete with an
+  /// empty Mem0 store for an encrypted account.
+  SupabaseMem0RebuildGateway(this._client, {TurnSealer? sealer})
+      : _sealer = sealer;
 
   final SupabaseClient _client;
+  final TurnSealer? _sealer;
 
   @override
   Future<RebuildRequest?> latestRequest() async {
@@ -229,7 +239,7 @@ class SupabaseMem0RebuildGateway implements Mem0RebuildGateway {
       RebuildCursor? after, int limit) async {
     var query = _client
         .from('conversation_turns')
-        .select('notebook_id, turn_id, text, context_text, spoken_at')
+        .select('notebook_id, turn_id, text, context_text, spoken_at, enc_v, payload')
         .eq('speaker', 'user');
     if (after != null) {
       final at = after.spokenAt.toUtc().toIso8601String();
@@ -245,16 +255,30 @@ class SupabaseMem0RebuildGateway implements Mem0RebuildGateway {
         .limit(limit);
     return [
       for (final row in rows)
-        if (DateTime.tryParse('${row['spoken_at']}') case final at?)
-          RebuildEntry(
-            notebookId: row['notebook_id'] as String,
-            entryId: row['turn_id'] as String,
-            // context_text: the server's redaction of forgotten names.
-            text: (row['context_text'] as String?) ?? row['text'] as String,
-            spokenAt: at.toLocal(),
-          ),
+        if (await rebuildEntryFromRow(Map<String, dynamic>.from(row), _sealer)
+            case final entry?)
+          entry,
     ];
   }
+}
+
+/// One `conversation_turns` row as a rebuild entry, or null without a
+/// readable time. A sealed row (enc_v 1, `text` '') is opened with [sealer]
+/// first; without one it throws (see [SupabaseMem0RebuildGateway]).
+Future<RebuildEntry?> rebuildEntryFromRow(
+    Map<String, dynamic> raw, TurnSealer? sealer) async {
+  final notebookId = raw['notebook_id'] as String;
+  final row = await openTurnIfSealed(sealer, notebookId, raw);
+  final at = DateTime.tryParse('${row['spoken_at']}');
+  if (at == null) return null;
+  return RebuildEntry(
+    notebookId: notebookId,
+    entryId: row['turn_id'] as String,
+    // context_text: the redaction of forgotten names (the server's for a
+    // plaintext row; the sealed payload's own for a sealed one).
+    text: (row['context_text'] as String?) ?? (row['text'] as String? ?? ''),
+    spokenAt: at.toLocal(),
+  );
 }
 
 /// A backfill the server refused for good (not signed in, no access).

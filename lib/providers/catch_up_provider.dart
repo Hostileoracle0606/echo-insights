@@ -5,11 +5,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../services/catch_up_service.dart';
 import '../services/headless_turn_finisher.dart';
+import '../services/user_graph_service.dart';
 import '../services/unfinished_work_service.dart';
 import 'forget_redactor_provider.dart';
 import 'journal_provider.dart';
 import 'notebooks_provider.dart';
 import 'opening_prep_provider.dart';
+import 'key_manager_provider.dart' show sealedHasPendingProvider;
 import 'supabase_provider.dart';
 import 'transcript_erase_provider.dart';
 
@@ -97,6 +99,9 @@ final catchUpRunnerFactoryProvider = Provider<CatchUpRunnerFactory>((ref) {
             ),
         redaction: TurnRedaction.of(ref.read(forgetRedactorProvider)),
         saveTranscript: ref.read(transcriptStoreProvider).save,
+        hasPendingSealed: ref.read(sealedHasPendingProvider),
+        // LM-130: earlier-session entities and relations for the merge.
+        loadEarlier: () => ref.read(userGraphServiceProvider).load(),
       ).finishNotebook,
       // close() asks get_card_status first; null is a 422/501 answer.
       closeCard: (notebookId) async =>

@@ -14,7 +14,7 @@ weakening Lumen's privacy guarantees (pseudonymized model input, forget, deletio
 | Piece | Where | State |
 |---|---|---|
 | Facts with history and dates in v2 recall; fact text in entity embeddings; bare entities dropped | `supabase/functions/retrieve-memory`, `embed-entities` | Tested, not deployed |
-| Fact increments as an event log (`change` column, computed current value) | `supabase/migrations/20261212000000_memory_fact_increments.sql`, extractor prompt, `fact-answers.ts`, contract | Tested, local DB only |
+| Fact increments as an event log (`change` column, computed current value) | `supabase/migrations/20261218100000_memory_fact_increments.sql`, extractor prompt, `fact-answers.ts`, contract | Tested, local DB only |
 | Mem0 shadow write from extraction; Mem0 search handler | `infra/lambda/extract-graph/mem0.mjs`, `core.mjs` | Tested with a fake; wired only into `eval/ios/server.ts` |
 | iOS memory tool joining Mem0 + computed facts | `test/eval/ios_longmemeval_test.dart` only | Not in the app |
 
@@ -36,7 +36,7 @@ real user's text goes into Mem0 until forget and deletion cover it.
 
 ## MP-01 — Deploy facts in recall and fact increments
 
-**Scope.** Apply `20261212000000_memory_fact_increments.sql` to staging, then production. Deploy
+**Scope.** Apply `20261218100000_memory_fact_increments.sql` to staging, then production. Deploy
 `retrieve-memory` (facts section in v2 user-scope recall, increment-aware versions) and
 `embed-entities` (current facts in the embedded text). Deploy the extract-graph prompt and
 sanitizer change (`change: "increment"`).
@@ -109,7 +109,7 @@ out of step. No change was made to `delete-account`.
 | Export | `export_my_data` | `exportUser` |
 
 Decision: a durable queue, drained by the Lambda, not a call from the device.
-1. A new table `public.mem0_erasures` (migration `20261213000000_mem0_privacy.sql`, not written yet) with
+1. A new table `public.mem0_erasures` (migration `20261218100100_mem0_privacy.sql`, not written yet) with
    `id`, `kind` (`user` | `notebook` | `entry` | `person`), `user_id`, `notebook_id`, `entry_id`, `names text[]`,
    `created_at`, `attempts`, `done_at`. The RPCs above and the `on_auth_user_deleted` trigger insert a row in
    the same transaction as the change, so a request is never lost and never exists without its cause.
@@ -187,7 +187,7 @@ to iOS so near-duplicate entities aren't created in the first place.
 **Acceptance.** The coins case answers 38. No increment is ever attached across different
 units or to an unrelated entity (database tests for the ambiguous cases).
 
-**Implementation notes.** `20261213100000_increment_key_match.sql`: `record_memory_facts` asks
+**Implementation notes.** `20261218100200_increment_key_match.sql`: `record_memory_facts` asks
 `_increment_join_target` where an increment belongs when its own key has no confirmed total. A
 candidate is the same user's live confirmed numeric `set` key whose attribute ends in the same word
 (`count` ~ `coin count`, plural `s` ignored), whose unit is equal ignoring case or missing on either
@@ -227,7 +227,15 @@ added at most once, the backfill can be cancelled, and forgotten people are neve
 v2 recall takes over immediately.
 
 ### Entry deletion → Mem0 (decided 2026-12-12: link entries to turns)
-`journal_entries.turn_id` (migration 20261214000000) is set by the commit from `entry.turnId`, which the app now sends. Deleting an entry queues an `entry` erasure targeting its turn id, which matches the `entryId` tag Mem0 memories carry. Entries committed before this column existed have no turn id; their erasure targets the entry id and finds nothing, so their Mem0 memories go only on a notebook delete, account deletion or rebuild. Tests: `supabase/tests/database/journal_entry_turn_id_test.sql`.
+`journal_entries.turn_id` (migration 20261218100300) is set by the commit from `entry.turnId`, which the app now sends. Deleting an entry queues an `entry` erasure targeting its turn id, which matches the `entryId` tag Mem0 memories carry. Entries committed before this column existed have no turn id; their erasure targets the entry id and finds nothing, so their Mem0 memories go only on a notebook delete, account deletion or rebuild. Tests: `supabase/tests/database/journal_entry_turn_id_test.sql`.
 
 ### Mem0 schema and role (MP-02, 2026-12-19)
 Migration 20261219000000 creates the `mem0` schema and a `mem0_app` role (no login yet) whose search path starts with `mem0`, so mem0ai's unqualified tables land there, not in `public`. The role can't read Lumen's tables, and the API roles can't reach `mem0`. When the owner sets the `mem0-db-connection` secret: `alter role mem0_app with login password '…'` and use that user in the connection string. Tests: `supabase/tests/database/mem0_schema_role_test.sql`.
+
+### Mem0 under MVP conversation encryption (merge of main #63, 2026-12-19)
+The Mem0 migrations were renumbered to follow main's latest (`20261218000200`): `20261218100000`..`20261218100300`, then `20261219000000`. `20261219100000_mem0_under_encryption.sql` adapts them to sealed conversations:
+- A sealed turn (`applyTurnSealed`) keeps `entry.turnId` on its ciphertext entry (wrapper around `_commit_apply_turn_sealed`; the body from main runs unchanged), so an entry delete still reaches that turn's Mem0 memories. The sealed path's placeholder entry no longer queues an erasure.
+- Every forget queues the `person` erasure, including a repeat (the phone's unfinished-Forget re-run), since a turn may have reached Mem0 in between.
+- `mem0_recall_blocked()`: `/v1/memory/search` answers nothing while a `person` or `user` erasure is open, and runs every line through `redact_suppressed_text` (removed and forgotten), fail-closed. The Mem0 routes call only `redact_forgotten_text`, `redact_suppressed_text` and `mem0_recall_blocked`, as the user (`mem0-redact.mjs`). The extraction handler still makes no database call; Mem0 writes go through the `mem0_app` role.
+- The phone opens sealed turns itself for a rebuild (`rebuildEntryFromRow`), and screens Mem0's lines after names are restored: forgotten names redacted, a line naming a removed or blocked id dropped (`screenMem0Memories`).
+- Remove does not erase stored Mem0 notes; it is applied when they are read (route and phone). See the merge report for the open decision.

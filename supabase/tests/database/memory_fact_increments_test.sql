@@ -1,4 +1,4 @@
--- pgTAP tests for increments as an event log (20261212000000_memory_fact_increments.sql):
+-- pgTAP tests for increments as an event log (20261218100000_memory_fact_increments.sql):
 -- "one more coin" is stored as a change, and the current value is the last total plus the
 -- changes after it. A stated total starts over. Run: supabase test db.
 create extension if not exists pgtap;

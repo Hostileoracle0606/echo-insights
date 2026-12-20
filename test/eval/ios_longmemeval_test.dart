@@ -175,6 +175,7 @@ void main() {
                     (await commits.getNotebookSnapshot(notebookId))?.state ??
                         prepared.next;
                 final rows = factRecords(patch,
+                    state: state,
                     suppressed: outcome.suppressedIds.toSet());
                 if (rows.isNotEmpty && outcome.entryId != null) {
                   await facts.recordFacts(

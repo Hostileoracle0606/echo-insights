@@ -2,11 +2,15 @@
 // two can be compared on the same turns (eval/ios). Mem0 keeps each change as its own dated sentence and
 // lets the answering model pick, which scored 12/17 on LongMemEval updates against Lumen's 8/17.
 //
-// Privacy: Mem0 only ever sees what the extractor sees: the app's pseudonymized turn, after the
-// database's forget redaction (LM-63). Its rows are keyed by the authorizer's user id.
+// Privacy: Mem0 only ever sees what the extractor sees: the app's pseudonymized turn, forget-redacted on
+// the phone (LM-94; the backfill route also runs the database's redact_forgotten_text). Its rows are keyed
+// by the authorizer's user id.
 //
 // `memory` is a mem0ai/oss Memory (or anything with its add/search/deleteAll), injected so this file has
 // no dependency of its own; createMem0FromConfig builds the real one.
+
+import { bearerAuthorization } from "./core.mjs";
+import { callReadOnly, redactTexts } from "./mem0-redact.mjs";
 
 const MAX_TEXT = 4000;
 
@@ -184,12 +188,23 @@ export async function createMem0FromConfig({ geminiKey, connectionString, collec
 /**
  * POST /v1/memory/search { query } → the user's Mem0 memories for it, as retrieve-memory's v2 reply
  * ({ context, quotes }). Behind the same authorizer as extraction.
+ *
+ * Removed and forgotten people never come back through it (PR #60's rule, applied to Mem0), checked as
+ * the user through the read-only functions in mem0-redact.mjs, fail-closed:
+ *  - while a forget or an account erasure of the user's Mem0 store is queued or running
+ *    (mem0_recall_blocked), the reply is empty: the notes may still hold the person;
+ *  - every returned line goes through redact_suppressed_text (removed and forgotten names → "someone").
+ *    Mem0 notes hold stand-ins, which the database cannot match; the phone redacts again after it
+ *    restores real names (mem0_memory_service.dart). This catches a name that reached Mem0 unswapped.
+ * Any failure of either check answers 503 (the app then uses the graph's recall alone).
  */
-export function createMem0SearchHandler({ mem0, authorizedUserId }) {
+export function createMem0SearchHandler({ mem0, authorizedUserId, supabaseUrl, publishableKey, fetchImpl }) {
   return async (event) => {
     const userId = authorizedUserId(event);
     const reply = (statusCode, body) => ({ statusCode, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     if (!userId) return reply(401, { error: "unauthorized" });
+    const authorization = bearerAuthorization(event?.headers);
+    if (!authorization) return reply(401, { error: "unauthorized" });
     let query;
     try {
       query = JSON.parse(event?.body ?? "{}").query;
@@ -197,8 +212,22 @@ export function createMem0SearchHandler({ mem0, authorizedUserId }) {
       return reply(400, { error: "invalidRequest" });
     }
     if (typeof query !== "string") return reply(400, { error: "invalidRequest" });
+    if (!supabaseUrl || !publishableKey || typeof fetchImpl !== "function") {
+      return reply(503, { status: "rejected", code: "providerUnavailable" });
+    }
+    const db = { supabaseUrl, publishableKey, authorization, fetchImpl };
     try {
-      return reply(200, await mem0.search({ userId, query }));
+      const blocked = await callReadOnly({ ...db, name: "mem0_recall_blocked", body: {} });
+      if (blocked !== false) {
+        if (blocked === true) return reply(200, { context: "", quotes: [] });
+        throw new Error("mem0_recall_blocked malformed");
+      }
+      const found = await mem0.search({ userId, query });
+      const lines = String(found?.context ?? "").split("\n");
+      const memories = lines.filter((line) => line.startsWith("- "));
+      if (memories.length === 0) return reply(200, { context: "", quotes: [] });
+      const clean = await redactTexts({ ...db, texts: memories, rpc: "redact_suppressed_text" });
+      return reply(200, { context: `## Memory\n${clean.join("\n")}`, quotes: [] });
     } catch {
       return reply(503, { status: "rejected", code: "providerUnavailable" });
     }

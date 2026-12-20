@@ -1,16 +1,18 @@
+// LM-93: close-session under encryption. The Lambda takes the app's text from
+// the request, calls Gemini, and returns plain card text. It writes nothing to
+// the database and reads no turns, entities, cards or briefs from it.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-import { createCloseSessionHandler } from "../lambda/close-session/core.mjs";
-import { redactTurns } from "../lambda/close-session/redact.mjs";
+import { createCloseSessionHandler, supabaseClient } from "../lambda/close-session/core.mjs";
 import { justTalkPrompt, writeSessionCardFunction } from "../lambda/close-session/prompts.mjs";
 import {
   buildTranscript,
   cleanText,
   justTalkFromModel,
   limits,
-  rememberCandidates,
   validateQuotes,
 } from "../lambda/close-session/validate.mjs";
 import { validate } from "./support/json-schema.mjs";
@@ -32,31 +34,59 @@ const status = (code, body = {}) => ({
   json: async () => body,
 });
 
-function requestEvent(overrides = {}) {
+const keyOf = (id) => createHash("sha256").update(`${notebookId}:${id}`).digest("hex");
+
+// The names the app sends are stand-ins: Maya is "Anika" on the wire.
+const standIn = { maya: "Anika", project_atlas: "Project Atlas", running: "running" };
+const appTurns = fixture.turns.map((turn) => ({
+  speaker: turn.speaker,
+  text: turn.text.replaceAll("Maya", "Anika"),
+  spokenAt: turn.spoken_at,
+}));
+const appCandidates = [
+  { key: keyOf("maya"), name: "Anika", type: "person", isNew: false },
+  { key: keyOf("project_atlas"), name: "Project Atlas", type: "project", isNew: false },
+  { key: keyOf("running"), name: "running", type: "activity", isNew: true },
+];
+const v3Body = (overrides = {}) => ({
+  version: 3,
+  turns: appTurns,
+  candidates: appCandidates,
+  sourceRevision: 7,
+  ...overrides,
+});
+
+function requestEvent(body = v3Body(), overrides = {}) {
   return {
     headers: { authorization: "Bearer signed-user-token" },
     pathParameters: { notebookId },
     requestContext: { authorizer: { lambda: { userId: "user-123" } } },
-    body: null,
+    body: body === null ? null : JSON.stringify(body),
     ...overrides,
   };
 }
 
+// The model sees aliases e1, e2, e3; the fixture's args name entities by id.
+const modelArgs = {
+  ...clone(fixture.modelArgs),
+  entityNotes: [
+    { entityId: "e1", note: "Moving to Brooklyn next month; you're helping her pack." },
+    { entityId: "e2", note: "Demo on Thursday; the data pipeline is what's left." },
+    { entityId: "e3", note: "You want your Sunday runs back after the demo." },
+  ],
+};
+
 /**
- * A fake Supabase + Gemini behind one fetch. Every override is a function of
- * the parsed request so tests can change one table and keep the rest.
+ * A fake Supabase + Gemini behind one fetch. EVERY database request is
+ * recorded in state.db; the card tests assert on it.
  */
 function world(overrides = {}) {
   const state = {
     notebook: clone(fixture.notebook),
-    storedCard: null,
-    snapshot: clone(fixture.snapshot),
-    turns: clone(fixture.turns),
-    userEntities: clone(fixture.userEntities),
-    modelArgs: clone(fixture.modelArgs),
+    modelArgs: clone(modelArgs),
     calls: [],
+    db: [],
     providerBodies: [],
-    saves: [],
     logs: [],
     credentialReads: 0,
     ...overrides.state,
@@ -78,32 +108,17 @@ function world(overrides = {}) {
         ],
       });
     }
+    state.db.push({ method: init.method ?? "GET", path: url.pathname, query: url.search });
     const path = url.pathname;
     if (overrides[path]) return overrides[path](call, state);
     if (path === "/rest/v1/notebooks") return ok(state.notebook ? [state.notebook] : []);
-    if (path === "/rest/v1/session_cards") return ok(state.storedCard ? [state.storedCard] : []);
-    if (path === "/rest/v1/rpc/redact_forgotten_text") {
-      state.redactions ??= [];
-      state.redactions.push(call);
-      return ok(redactWith(state.forgotten ?? [], call.body.p_text));
+    // The card's input is redacted for removed and forgotten names (as the
+    // brief's is), fail-closed.
+    if (path === "/rest/v1/rpc/redact_suppressed_text" && init.method === "POST") {
+      state.redactions = [...(state.redactions ?? []), call.body.p_text];
+      return ok((state.suppressed ?? []).reduce((t, n) => t.replaceAll(n, "someone"), call.body.p_text));
     }
-    if (path === "/rest/v1/rpc/get_notebook_snapshot") return ok(state.snapshot);
-    if (path === "/rest/v1/conversation_turns") {
-      return ok([...state.turns].sort((a, b) => b.spoken_at.localeCompare(a.spoken_at)));
-    }
-    if (path === "/rest/v1/user_entities") return ok(state.userEntities);
-    if (path === "/rest/v1/rpc/save_session_card") {
-      state.saves.push(call.body);
-      const tooOld = call.body.p_draft
-        ? call.body.p_source_revision > state.notebook.revision
-        : call.body.p_source_revision !== state.notebook.revision;
-      if (tooOld) {
-        return ok({ status: "stale", currentRevision: state.notebook.revision });
-      }
-      state.storedCard = { source_revision: call.body.p_source_revision, card: call.body.p_card };
-      return ok({ status: "saved", card: call.body.p_card });
-    }
-    throw new Error(`unexpected request ${url}`);
+    throw new Error(`unexpected database request ${init.method ?? "GET"} ${url}`);
   };
   const handle = createCloseSessionHandler({
     supabaseUrl: "https://example.supabase.co",
@@ -121,404 +136,340 @@ function world(overrides = {}) {
   return { state, handle };
 }
 
-/** Stand-in for redact_forgotten_text: replaces each forgotten name. */
-function redactWith(forgotten, text) {
-  return forgotten.reduce((out, name) => out.replaceAll(name, "someone"), text);
-}
-
 const parse = (response) => JSON.parse(response.body);
 
 // ── authentication and visibility ────────────────────────────────────────
 
 test("401 without the authorizer's user or a bearer token", async () => {
   const { state, handle } = world();
-  const noUser = await handle(requestEvent({ requestContext: {} }));
-  const noBearer = await handle(requestEvent({ headers: {} }));
+  const noUser = await handle(requestEvent(v3Body(), { requestContext: {} }));
+  const noBearer = await handle(requestEvent(v3Body(), { headers: {} }));
   assert.equal(noUser.statusCode, 401);
   assert.equal(noBearer.statusCode, 401);
   assert.equal(state.calls.length, 0);
 });
 
 test("400 for a malformed notebook id", async () => {
-  const { handle } = world();
-  const response = await handle(requestEvent({ pathParameters: { notebookId: "nope" } }));
+  const { state, handle } = world();
+  const response = await handle(requestEvent(v3Body(), { pathParameters: { notebookId: "nope" } }));
   assert.equal(response.statusCode, 400);
+  assert.equal(state.calls.length, 0);
 });
 
 test("404 when RLS hides the notebook", async () => {
   const { state, handle } = world({ state: { notebook: null } });
   const response = await handle(requestEvent());
   assert.equal(response.statusCode, 404);
-  assert.deepEqual(parse(response), { status: "rejected", code: "notFound" });
   assert.equal(state.providerBodies.length, 0);
 });
 
-test("every Supabase call is made as the user, never with a service key", async () => {
+test("the database requests are the notebook read and the redaction, made as the user", async () => {
   const { state, handle } = world();
   await handle(requestEvent());
-  const supabaseCalls = state.calls.filter((call) => call.url.hostname === "example.supabase.co");
-  assert.ok(supabaseCalls.length >= 5);
-  for (const call of supabaseCalls) {
+  const db = state.calls.filter((call) => call.url.hostname === "example.supabase.co");
+  assert.deepEqual(db.map((call) => call.url.pathname), [
+    "/rest/v1/notebooks",
+    "/rest/v1/rpc/redact_suppressed_text",
+  ]);
+  for (const call of db) {
     assert.equal(call.init.headers.authorization, "Bearer signed-user-token");
     assert.equal(call.init.headers.apikey, "public-test-key");
+    assert.equal(JSON.stringify(call.init.headers).includes("service"), false);
   }
 });
 
 test("a REST 401 means the user's token is no longer valid", async () => {
   const { handle } = world({ "/rest/v1/notebooks": () => status(401) });
-  assert.equal((await handle(requestEvent())).statusCode, 401);
+  const response = await handle(requestEvent());
+  assert.equal(response.statusCode, 401);
 });
 
-// ── the early return ─────────────────────────────────────────────────────
+// ── LM-93: the Lambda writes nothing and reads no text ───────────────────
 
-test("a stored card at the notebook's revision returns without a model call", async () => {
-  const stored = { version: 1, notebookId, sourceRevision: 7, title: "Stored" };
-  const { state, handle } = world({ state: { storedCard: { source_revision: 7, card: stored } } });
+test("a close writes nothing to the database and calls no save or snapshot function", async () => {
+  const { state, handle } = world();
   const response = await handle(requestEvent());
   assert.equal(response.statusCode, 200);
-  assert.deepEqual(parse(response), { status: "ready", card: stored });
-  assert.equal(state.providerBodies.length, 0);
-  assert.equal(state.credentialReads, 0);
-  assert.equal(state.saves.length, 0);
+  assert.deepEqual(
+    state.db.map((entry) => `${entry.method} ${entry.path}`),
+    ["GET /rest/v1/notebooks", "POST /rest/v1/rpc/redact_suppressed_text"],
+    "only the notebook read and the read-only redaction",
+  );
+  const selected = new URLSearchParams(state.db[0].query).get("select").split(",");
+  assert.deepEqual(selected.sort(), ["conversation_mode", "id", "revision", "transcript_forgotten_at"]);
 });
 
-test("calling it twice returns the same card and saves once", async () => {
+test("a draft close writes nothing either", async () => {
   const { state, handle } = world();
-  const first = parse(await handle(requestEvent()));
-  const second = parse(await handle(requestEvent()));
-  assert.deepEqual(second, first);
-  assert.equal(state.providerBodies.length, 1);
-  assert.equal(state.saves.length, 1);
+  const response = await handle(requestEvent(v3Body({ draft: true })));
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(
+    state.db.map((entry) => `${entry.method} ${entry.path}`),
+    ["GET /rest/v1/notebooks", "POST /rest/v1/rpc/redact_suppressed_text"],
+  );
 });
 
-test("a stored card from an older revision is regenerated", async () => {
-  const { state, handle } = world({
-    state: { storedCard: { source_revision: 5, card: { title: "Old" } } },
-  });
-  const response = await handle(requestEvent());
-  assert.equal(parse(response).card.sourceRevision, 7);
-  assert.equal(state.providerBodies.length, 1);
-});
+// ── PR #60 for the card: removed and forgotten names never reach the model ──
 
-test("a second close of the same revision makes no model call (the stored card is read first)", async () => {
+test("the turns and candidate names go through one redact_suppressed_text call", async () => {
   const { state, handle } = world();
   await handle(requestEvent());
-  assert.equal(state.providerBodies.length, 1);
-  const before = state.providerBodies.length;
-  const again = await handle(requestEvent());
-  assert.equal(again.statusCode, 200);
-  assert.equal(state.providerBodies.length, before);
-  assert.equal(state.saves.length, 1);
-  // Asked as the user, through the stored-card read; never a service key.
-  assert.equal(state.credentialReads, 1);
+  assert.equal(state.redactions.length, 1);
+  const sent = state.redactions[0];
+  assert.ok(sent.includes(appTurns.find((t) => t.speaker === "user").text));
+  for (const item of appCandidates) assert.ok(sent.includes(item.name));
 });
 
-test("a save refused as keyReused is already done: the stored card is returned", async () => {
-  const stored = { version: 1, notebookId, sourceRevision: 7, title: "Stored first" };
-  let reads = 0;
-  const { state, handle } = world({
-    // Nothing stored at the first read; another close lands before our save.
-    "/rest/v1/session_cards": () => {
-      reads += 1;
-      return ok(reads === 1 ? [] : [{ source_revision: 7, card: stored }]);
-    },
-    "/rest/v1/rpc/save_session_card": () => ok({ status: "rejected", code: "keyReused" }),
-  });
+test("a suppressed name is redacted from the transcript and its candidate is not offered", async () => {
+  const { state, handle } = world({ state: { suppressed: ["Project Atlas"] } });
   const response = await handle(requestEvent());
   assert.equal(response.statusCode, 200);
-  assert.deepEqual(parse(response), { status: "ready", card: stored });
-  assert.equal(state.providerBodies.length, 1);
+  const message = JSON.stringify(state.providerBodies[0].contents);
+  assert.equal(message.includes("Project Atlas"), false, "a suppressed name reached the model");
+  assert.ok(message.includes("Anika"), "an unrelated name still appears");
+  const remembered = parse(response).card.remember.map((item) => item.name);
+  assert.equal(remembered.includes("Project Atlas"), false);
+  assert.equal(remembered.includes("someone"), false);
 });
 
-test("a stored draft at the current revision does not satisfy a final close", async () => {
-  const draft = { version: 1, notebookId, sourceRevision: 7, title: "Draft" };
-  const { state, handle } = world({
-    state: { storedCard: { source_revision: 7, card: draft, is_draft: true } },
-  });
-  const response = await handle(requestEvent());
-  assert.equal(response.statusCode, 200);
-  assert.equal(state.providerBodies.length, 1);
-  assert.equal(state.saves.length, 1);
-  assert.equal(state.saves[0].p_draft, undefined);
-});
-
-test("a stored draft does satisfy a draft request", async () => {
-  const draft = { version: 1, notebookId, sourceRevision: 7, title: "Draft" };
-  const { state, handle } = world({
-    state: { storedCard: { source_revision: 7, card: draft, is_draft: true } },
-  });
-  const response = await handle(
-    requestEvent({ body: JSON.stringify({ draft: true }) }),
-  );
-  assert.equal(response.statusCode, 200);
-  assert.equal(state.providerBodies.length, 0);
-});
-
-// ── dispatch ─────────────────────────────────────────────────────────────
-
-for (const mode of ["weekly_debrief", "session_prep", "first_session", "what_landed"]) {
-  test(`${mode} returns 501 until LM-36`, async () => {
-    const { state, handle } = world({
-      state: { notebook: { ...fixture.notebook, conversation_mode: mode } },
-    });
+test("if the card's redaction fails, or answers malformed, the model is never called", async () => {
+  for (const answer of [() => status(500), () => ok({ not: "text" }), () => ok("one part only")]) {
+    const { state, handle } = world({ "/rest/v1/rpc/redact_suppressed_text": answer });
     const response = await handle(requestEvent());
-    assert.equal(response.statusCode, 501);
-    assert.deepEqual(parse(response), { status: "rejected", code: "notImplemented" });
+    assert.equal(response.statusCode, 503);
     assert.equal(state.providerBodies.length, 0);
+  }
+});
+
+test("the database client has no way to write", async () => {
+  const seen = [];
+  const db = supabaseClient({
+    supabaseUrl: "https://example.supabase.co",
+    publishableKey: "k",
+    authorization: "Bearer t",
+    fetchImpl: async (url, init) => {
+      seen.push(`${init.method} ${new URL(String(url)).pathname}`);
+      return ok("x");
+    },
   });
-}
+  // select, plus rpc limited to the read-only (STABLE) redact_suppressed_text
+  // the card and the brief run over the app's text (PR #60).
+  assert.deepEqual(Object.keys(db), ["select", "rpc"]);
+  await db.select("notebooks", { id: "eq.1" });
+  await db.rpc("redact_suppressed_text", { p_text: "x" });
+  for (const name of ["save_session_brief", "save_session_card", "commit_notebook", "forget_entity", "redact_forgotten_text"]) {
+    assert.throws(() => db.rpc(name, {}), /not allowed/);
+  }
+  assert.deepEqual(seen, ["GET /rest/v1/notebooks", "POST /rest/v1/rpc/redact_suppressed_text"]);
+});
 
-// ── the Just talk card ───────────────────────────────────────────────────
+test("the turns come from the request body: the transcript is never read from the database", async () => {
+  const { state, handle } = world();
+  await handle(requestEvent());
+  assert.equal(state.db.some((entry) => entry.path.includes("conversation_turns")), false);
+  const message = state.providerBodies[0].contents[0].parts[0].text;
+  assert.match(message, /Anika is moving to Brooklyn next month/);
+  assert.doesNotMatch(message, /Maya/);
+});
 
-test("a Just talk close saves and returns a card that satisfies the contract", async () => {
+test("the card text goes back in the response, not into the database", async () => {
   const { state, handle } = world();
   const response = await handle(requestEvent());
-  assert.equal(response.statusCode, 200);
   const { status: outcome, card } = parse(response);
   assert.equal(outcome, "ready");
-  assert.deepEqual(validate(schema, card), []);
-  assert.equal(card.conversationMode, "just_talk");
-  assert.equal(card.sourceRevision, 7);
-  assert.equal(card.generatedAt, "2026-10-23T21:05:00.000Z");
   assert.equal(card.title, "Maya's move and a slower week", "quotes and the period stripped");
-  assert.equal(card.notes.length, 3);
-
-  const [save] = state.saves;
-  assert.equal(save.p_notebook_id, notebookId);
-  assert.equal(save.p_source_revision, 7);
-  assert.equal(save.p_title, card.title);
-  assert.equal(save.p_summary, card.summary);
-  assert.deepEqual(save.p_card, card);
+  assert.equal(state.db.every((entry) => entry.method === "GET" || entry.path === "/rest/v1/rpc/redact_suppressed_text"), true);
 });
 
-test("the model is asked once, with the function forced and no randomness", async () => {
+test("a close in the old shapes (no version, version 2) is refused: they read the database and saved plaintext", async () => {
+  for (const body of [null, {}, { draft: true }, { ...v3Body(), version: 2 }, { ...v3Body(), version: 1 }]) {
+    const { state, handle } = world();
+    const response = await handle(requestEvent(body));
+    assert.equal(response.statusCode, 400, JSON.stringify(body));
+    assert.deepEqual(parse(response), { status: "rejected", code: "invalidRequest" });
+    assert.equal(state.calls.length, 0);
+  }
+});
+
+test("malformed v3 bodies are 400s before any call", async () => {
+  const bad = [
+    v3Body({ turns: [] }),
+    v3Body({ turns: [{ speaker: "robot", text: "x" }] }),
+    v3Body({ turns: [{ speaker: "user", text: "" }] }),
+    v3Body({ turns: [{ speaker: "user", text: "x".repeat(25_001) }] }),
+    v3Body({ candidates: [{ key: "not-a-hash", name: "A" }] }),
+    v3Body({ candidates: [appCandidates[0], appCandidates[0]] }),
+    v3Body({ sourceRevision: undefined }),
+    v3Body({ sourceRevision: -1 }),
+    v3Body({ sourceRevision: "7" }),
+    v3Body({ draft: "yes" }),
+  ];
+  for (const body of bad) {
+    const { state, handle } = world();
+    const response = await handle(requestEvent(body));
+    assert.equal(response.statusCode, 400, JSON.stringify(body).slice(0, 80));
+    assert.equal(state.calls.length, 0);
+  }
+});
+
+test("a base64-encoded body is read", async () => {
+  const { handle } = world();
+  const response = await handle(
+    requestEvent(null, {
+      body: Buffer.from(JSON.stringify(v3Body())).toString("base64"),
+      isBase64Encoded: true,
+    }),
+  );
+  assert.equal(response.statusCode, 200);
+});
+
+// ── the card ─────────────────────────────────────────────────────────────
+
+test("a Just talk close returns a card that satisfies the contract", async () => {
+  const { handle } = world();
+  const response = await handle(requestEvent());
+  assert.equal(response.statusCode, 200);
+  const { card } = parse(response);
+  assert.deepEqual(validate(schema, card), []);
+  assert.equal(card.conversationMode, "just_talk");
+  assert.equal(card.notebookId, notebookId);
+  assert.equal(card.sourceRevision, 7);
+  assert.equal(card.generatedAt, "2026-10-23T21:05:00.000Z");
+  assert.equal(card.notes.length, 3);
+});
+
+test("the remember list is named by the app's key and carries the app's stand-in names", async () => {
+  const { handle } = world();
+  const { card } = parse(await handle(requestEvent()));
+  assert.deepEqual(
+    card.remember.map((item) => [item.entityId, item.name, item.type, item.isNew]),
+    [
+      [keyOf("maya"), "Anika", "person", false],
+      [keyOf("project_atlas"), "Project Atlas", "project", false],
+      [keyOf("running"), "running", "activity", true],
+    ],
+  );
+  assert.equal(card.remember[0].note, "Moving to Brooklyn next month; you're helping her pack.");
+});
+
+test("the model is asked once, with the function forced, no randomness and aliases for the entities", async () => {
   const { state, handle } = world();
   await handle(requestEvent());
+  assert.equal(state.providerBodies.length, 1);
   const [body] = state.providerBodies;
   const geminiCall = state.calls.find(
     (call) => call.url.hostname === "generativelanguage.googleapis.com",
   );
   assert.match(geminiCall.url.pathname, /gemini-2\.5-flash:generateContent$/);
   assert.equal(geminiCall.init.headers["x-goog-api-key"], "permanent-test-key");
-  assert.equal(body.system_instruction.parts[0].text, justTalkPrompt);
-  assert.deepEqual(body.tool_config.function_calling_config, {
-    mode: "ANY",
-    allowed_function_names: ["write_session_card"],
-  });
-  assert.deepEqual(body.generationConfig, {
-    temperature: 0,
-    thinkingConfig: { thinkingBudget: 0 },
-  });
+  assert.equal(body.generationConfig.temperature, 0);
+  assert.deepEqual(body.tool_config.function_calling_config.allowed_function_names, [
+    "write_session_card",
+  ]);
+  assert.deepEqual(
+    body.tools[0].function_declarations[0].parameters.properties.entityNotes.items.properties
+      .entityId.enum,
+    ["e1", "e2", "e3"],
+  );
   const message = body.contents[0].parts[0].text;
-  assert.match(message, /^You: Honestly it's been a lot\./m);
-  assert.match(message, /^Lumen: That's a big move\./m);
-  assert.ok(
-    message.indexOf("Maya is moving") < message.indexOf("Sunday runs"),
-    "transcript is oldest first",
-  );
+  assert.match(message, /\[e1\] Anika \(person\)/);
+  assert.equal(message.includes(keyOf("maya")), false, "the entity key never goes to the model");
+  assert.equal(body.system_instruction.parts[0].text, justTalkPrompt, "prompt unchanged");
 });
 
-test("the remember list: by mentions, at most 8, isNew from notebook_count", async () => {
-  const entities = {};
-  for (let index = 0; index < 12; index += 1) {
-    entities[`e${index}`] = {
-      id: `e${index}`,
-      name: `Entity ${index}`,
-      type: index === 0 ? "made_up" : "concept",
-      mentions: index,
-      lastSeen: "2026-10-23T21:00:00.000Z",
-    };
-  }
-  const snapshot = {
-    ...fixture.snapshot,
-    state: { ...fixture.snapshot.state, entities },
-  };
-  const userEntities = Array.from({ length: 12 }, (_, index) => ({
-    id: `e${index}`,
-    notebook_count: index % 2 === 0 ? 1 : 3,
+test("at most 8 candidates are offered, in the app's order", async () => {
+  const many = Array.from({ length: 12 }, (_, index) => ({
+    key: keyOf(`e${index}`),
+    name: `Name ${index}`,
+    type: "person",
+    isNew: false,
   }));
-  const { state, handle } = world({
-    state: { snapshot, userEntities, modelArgs: { ...fixture.modelArgs, entityNotes: [] } },
-  });
-  const { card } = parse(await handle(requestEvent()));
-
-  assert.deepEqual(
-    card.remember.map((item) => item.entityId),
-    ["e11", "e10", "e9", "e8", "e7", "e6", "e5", "e4"],
-  );
-  assert.deepEqual(
-    card.remember.map((item) => item.isNew),
-    [false, true, false, true, false, true, false, true],
-  );
-  assert.ok(card.remember.every((item) => item.note === null));
-  const declaration = state.providerBodies[0].tools[0].function_declarations[0];
-  assert.deepEqual(declaration.parameters.properties.entityNotes.items.properties.entityId.enum, [
-    "e11",
-    "e10",
-    "e9",
-    "e8",
-    "e7",
-    "e6",
-    "e5",
-    "e4",
-  ]);
-  const lookup = state.calls.find((call) => call.url.pathname === "/rest/v1/user_entities");
-  assert.equal(lookup.url.searchParams.get("select"), "id,notebook_count");
-  assert.match(lookup.url.searchParams.get("id"), /^in\.\("e11","e10",/);
+  const { state, handle } = world();
+  await handle(requestEvent(v3Body({ candidates: many })));
+  const message = state.providerBodies[0].contents[0].parts[0].text;
+  assert.match(message, /\[e8\] Name 7/);
+  assert.doesNotMatch(message, /\[e9\]/);
+  const { card } = parse(await handle(requestEvent(v3Body({ candidates: many }))));
+  assert.equal(card.remember.length, 8);
 });
 
-test("the remember list's names and types come from the snapshot, not the model", async () => {
-  const { handle } = world();
-  const { card } = parse(await handle(requestEvent()));
-  assert.deepEqual(card.remember, [
-    {
-      entityId: "maya",
-      name: "Maya",
-      type: "person",
-      note: "Moving to Brooklyn next month; you're helping her pack.",
-      isNew: false,
-    },
-    {
-      entityId: "project_atlas",
-      name: "Project Atlas",
-      type: "project",
-      note: "Demo on Thursday; the data pipeline is what's left.",
-      isNew: false,
-    },
-    // Equal mentions: the more recently mentioned comes first.
-    {
-      entityId: "running",
-      name: "running",
-      type: "activity",
-      note: "You want your Sunday runs back after the demo.",
-      isNew: true,
-    },
-    { entityId: "brooklyn", name: "Brooklyn", type: "place", note: null, isNew: true },
-  ]);
-});
-
-test("notes for unknown ids are dropped and every length is clamped", async () => {
+test("an unknown candidate type is other; notes for unknown ids are dropped", async () => {
   const { handle } = world({
     state: {
       modelArgs: {
-        title: "T".repeat(90),
-        summary: "S".repeat(400),
-        notes: ["N".repeat(300), "", "two", "three", "four", "five", "six"],
+        ...clone(modelArgs),
         entityNotes: [
-          { entityId: "maya", note: "M".repeat(120) },
-          { entityId: "ex_boss", note: "A suppressed id the model made up." },
-          { entityId: "someone_else", note: "Not a candidate." },
-          { entityId: "maya", note: "A second note for the same id." },
+          { entityId: "e1", note: "x".repeat(300) },
+          { entityId: "zz", note: "invented" },
         ],
       },
     },
   });
-  const { card } = parse(await handle(requestEvent()));
-  assert.equal([...card.title].length, limits.title);
-  assert.ok(card.title.endsWith("…"));
-  assert.equal([...card.summary].length, limits.summary);
-  assert.equal(card.notes.length, limits.notes);
-  assert.equal([...card.notes[0]].length, limits.noteText);
-  assert.deepEqual(card.notes.slice(1), ["two", "three", "four", "five"]);
-  const maya = card.remember.find((item) => item.entityId === "maya");
-  assert.equal([...maya.note].length, limits.entityNote);
-  assert.ok(!card.remember.some((item) => ["ex_boss", "someone_else"].includes(item.entityId)));
-  assert.deepEqual(validate(schema, card), []);
+  const candidates = [{ ...appCandidates[0], type: "wizard" }];
+  const { card } = parse(await handle(requestEvent(v3Body({ candidates }))));
+  assert.equal(card.remember.length, 1);
+  assert.equal(card.remember[0].type, "other");
+  assert.ok([...card.remember[0].note].length <= limits.entityNote);
+  assert.equal(JSON.stringify(card).includes("invented"), false);
+});
+
+test("the card's revision is the lower of the notebook's and the app's", async () => {
+  const behind = world();
+  assert.equal(parse(await behind.handle(requestEvent(v3Body({ sourceRevision: 5 })))).card.sourceRevision, 5);
+  const ahead = world();
+  assert.equal(parse(await ahead.handle(requestEvent(v3Body({ sourceRevision: 99 })))).card.sourceRevision, 7);
 });
 
 test("a missing function call, title or notes is an invalid provider response", async () => {
-  for (const modelArgs of [
-    null,
-    { ...fixture.modelArgs, title: "  " },
-    { ...fixture.modelArgs, notes: [] },
-    { ...fixture.modelArgs, summary: 4 },
-  ]) {
-    const { state, handle } = world({
-      state: { modelArgs },
-      provider: (call, current) =>
-        ok({
-          candidates: [
-            {
-              content: {
-                parts: current.modelArgs
-                  ? [{ functionCall: { name: "write_session_card", args: current.modelArgs } }]
-                  : [{ text: "Here is your card!" }],
-              },
-            },
-          ],
-        }),
-    });
-    const response = await handle(requestEvent());
-    assert.equal(response.statusCode, 502);
-    assert.equal(parse(response).code, "invalidProviderResponse");
-    assert.equal(state.saves.length, 0);
-  }
+  const noCall = world({ provider: () => ok({ candidates: [{ content: { parts: [{ text: "hi" }] } }] }) });
+  assert.equal((await noCall.handle(requestEvent())).statusCode, 502);
+  const noTitle = world({ state: { modelArgs: { ...clone(modelArgs), title: " " } } });
+  const response = await noTitle.handle(requestEvent());
+  assert.equal(response.statusCode, 502);
+  assert.deepEqual(parse(response), { status: "rejected", code: "invalidProviderResponse" });
 });
 
 test("no user turns means no card and no model call", async () => {
-  const { state, handle } = world({
-    state: { turns: fixture.turns.filter((turn) => turn.speaker === "assistant") },
-  });
-  const response = await handle(requestEvent());
+  const { state, handle } = world();
+  const turns = [
+    { speaker: "assistant", text: "Hi, what's on your mind?" },
+    { speaker: "user", text: "[omitted]" },
+  ];
+  const response = await handle(requestEvent(v3Body({ turns })));
   assert.equal(response.statusCode, 422);
-  assert.equal(parse(response).code, "nothingToSummarize");
+  assert.deepEqual(parse(response), { status: "rejected", code: "nothingToSummarize" });
   assert.equal(state.providerBodies.length, 0);
 });
 
-test("a notebook auto-forget has trimmed keeps its card: no model call, no save", async () => {
-  const card = { title: "Full card from the whole conversation" };
-  const { state, handle } = world({
-    state: {
-      notebook: {
-        ...clone(fixture.notebook),
-        revision: fixture.notebook.revision + 3,
-        transcript_forgotten_at: "2026-11-01T03:15:00.000Z",
-      },
-      storedCard: { source_revision: fixture.notebook.revision, card },
-    },
-  });
-  const response = await handle(requestEvent());
-  assert.equal(response.statusCode, 200);
-  assert.deepEqual(parse(response), { status: "ready", card });
-  assert.equal(state.providerBodies.length, 0);
-  assert.equal(state.saves.length, 0);
+test("other modes are 501 until LM-36", async () => {
+  for (const mode of ["weekly_debrief", "session_prep", "first_session", "what_landed"]) {
+    const { state, handle } = world({ state: { notebook: { ...fixture.notebook, conversation_mode: mode } } });
+    const response = await handle(requestEvent());
+    assert.equal(response.statusCode, 501, mode);
+    assert.equal(state.providerBodies.length, 0);
+  }
 });
 
-test("a trimmed notebook with no card is nothing to summarize, and never calls the model", async () => {
+test("a notebook auto-forget has trimmed gets no card: 'unchanged', no model call", async () => {
   const { state, handle } = world({
-    state: {
-      notebook: { ...clone(fixture.notebook), transcript_forgotten_at: "2026-11-01T03:15:00.000Z" },
-    },
+    state: { notebook: { ...fixture.notebook, transcript_forgotten_at: "2026-10-23T22:00:00Z" } },
   });
-  const response = await handle(requestEvent());
-  assert.equal(response.statusCode, 422);
-  assert.equal(parse(response).code, "nothingToSummarize");
+  for (const draft of [false, true]) {
+    const response = await handle(requestEvent(v3Body({ draft })));
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(parse(response), { status: "unchanged" });
+  }
   assert.equal(state.providerBodies.length, 0);
-  assert.equal(state.saves.length, 0);
-});
-
-test("a trimmed notebook's draft request also leaves the card alone", async () => {
-  const card = { title: "Kept" };
-  const { state, handle } = world({
-    state: {
-      notebook: { ...clone(fixture.notebook), transcript_forgotten_at: "2026-11-01T03:15:00.000Z" },
-      storedCard: { source_revision: 1, card },
-    },
-  });
-  assert.deepEqual(parse(await handle(draftEvent())), { status: "ready", card });
-  assert.equal(state.saves.length, 0);
+  assert.equal(state.credentialReads, 0);
 });
 
 test("a long transcript keeps only its last ~24,000 characters", async () => {
   const turns = Array.from({ length: 60 }, (_, index) => ({
-    turn_id: `t${String(index).padStart(2, "0")}`,
     speaker: index % 2 === 0 ? "user" : "assistant",
     text: `turn ${index} ${"x".repeat(1000)}`,
-    spoken_at: new Date(Date.UTC(2026, 9, 23, 20, 0, index)).toISOString(),
-    input: "voice",
   }));
-  const { state, handle } = world({ state: { turns } });
-  await handle(requestEvent());
+  const { state, handle } = world();
+  await handle(requestEvent(v3Body({ turns })));
   const message = state.providerBodies[0].contents[0].parts[0].text;
   assert.match(message, /The start of a long conversation was left out/);
   assert.match(message, /turn 59 /);
@@ -585,9 +536,9 @@ test("no model call starts once too little of the 30 s budget is left", async ()
   let time = clock;
   const { state, handle } = world({
     deps: { now: () => time },
-    "/rest/v1/user_entities": (call, current) => {
+    "/rest/v1/notebooks": (call, current) => {
       time += 20_000; // a very slow Supabase read
-      return ok(current.userEntities);
+      return ok([current.notebook]);
     },
   });
   const response = await handle(requestEvent());
@@ -595,83 +546,38 @@ test("no model call starts once too little of the 30 s budget is left", async ()
   assert.equal(state.providerBodies.length, 0);
 });
 
-// ── stale saves ──────────────────────────────────────────────────────────
-
-test("a stale save retries once from the start, then succeeds", async () => {
-  let saves = 0;
-  const { state, handle } = world({
-    "/rest/v1/rpc/save_session_card": (call, current) => {
-      saves += 1;
-      if (saves === 1) {
-        // A late commit landed while the card was being written.
-        current.notebook.revision = 8;
-        current.snapshot.revision = 8;
-        return ok({ status: "stale", currentRevision: 8 });
-      }
-      return ok({ status: "saved", card: call.body.p_card });
-    },
-  });
-  const response = await handle(requestEvent());
-  assert.equal(response.statusCode, 200);
-  assert.equal(parse(response).card.sourceRevision, 8);
-  assert.equal(state.providerBodies.length, 2);
-});
-
-test("still stale after one retry returns 409", async () => {
-  const { state, handle } = world({
-    "/rest/v1/rpc/save_session_card": () => ok({ status: "stale", currentRevision: 99 }),
-  });
-  const response = await handle(requestEvent());
-  assert.equal(response.statusCode, 409);
-  assert.deepEqual(parse(response), { status: "rejected", code: "stale" });
-  assert.equal(state.providerBodies.length, 2);
-});
-
-test("a save the RPC can't find is a 404", async () => {
-  const { handle } = world({
-    "/rest/v1/rpc/save_session_card": () => ok({ status: "rejected", code: "notFound" }),
-  });
-  assert.equal((await handle(requestEvent())).statusCode, 404);
-});
-
 // ── logging ──────────────────────────────────────────────────────────────
 
 test("logs carry ids, counts and latency, never what was said or written", async () => {
   const forbidden = [
-    ...fixture.turns.map((turn) => turn.text),
-    fixture.modelArgs.summary,
-    "Maya's move",
-    ...fixture.modelArgs.notes,
-    ...fixture.modelArgs.entityNotes.map((item) => item.note),
-    "Maya",
+    "Anika",
     "Brooklyn",
-    "Sunday",
+    "Atlas",
+    "Sunday runs",
+    "slower week",
+    "pipeline",
+    "signed-user-token",
+    "permanent-test-key",
+    keyOf("maya"),
   ];
-  const outcomes = [
-    world(),
-    world({ provider: () => status(500) }),
-    world({ "/rest/v1/rpc/save_session_card": () => ok({ status: "stale", currentRevision: 9 }) }),
-  ];
-  for (const { state, handle } of outcomes) {
-    await handle(requestEvent());
-    assert.equal(state.logs.length, 1);
-    const line = state.logs[0];
-    for (const text of forbidden) {
-      assert.ok(!line.includes(text), `log leaked ${JSON.stringify(text.slice(0, 30))}`);
-    }
-    const fields = JSON.parse(line);
-    assert.equal(fields.notebookId, notebookId);
-    assert.equal(typeof fields.latencyMs, "number");
+  const { state, handle } = world();
+  await handle(requestEvent());
+  await handle(requestEvent(v3Body({ draft: true })));
+  assert.ok(state.logs.length >= 2);
+  for (const line of state.logs) {
+    for (const text of forbidden) assert.equal(line.includes(text), false, `${text} in ${line}`);
   }
-  const success = JSON.parse(outcomes[0].state.logs[0]);
-  assert.equal(success.statusCode, 200);
-  assert.equal(success.turns, 7);
-  assert.equal(success.userTurns, 3);
-  assert.equal(success.candidates, 4);
-  assert.equal(success.modelCalls, 1);
+  const fields = JSON.parse(state.logs[0]);
+  assert.equal(fields.event, "close");
+  assert.equal(fields.notebookId, notebookId);
+  assert.equal(fields.userId, "user-123");
+  assert.equal(fields.statusCode, 200);
+  assert.equal(fields.version, 3);
+  assert.equal(fields.candidates, 3);
+  assert.equal(JSON.parse(state.logs[1]).draft, true);
 });
 
-// ── the shared validator ─────────────────────────────────────────────────
+// ── validation helpers ───────────────────────────────────────────────────
 
 test("validateQuotes keeps verbatim user substrings and drops everything else", () => {
   const userTurns = [
@@ -741,15 +647,6 @@ test("cleanText collapses, unquotes and clamps", () => {
   assert.equal([...cleanText("😀".repeat(10), 5)].length, 5);
 });
 
-test("rememberCandidates tolerates an empty or odd snapshot", () => {
-  assert.deepEqual(rememberCandidates(null), []);
-  assert.deepEqual(rememberCandidates({ state: { entities: [] } }), []);
-  assert.deepEqual(
-    rememberCandidates({ state: { entities: { x: { id: "x", name: " ", mentions: 9 } } } }),
-    [],
-  );
-});
-
 test("justTalkFromModel ignores ids outside the candidates", () => {
   const fields = justTalkFromModel(
     { title: "T", summary: "S", notes: ["n"], entityNotes: [{ entityId: "zz", note: "x" }] },
@@ -782,99 +679,3 @@ test("the function declaration has no enum when there are no candidates", () => 
 
 const draftEvent = () => requestEvent({ body: JSON.stringify({ draft: true }) });
 
-test("a draft saves with p_draft from the revision it read, in one pass", async () => {
-  const { state, handle } = world();
-  state.notebook.revision = Number(state.snapshot.revision) + 1; // the user said more meanwhile
-  const response = await handle(draftEvent());
-  assert.equal(response.statusCode, 200);
-  assert.equal(parse(response).status, "ready");
-  assert.equal(state.saves.length, 1);
-  assert.equal(state.saves[0].p_draft, true);
-  assert.equal(state.saves[0].p_source_revision, Number(state.snapshot.revision));
-  assert.equal(state.providerBodies.length, 1);
-});
-
-test("a final close sends no p_draft, so the deployed SQL signature still matches", async () => {
-  const { state, handle } = world();
-  await handle(requestEvent());
-  assert.equal(state.saves.length, 1);
-  assert.equal("p_draft" in state.saves[0], false);
-});
-
-test("a draft is marked in the log", async () => {
-  const { state, handle } = world();
-  await handle(draftEvent());
-  assert.equal(JSON.parse(state.logs.at(-1)).draft, true);
-});
-
-test("a body that isn't a draft request is a final close", async () => {
-  for (const body of ["not json", JSON.stringify({ draft: "yes" }), JSON.stringify([true])]) {
-    const { state, handle } = world();
-    await handle(requestEvent({ body }));
-    assert.equal("p_draft" in state.saves[0], false, body);
-  }
-});
-
-test("a base64-encoded draft body is read", async () => {
-  const { state, handle } = world();
-  await handle(
-    requestEvent({
-      body: Buffer.from(JSON.stringify({ draft: true })).toString("base64"),
-      isBase64Encoded: true,
-    }),
-  );
-  assert.equal(state.saves[0].p_draft, true);
-});
-
-// ── LM-49: a forgotten name never reaches the model ──────────────────────
-
-test("the transcript is redacted by one user-token call before the model sees it", async () => {
-  // The forgotten entity is already gone from the graph.
-  const snapshot = clone(fixture.snapshot);
-  delete snapshot.state.entities.brooklyn;
-  const { state, handle } = world({ state: { forgotten: ["Brooklyn"], snapshot } });
-  await handle(requestEvent());
-  assert.equal(state.redactions.length, 1);
-  assert.equal(state.redactions[0].init.headers.authorization, "Bearer signed-user-token");
-  const prompt = JSON.stringify(state.providerBodies[0].contents);
-  assert.ok(!prompt.includes("Brooklyn"));
-  assert.ok(prompt.includes("someone"));
-});
-
-test("a draft is redacted too", async () => {
-  const snapshot = clone(fixture.snapshot);
-  delete snapshot.state.entities.brooklyn;
-  const { state, handle } = world({ state: { forgotten: ["Brooklyn"], snapshot } });
-  await handle(requestEvent({ body: JSON.stringify({ draft: true }) }));
-  assert.equal(state.redactions.length, 1);
-  assert.ok(!JSON.stringify(state.providerBodies[0].contents).includes("Brooklyn"));
-});
-
-test("if redaction fails the model is never called", async () => {
-  const { state, handle } = world({
-    "/rest/v1/rpc/redact_forgotten_text": () => status(500),
-  });
-  const response = await handle(requestEvent());
-  assert.equal(response.statusCode, 503);
-  assert.equal(state.providerBodies.length, 0);
-  assert.equal(state.saves.length, 0);
-});
-
-test("a control character in a turn cannot break redaction for good", async () => {
-  const turns = [{ text: "a\u0001b" }, { text: "c" }];
-  const db = { rpc: async (_name, { p_text }) => p_text };
-  const redacted = await redactTurns(db, turns);
-  assert.deepEqual(
-    redacted.map((turn) => turn.text),
-    ["ab", "c"],
-  );
-});
-
-test("a redaction answer that does not line up with the turns is refused", async () => {
-  const { state, handle } = world({
-    "/rest/v1/rpc/redact_forgotten_text": () => ok("one blob, no separators"),
-  });
-  const response = await handle(requestEvent());
-  assert.equal(response.statusCode, 503);
-  assert.equal(state.providerBodies.length, 0);
-});

@@ -21,6 +21,9 @@ import '../logic/session_topics.dart';
 import '../logic/conversation_policy.dart';
 import '../logic/echo_gate.dart';
 import '../logic/forget_redaction.dart';
+import '../services/forget_drops.dart';
+import '../services/unfinished_forgets.dart';
+export '../services/forget_drops.dart' show ForgetPendingException;
 import '../logic/live_session_guard.dart';
 import '../logic/live_signal_gate.dart';
 import '../logic/opening_choice.dart';
@@ -33,6 +36,7 @@ import '../logic/turn_effect_queue.dart';
 import '../logic/turn_commit.dart';
 import '../logic/turn_state.dart';
 import '../logic/voice_log.dart';
+import '../models/entity.dart';
 import '../models/graph_patch.dart';
 import '../models/journal_entry.dart';
 import '../models/journal_state.dart';
@@ -41,11 +45,15 @@ import '../models/session_brief.dart';
 import '../models/session_card.dart';
 import '../models/upsert_activity.dart';
 import '../services/gemini_live_client.dart';
+import '../services/key_errors.dart';
 import '../services/memory_control_service.dart';
+import '../services/sealed_forget_service.dart';
 import '../services/notebook_commit_service.dart' as commit_service;
 import '../services/notebook_runtime_service.dart';
 import '../services/mem0_memory_service.dart';
 import '../services/retrieve_memory_service.dart';
+import '../services/user_graph_service.dart';
+import '../logic/cross_session_memory.dart';
 import '../logic/timing_marks.dart';
 import 'timing_provider.dart';
 import '../services/session_card_service.dart';
@@ -58,6 +66,7 @@ import 'pseudonym_provider.dart';
 import 'shared_log_provider.dart';
 import '../services/model_inputs.dart' show transcriptSendChars;
 import 'quiet_mode_provider.dart';
+import 'key_manager_provider.dart' show sealedHasPendingProvider, sealedReleasePendingProvider;
 import 'supabase_provider.dart';
 import 'voice_services_provider.dart';
 
@@ -68,15 +77,34 @@ enum SessionStatus { idle, connecting, live, paused, ending, error }
 /// without voice.
 enum JoiningPhase { none, joining, failed }
 
+/// Whether a commit waits for a Forget's rewrite to finish. One that already
+/// has sealed bytes waiting for an answer does not: its retry is what lets the
+/// Forget see it answered, and the Forget's second pass rewrites what it sent.
+bool shouldHoldCommit({required bool holding, required bool hasPendingSealed}) =>
+    holding && !hasPendingSealed;
+
 class NotebookTransitionResult {
   const NotebookTransitionResult._(this.succeeded,
-      [this.message, this.nothingSaved = false]);
+      [this.message, this.nothingSaved = false, this.needsKeys = false]);
 
   const NotebookTransitionResult.success({bool nothingSaved = false})
       : this._(true, null, nothingSaved);
 
   const NotebookTransitionResult.failure(String message)
       : this._(false, message);
+
+  /// The notebook is sealed and this phone has no key for the account: the
+  /// recovery phrase is needed, not a better connection.
+  const NotebookTransitionResult.needsKeys()
+      : this._(false, needsKeysMessage, false, true);
+
+  /// Shown when [needsKeys] is not handled by opening the phrase screen.
+  static const needsKeysMessage =
+      'This notebook is sealed and this phone does not have your key yet. '
+      'Enter your recovery phrase to open it.';
+
+  /// True for [NotebookTransitionResult.needsKeys].
+  final bool needsKeys;
 
   final bool succeeded;
   final String? message;
@@ -310,6 +338,110 @@ class JournalNotifier extends Notifier<JournalState> {
   final Map<String, _PendingRemoval> _pendingRemovals = {};
   BackgroundFlush? _backgroundFlush;
   Set<String> get suppressedEntityIds => Set.unmodifiable(_suppressed);
+
+  /// LM-94: the slugs of the names of entities the user removed this run. The
+  /// merge checks names, not ids (ids are random now, so a re-created entity
+  /// gets a new one). The server used to keep this list and apply it; it
+  /// cannot, so it lives here, **in memory only**: a removal made before a
+  /// relaunch is not remembered until LM-96/LM-105 store and read the
+  /// encrypted list. Forgotten people are different: [_redactor] holds them
+  /// on this phone across restarts.
+  final Set<String> _removedSlugs = {};
+
+  // LM-130: the user's memory from earlier sessions (get_user_graph), loaded
+  // when the session starts and held for it (EarlierMemoryCache). Null when
+  // there is none or it could not be read: extraction then sees this
+  // notebook alone, as before.
+  EarlierMemoryCache get _earlierCache => ref.read(earlierMemoryCacheProvider);
+
+  Set<String> _blockedIds() =>
+      {..._suppressed, ..._removedSlugs, ..._forgottenThisRun};
+
+  void _startEarlierLoad(String notebookId) {
+    // Only for the open notebook, and never off the record.
+    if (notebookId != _activeNotebookId || offTheRecord) return;
+    unawaited(() async {
+      try {
+        // The forgotten list is read first, so a person forgotten in an
+        // earlier run (a Forget that has not finished on the server) is left
+        // out before anything is held or synced into the name map.
+        await _redactor.ensureLoaded();
+        await _earlierCache.start(notebookId,
+            blocked: _blockedIds, exclude: _forgottenEarlier);
+      } catch (_) {
+        // Fail open.
+      }
+    }());
+  }
+
+  /// An earlier-session row the forgotten list covers: its id or name slug
+  /// is forgotten, its id spells a forgotten name, or its name is one.
+  bool _forgottenEarlier(Entity e) =>
+      _redactor.hasSlug(e.id) ||
+      _redactor.hasSlug(slugify(e.name)) ||
+      _redactor.spells(e.id, e.name) ||
+      _redactor.redact(e.name).trim() == forgottenStandIn;
+
+  /// [memory] without anyone the forgotten list covers now; the held copy
+  /// loses them too.
+  EarlierMemory? _filterEarlier(String notebookId, EarlierMemory? memory) {
+    if (memory == null || _redactor.isEmpty) return memory;
+    final ids = {
+      for (final e in memory.entities.values)
+        if (_forgottenEarlier(e)) e.id,
+    };
+    if (ids.isEmpty) return memory;
+    _earlierCache.drop(ids);
+    return memory.without(ids);
+  }
+
+  /// The earlier memory for the turn about to be extracted. A load still
+  /// running is waited for only briefly; a failed one is retried after a
+  /// back-off, on a later turn.
+  Future<EarlierMemory?> _earlierMemoryFor(String notebookId) async {
+    if (notebookId != _activeNotebookId || offTheRecord) return null;
+    try {
+      await _redactor.ensureLoaded();
+      return _filterEarlier(
+        notebookId,
+        await _earlierCache.forTurn(notebookId,
+            blocked: _blockedIds, exclude: _forgottenEarlier),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Drops [ids] from the held earlier memory, and any earlier-session row
+  /// whose name has the slug of one of [names] (the same person under another
+  /// id there).
+  void _dropEarlier(Set<String> ids, Iterable<String> names) {
+    final slugs = {for (final n in names) slugify(n)}..remove('');
+    final notebookId = _activeNotebookId;
+    final held = notebookId == null ? null : _earlierCache.peek(notebookId);
+    _earlierCache.drop({
+      ...ids,
+      if (held != null)
+        for (final e in held.entities.values)
+          if (slugs.contains(slugify(e.name))) e.id,
+    });
+  }
+
+  @visibleForTesting
+  Future<EarlierMemory?> earlierMemoryForTest(String notebookId) =>
+      _earlierMemoryFor(notebookId);
+
+  /// What this turn's merge may reuse from earlier sessions: forgotten and
+  /// removed people left out, names redacted as everywhere else.
+  JournalState _earlierKnown(String notebookId) {
+    final held = offTheRecord
+        ? null
+        : _filterEarlier(notebookId, _earlierCache.peek(notebookId));
+    if (held == null) return JournalState.empty();
+    return _redactor.redactState(
+      withEarlierSessions(JournalState.empty(), held, blocked: _blockedIds()),
+    );
+  }
 
   SessionStatus get status => _status;
 
@@ -815,7 +947,20 @@ class JournalNotifier extends Notifier<JournalState> {
   Future<void> _saveTurn(String notebookId, ConversationTurn turn) async {
     _warmSwap([turn.text]);
     try {
-      await ref.read(transcriptStoreProvider).save(notebookId, turn);
+      // Names of people forgotten (two or more words) are not saved back into
+      // the words stored for the user (LM-86).
+      final stored = _redactor.isEmpty
+          ? turn
+          : ConversationTurn(
+              turnId: turn.turnId,
+              role: turn.role,
+              text: _redactor.redactSaved(turn.text),
+              createdAt: turn.createdAt,
+              startedAt: turn.startedAt,
+              input: turn.input,
+              contextText: turn.contextText,
+            );
+      await ref.read(transcriptStoreProvider).save(notebookId, stored);
     } catch (error) {
       vlog('session', 'transcript save failed, will retry: $error');
       if (notebookId == _activeNotebookId) {
@@ -1071,11 +1216,18 @@ class JournalNotifier extends Notifier<JournalState> {
     final extractStart = _timing.now;
     try {
       await _redactor.ensureLoaded();
+      // This notebook plus the user's earlier sessions, minus anyone removed
+      // or forgotten: what retrieval and the extractor are shown.
+      final earlier = await _earlierMemoryFor(effect.key.notebookId);
+      // Redacted as _earlierKnown is: retrieval and the extractor see no
+      // forgotten name, whoever's row it is in.
+      final view = _redactor.redactState(
+          withEarlierSessions(state, earlier, blocked: _blockedIds()));
       final retrieval =
           await ref.read(retrieveMemoryServiceProvider).retrieveResult(
                 query: _redactor.redact(effect.transcript),
                 notebookId: effect.key.notebookId,
-                state: state,
+                state: view,
               );
       vlog('timing', 'extract retrieve +${clock.elapsedMilliseconds}ms');
       final openFollowUps = state.followUps.where((item) => !item.answered);
@@ -1084,7 +1236,7 @@ class JournalNotifier extends Notifier<JournalState> {
         turnId: effect.key.turnId,
         extractorVersion: extractorVersion,
         text: _redactor.redact(effect.transcript),
-        state: state,
+        state: view,
         mode: 'granular',
         recentConversation: _conversation
             .map((turn) => (role: turn.role, text: _redactor.redact(turn.text)))
@@ -1092,6 +1244,10 @@ class JournalNotifier extends Notifier<JournalState> {
         retrievedEntityIds: retrieval.entityIds,
         answeringFollowUp: openFollowUps.isEmpty ? null : openFollowUps.last,
         spokenAt: _spokenAt(effect.key.turnId),
+        earlierSessionIds: {
+          for (final id in view.entities.keys)
+            if (!state.entities.containsKey(id)) id,
+        },
       );
       vlog('timing', 'extract model +${clock.elapsedMilliseconds}ms');
       _timing.span('extraction', since: extractStart, fields: {'ok': true});
@@ -1135,7 +1291,8 @@ class JournalNotifier extends Notifier<JournalState> {
   /// Best effort: a failure leaves the turn saved without facts (EC-09's
   /// backfill can derive them later), never blocks the conversation.
   void _recordFacts(String notebookId, String entryId, GraphPatch patch) {
-    final facts = factRecords(patch, suppressed: _suppressed);
+    final facts = factRecords(patch,
+        state: state, suppressed: {..._suppressed, ..._removedSlugs});
     if (facts.isEmpty) return;
     unawaited(() async {
       try {
@@ -1151,7 +1308,88 @@ class JournalNotifier extends Notifier<JournalState> {
     }());
   }
 
+  // While a Forget rewrites sealed rows no commit may start (it would seal the
+  // name again, or race the rewrite). New commits wait here; ones already
+  // running are waited for by _quiesceCommits.
+  Completer<void>? _commitHold;
+  int _commitsInFlight = 0;
+
+  void _releaseCommitHold() {
+    final hold = _commitHold;
+    _commitHold = null;
+    if (hold != null && !hold.isCompleted) hold.complete();
+  }
+
+  /// Whether [turn]'s commit already has sealed bytes waiting for an answer
+  /// (its first attempt had an unknown outcome). Its retry replays exactly
+  /// those bytes, so it is neither held nor re-prepared.
+  ///
+  /// If that cannot be told (the read failed) this THROWS: callers fail the
+  /// send and retry later rather than guess.
+  Future<bool> _hasPendingSealed(FinalizedTurn turn) =>
+      ref.read(sealedHasPendingProvider)(turn.notebookId, turn.commitRequestId);
+
+  /// Holds new commits and waits until none is running and every turn that was
+  /// already sent has been answered (an unanswered sealed change would be
+  /// resent, name and all). A retry of such a turn is not held, so this can
+  /// finish while online. Throws [ForgetPendingException] if it does not
+  /// finish in time (offline): the Forget is then not done.
+  Future<void> _quiesceCommits() async {
+    _commitHold ??= Completer<void>();
+    final deadline = DateTime.now().add(const Duration(seconds: 20));
+    Future<bool> unanswered() async {
+      for (final turn in _turnMachine.state.pending) {
+        if (await _hasPendingSealed(turn)) return true;
+      }
+      return false;
+    }
+
+    while (_commitsInFlight > 0 || await unanswered()) {
+      if (DateTime.now().isAfter(deadline)) throw const ForgetPendingException();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+  }
+
+  /// The network-free step: every commit still waiting to be sent that names
+  /// her is redacted in memory, the journal copies after. Never throws.
+  Future<void> _redactHeldCommits() async {
+    try {
+      await redactPreparedNaming(
+        prepared: _preparedCommits,
+        pendingTurns: _turnMachine.state.pending,
+        forgotten: _redactor,
+        hasPending: ref.read(sealedHasPendingProvider),
+        journal: ref.read(turnJournalServiceProvider),
+      );
+    } catch (error) {
+      vlog('session', 'held commits not redacted: ${error.runtimeType}');
+    }
+  }
+
   Future<void> _runCommit(FinalizedTurn turn) async {
+    final hold = _commitHold;
+    // A turn that already has a sealed change waiting is not held: its retry
+    // is what lets the Forget see it answered.
+    if (hold != null) {
+      // If it cannot be told whether bytes wait, do not hold it: the send gate
+      // below fails the send and it is retried later.
+      var waiting = true;
+      try {
+        waiting = await _hasPendingSealed(turn);
+      } catch (_) {}
+      if (shouldHoldCommit(holding: true, hasPendingSealed: waiting)) {
+        await hold.future;
+      }
+    }
+    _commitsInFlight += 1;
+    try {
+      await _runCommitNow(turn);
+    } finally {
+      _commitsInFlight -= 1;
+    }
+  }
+
+  Future<void> _runCommitNow(FinalizedTurn turn) async {
     var prepared = _preparedCommits[turn.turnId];
     if (prepared == null) {
       try {
@@ -1167,12 +1405,16 @@ class JournalNotifier extends Notifier<JournalState> {
         // Prepare once. An unknown-outcome retry must reuse this exact envelope
         // instead of merging again against the already-optimistic local state.
         final before = state;
+        final known = _earlierKnown(turn.notebookId);
         final result = prepareTurnCommit(
           state: state,
           turn: turn,
           patch: patch,
           expectedRevision: turn.baseRevision ?? _revision,
-          suppressed: _suppressed,
+          suppressed: {..._suppressed, ..._removedSlugs},
+          forgotten: _redactor,
+          known: known.entities,
+          knownRelations: known.relations,
         );
         prepared = result.prepared;
         // Persist the exact network envelope before sending it. If the process
@@ -1200,6 +1442,36 @@ class JournalNotifier extends Notifier<JournalState> {
         debugPrintStack(stackTrace: stack);
         return;
       }
+    }
+
+    // The send-time gate: whatever path this commit took here, it is checked
+    // against the forget list as it is NOW, and never sent naming someone
+    // forgotten. One whose sealed bytes already wait replays them unchanged
+    // (the finished Forget rewrites what it sent). If it cannot be told
+    // whether bytes wait, nothing is sent: the turn is retried later.
+    try {
+      final safe = await gateForSend(
+        prepared: prepared,
+        forgotten: _redactor,
+        hasPending: ref.read(sealedHasPendingProvider),
+        notebookId: turn.notebookId,
+        requestId: turn.commitRequestId,
+      );
+      if (!identical(safe, prepared)) {
+        prepared = safe;
+        _preparedCommits[turn.turnId] = safe;
+        try {
+          await ref
+              .read(turnJournalServiceProvider)
+              .persistPreparedCommit(turn: turn, preparedCommit: safe);
+        } catch (error) {
+          vlog('session', 'redacted commit not saved: ${error.runtimeType}');
+        }
+      }
+    } catch (error) {
+      vlog('session', 'send held back, cannot tell if bytes wait: ${error.runtimeType}');
+      _dispatchTurn(CommitUnknown(turnId: turn.turnId));
+      return;
     }
 
     final commitService = ref.read(notebookCommitServiceProvider);
@@ -1231,6 +1503,11 @@ class JournalNotifier extends Notifier<JournalState> {
       return;
     }
 
+    // A send was answered: the connection is back, so a Forget that could not
+    // finish is tried again now.
+    if (_hasUnfinished && !_forgetInProgress) {
+      unawaited(resumeUnfinishedForgets());
+    }
     if (outcome is commit_service.CommitCommitted) {
       _revision = outcome.revision;
       final committedEntryId = outcome.entryId;
@@ -1313,8 +1590,13 @@ class JournalNotifier extends Notifier<JournalState> {
   }
 
   Future<void> _reloadSnapshot() async {
+    await _reloadSnapshotChecked();
+  }
+
+  /// Reads the snapshot again. True when it was read and adopted.
+  Future<bool> _reloadSnapshotChecked() async {
     final notebookId = _activeNotebookId;
-    if (notebookId == null) return;
+    if (notebookId == null) return true;
     final started = _timing.now;
     final overlapAtStart = _timing.turnActive;
     var ok = false;
@@ -1322,14 +1604,16 @@ class JournalNotifier extends Notifier<JournalState> {
       final commitService = ref.read(notebookCommitServiceProvider);
       final snapshot = await commitService.getNotebookSnapshot(notebookId);
       ok = true;
-      if (snapshot == null) return;
+      if (snapshot == null) return false;
       _revision = snapshot.revision;
       state = _adoptSnapshot(snapshot);
       // Pending turns now replay over the fresh snapshot in their original
       // order, keeping the request ids they were minted with.
       _dispatchTurn(SnapshotReloaded(revision: snapshot.revision));
+      return true;
     } catch (error) {
       vlog('session', 'snapshot reload failed: $error');
+      return false;
     } finally {
       _timing.span('snapshot_reload', since: started, fields: {
         'ok': ok,
@@ -1406,6 +1690,8 @@ class JournalNotifier extends Notifier<JournalState> {
     );
     _pendingRemovals[entityId] = pending;
     _suppressed.add(entityId);
+    final removedName = before.entities[entityId]?.name;
+    if (removedName != null) _removedSlugs.add(slugify(removedName));
     state = withoutEntity(before, entityId);
     _syncBackgroundFlush();
     return pending.done.future;
@@ -1418,6 +1704,8 @@ class JournalNotifier extends Notifier<JournalState> {
     pending.timer.cancel();
     _syncBackgroundFlush();
     _suppressed.remove(entityId);
+    final undoneName = pending.hidden.entity?.name;
+    if (undoneName != null) _removedSlugs.remove(slugify(undoneName));
 
     state =
         pending.hidden.restoreInto(state, (id) => _pendingRemovals[id]?.hidden);
@@ -1436,14 +1724,11 @@ class JournalNotifier extends Notifier<JournalState> {
   /// and a live conversation, which already heard it, is replaced by a new
   /// one seeded only from the redacted context.
   ///
-  /// With [eraseTranscripts], the server also queues an erase of the name
-  /// from the user's saved turns and entries (their own words, for good) and
-  /// this returns its job id, for [transcriptEraseProvider] to run (R35).
-  Future<String?> forgetEntity(String entityId,
-      {String? name, bool eraseTranscripts = false}) async {
-    // Every name they go by here: the given one, and the same person under
-    // another id (the server drops those rows too).
-    await _redactor.ensureLoaded();
+  /// The names a Forget of [entityId] covers and the ids they go by: the given
+  /// name, and the same person under another id (the server drops those rows
+  /// too). The preview and the forget use this one set, so the count shown is
+  /// the count acted on.
+  ({Set<String> names, Set<String> ids}) _forgetSet(String entityId, String? name) {
     final own = state.entities[entityId]?.name ?? name;
     final slugs = {entityId, if (own != null) slugify(own)};
     final names = {
@@ -1451,9 +1736,163 @@ class JournalNotifier extends Notifier<JournalState> {
       for (final e in state.entities.values)
         if (slugs.contains(e.id) || slugs.contains(slugify(e.name))) e.name,
     };
-    final done = await ref
-        .read(memoryControlServiceProvider)
-        .forgetEntity(entityId, eraseTranscripts: eraseTranscripts);
+    final ids = {
+      entityId,
+      for (final e in state.entities.values)
+        if (slugs.contains(e.id) || slugs.contains(slugify(e.name))) e.id,
+      for (final n in names) slugify(n),
+    };
+    return (names: names, ids: ids);
+  }
+
+  /// What forgetting [entityId] would remove: the server's counts, plus what
+  /// the phone finds in sealed rows (passages, cards, follow-ups, questions,
+  /// the brief), which the server cannot see.
+  Future<ForgetPreview> previewForget(String entityId, {String? name}) async {
+    final server =
+        await ref.read(memoryControlServiceProvider).previewForget(entityId);
+    final set = _forgetSet(entityId, name);
+    final redactor = SealedForgetService.redactorFor(entityId, set.names);
+    if (redactor == null) return server;
+    final counts = await ref
+        .read(sealedForgetProvider)
+        .counts(redactor, entityIds: set.ids);
+    return server.withSealed(counts);
+  }
+
+  bool _hasUnfinished = false;
+  bool _forgetInProgress = false;
+
+  /// Finishes every Forget that could not finish before (sealed rewrite, then
+  /// the server forget), clearing each marker that succeeds. Never throws. Run
+  /// at app start, on coming back to the app and when a send is answered.
+  Future<int> resumeUnfinishedForgets() async {
+    if (_forgetInProgress) return 0;
+    try {
+      final store = ref.read(unfinishedForgetsProvider);
+      final done = await runUnfinishedForgets(store, (f) async {
+        await forgetEntity(f.entityId,
+            name: f.names.isEmpty ? null : f.names.first, alsoNames: f.names);
+      });
+      _hasUnfinished = (await store.list()).isNotEmpty;
+      return done;
+    } catch (error) {
+      vlog('session', 'unfinished forgets not resumed: ${error.runtimeType}');
+      return 0;
+    }
+  }
+
+  /// With [eraseTranscripts], the server also queues an erase of the name
+  /// from the user's saved turns and entries (their own words, for good) and
+  /// this returns its job id, for [transcriptEraseProvider] to run (R35).
+  Future<String?> forgetEntity(String entityId,
+      {String? name,
+      bool eraseTranscripts = false,
+      Iterable<String> alsoNames = const []}) async {
+    await _redactor.ensureLoaded();
+    final set = _forgetSet(entityId, name);
+    final names = {...set.names, ...alsoNames};
+    // Written BEFORE anything is done and removed only when the Forget has
+    // finished, so being offline, a timeout, a refused call or the app being
+    // killed can never leave it half done and forgotten about. It is finished
+    // again at the next app start, on coming back to the app, and whenever a
+    // send is answered.
+    _forgetInProgress = true;
+    try {
+      await ref
+          .read(unfinishedForgetsProvider)
+          .add(UnfinishedForget(entityId: entityId, names: names.toList()));
+      _hasUnfinished = true;
+    } catch (error) {
+      vlog('session', 'unfinished-forget marker not saved: ${error.runtimeType}');
+    }
+    // Armed first: from here on, nothing this phone merges, seals or sends
+    // names them, including a turn that finalizes while the rows below are
+    // rewritten.
+    _redactor.add(entityId, names);
+    // Every id they go by is blocked at once, and they leave the earlier-
+    // session memory (LM-130) now, not only when the Forget finishes: a turn
+    // extracted or re-prepared during the hold, or after a Forget that could
+    // not finish, must not get them back through it, and a load still in
+    // flight leaves them out when it lands.
+    final aliasIds = {...set.ids, for (final n in names) slugify(n)}
+      ..removeWhere((id) => id.isEmpty);
+    _forgottenThisRun.addAll({entityId, ...aliasIds});
+    _dropEarlier({entityId, ...aliasIds}, names);
+
+    // MVP (LM-86: Forget always edits the transcripts). The saved words are
+    // sealed, so the server cannot redact them: the phone does, all or
+    // nothing, BEFORE the server forgets, so a failure forgets nothing. A
+    // one-word name is not erased (R34).
+    final sealedRedactor = SealedForgetService.redactorFor(entityId, names);
+    final sealed = ref.read(sealedForgetProvider);
+    final wasLive = _status == SessionStatus.live;
+    ForgetPreview done;
+    try {
+      if (sealedRedactor != null) {
+        // Nothing may be sent, sealed or half-answered while this runs: the
+        // mic pauses, in-flight commits finish, new ones wait, and prepared
+        // commits not yet sent have their entry text redacted.
+        if (wasLive) await pauseMic();
+        await _quiesceCommits();
+        // Commits prepared but not sent that name her: the snapshot is read
+        // again first (rolling back their optimistic merge) and only then are
+        // they dropped, all before the hold is released, so a held turn
+        // prepares on the reloaded state. Offline, they are kept, redacted in
+        // place, and the Forget says it could not finish.
+        await reconcilePreparedForForget(
+          prepared: _preparedCommits,
+          pendingTurns: _turnMachine.state.pending,
+          forgotten: _redactor,
+          hasPending: ref.read(sealedHasPendingProvider),
+          journal: ref.read(turnJournalServiceProvider),
+          reloadSnapshot: _reloadSnapshotChecked,
+        );
+        // Other notebooks' turns waiting for an answer that name her would be
+        // replayed, name and all, by a later catch-up.
+        await clearOtherNotebookPending(
+          journal: ref.read(turnJournalServiceProvider),
+          activeNotebookId: _activeNotebookId,
+          forgotten: _redactor,
+          hasPending: ref.read(sealedHasPendingProvider),
+          release: ref.read(sealedReleasePendingProvider),
+        );
+        await sealed.run(sealedRedactor, entityIds: set.ids);
+      }
+      done = await ref
+          .read(memoryControlServiceProvider)
+          .forgetEntity(entityId, eraseTranscripts: eraseTranscripts);
+      if (sealedRedactor != null) {
+        // Anything saved while the first pass ran (a turn already in flight,
+        // a commit that landed) is found and rewritten now.
+        await sealed.run(sealedRedactor, entityIds: set.ids);
+      }
+    } on ForgetPendingException {
+      // Quiesce timed out (or the reload failed): whatever is still waiting to
+      // be sent is redacted now, with no network, before the hold lets it go.
+      await _redactHeldCommits();
+      rethrow;
+    } catch (error) {
+      // Nothing more could be done (offline, a refused call). The name stays
+      // blocked; the caller says so and offers to finish later.
+      vlog('session', 'forget not finished: ${error.runtimeType}');
+      await _redactHeldCommits();
+      throw const ForgetPendingException();
+    } finally {
+      _forgetInProgress = false;
+      _releaseCommitHold();
+      if (wasLive && _status == SessionStatus.paused) {
+        unawaited(resumeMic());
+      }
+    }
+    // Finished: the marker goes.
+    if (_hasUnfinished) {
+      try {
+        await ref.read(unfinishedForgetsProvider).remove(entityId);
+      } catch (error) {
+        vlog('session', 'unfinished-forget marker not cleared: ${error.runtimeType}');
+      }
+    }
     // This phone cleans up below; remember the marker so the check on resume
     // doesn't repeat it.
     unawaited(ref.read(forgetSyncProvider).acknowledge());
@@ -1462,13 +1901,15 @@ class JournalNotifier extends Notifier<JournalState> {
       ?..timer.cancel()
       ..done.complete(RemovalOutcome.removed);
     _syncBackgroundFlush();
-    _forgottenThisRun.add(entityId);
-    _suppressed.add(entityId);
+    // Every id they go by is blocked, so a stale copy of an alias cannot
+    // come back through the earlier memory or a merge.
+    _forgottenThisRun.addAll({entityId, ...aliasIds});
+    _suppressed.addAll({entityId, ...aliasIds});
+    _dropEarlier({entityId, ...aliasIds}, names);
     // The on-device name map forgets them too (LM-55).
     unawaited(ref.read(pseudonymServiceProvider).forget(entityId));
     // What Lumen shared may hold their real name (LM-57): all of it goes.
     _forgetSharedLog();
-    _redactor.add(entityId, names);
     state = _redactor.redactState(withoutEntity(state, entityId));
     // EC-04: the forgotten name leaves the session state too.
     _sessionState = _sessionState.redacted(_redactor.redact);
@@ -1520,6 +1961,8 @@ class JournalNotifier extends Notifier<JournalState> {
     try {
       await pending.service.removeEntity(entityId);
       _forgottenThisRun.add(entityId);
+      final removedName = pending.hidden.entity?.name;
+      _dropEarlier({entityId}, [if (removedName != null) removedName]);
       unawaited(ref.read(pseudonymServiceProvider).forget(entityId));
       _forgetSharedLog();
       pending.done.complete(RemovalOutcome.removed);
@@ -1528,6 +1971,8 @@ class JournalNotifier extends Notifier<JournalState> {
       // entity again rather than pretend it is gone.
       vlog('session', 'remove entity failed: $error');
       _suppressed.remove(entityId);
+      final failedName = pending.hidden.entity?.name;
+      if (failedName != null) _removedSlugs.remove(slugify(failedName));
       await _reloadSnapshot();
       pending.done.complete(RemovalOutcome.failed);
     }
@@ -1756,6 +2201,10 @@ class JournalNotifier extends Notifier<JournalState> {
             dehydrate: (t) async =>
                 (await ref.read(pseudonymServiceProvider).dehydrate(t)).text,
             rehydrate: ref.read(pseudonymServiceProvider).rehydrateModelOutput,
+            // PR #61/#62's rules, as for the graph's recall: forgotten names
+            // redacted, removed and blocked people left out.
+            redact: _redactor.redact,
+            blocked: _blockedIds,
           )
         : await retrieve();
     if (!isCurrent() || generation != _memoryTurnGeneration) return null;
@@ -1781,6 +2230,9 @@ class JournalNotifier extends Notifier<JournalState> {
     // The snapshot and the saved conversation are independent reads, so they
     // share one round trip's wait. _loadHistory never throws.
     final history = _loadHistory(notebookId);
+    // If the snapshot throws first, a later failure of this read must not
+    // surface as an unhandled error.
+    unawaited(history.then((_) {}, onError: (_) {}));
     final snapshot = await commitService.getNotebookSnapshot(notebookId);
     vlog('timing', 'open: snapshot +${clock.elapsedMilliseconds}ms');
     _activeNotebookId = notebookId;
@@ -1817,6 +2269,11 @@ class JournalNotifier extends Notifier<JournalState> {
       vlog('session', 'loaded ${turns.length} saved turns');
       _warmSwap(_recentTexts(turns));
       return turns;
+    } on KeysMissingException {
+      // Not "unavailable": the phrase is needed (enterNotebook asks for it).
+      rethrow;
+    } on KeysLockedException {
+      rethrow;
     } catch (error) {
       vlog('session', 'saved transcript unavailable: $error');
       return const [];
@@ -1861,6 +2318,12 @@ class JournalNotifier extends Notifier<JournalState> {
       if (opening) {
         try {
           await _loadNotebookUnlocked(notebookId);
+        } on KeysMissingException {
+          vlog('session', 'open notebook: this phone has no key');
+          return const NotebookTransitionResult.needsKeys();
+        } on KeysLockedException {
+          return const NotebookTransitionResult.failure(
+              KeysLockedException.message);
         } catch (error, stack) {
           vlog('session', 'open notebook failed: $error');
           debugPrintStack(stackTrace: stack);
@@ -1877,6 +2340,7 @@ class JournalNotifier extends Notifier<JournalState> {
 
       // Chosen before starting (LM-50): applied before any session can.
       if (offTheRecord) setOffTheRecord(true);
+      _startEarlierLoad(notebookId);
 
       // A new notebook opens with Lumen (greeting and all), unless
       // [beforeOpening] says no; one with an earlier conversation opens
@@ -3209,6 +3673,7 @@ class JournalNotifier extends Notifier<JournalState> {
     _sessionStateTurnIds.clear();
     _sessionStateStored = false;
     _activeNotebookId = null;
+    _earlierCache.clear();
     _restoredNotebookId = null;
     _turnMachine.clearOffRecord();
     _turnMachine.offTheRecord = false;

@@ -29,6 +29,7 @@ import 'package:lumen/services/turn_journal_service.dart';
 import 'support/fake_live_socket.dart';
 
 import 'support/pseudonyms.dart';
+import 'support/test_sealer.dart';
 
 const _notebookId = '8e03b8f4-4f20-4df3-8398-d854adc32b14';
 
@@ -115,6 +116,7 @@ class _Harness {
         accessTokenProvider: () async => null,
         rpc: (fn, [params]) async => throw StateError('offline'),
         inputs: FixedInputs(),
+        sealer: TestSealer.unused(),
         pseudonyms: testPseudonyms(owner: null),
       )),
       liveCredentialsProvider.overrideWithValue(credentials),

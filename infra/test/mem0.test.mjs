@@ -31,6 +31,7 @@ function event(body, userId = "user-123") {
 }
 
 const turn = (overrides = {}) => ({
+  version: 3,
   turnId: "turn-1",
   extractorVersion: "gemini/extract_graph/v2",
   text: "Priya and I added 8 more postcards.",
@@ -49,7 +50,7 @@ const geminiOk = {
   }),
 };
 
-function handler({ mem0, acquire = { status: "acquired" }, forgotten = [] } = {}) {
+function handler({ mem0, acquire = { status: "acquired" }, calls = [] } = {}) {
   return createExtractGraphHandler({
     supabaseUrl: "https://example.supabase.co",
     publishableKey: "public-test-key",
@@ -60,14 +61,11 @@ function handler({ mem0, acquire = { status: "acquired" }, forgotten = [] } = {}
     now: () => 1_800_000_000_000,
     sleep: async () => {},
     mem0,
-    fetchImpl: async (url, init = {}) => {
+    fetchImpl: async (url) => {
       const u = String(url);
+      calls.push(new URL(u).pathname);
       if (u.includes("/rest/v1/notebooks")) return { ok: true, json: async () => [{ id: notebookId }] };
-      if (u.includes("redact_forgotten_text")) {
-        const text = forgotten.reduce((out, n) => out.replaceAll(n, "someone"), JSON.parse(init.body).p_text);
-        return { ok: true, json: async () => text };
-      }
-      if (u.includes("list_memory_fact_keys")) return { ok: true, json: async () => [] };
+      if (u.includes("/rest/v1/")) throw new Error(`unexpected database call ${u}`);
       return geminiOk;
     },
   });
@@ -78,11 +76,16 @@ test("memoryDate keeps the day the turn was said", () => {
   assert.equal(memoryDate(undefined, Date.UTC(2026, 0, 2)), "2026-01-02");
 });
 
-test("a newly extracted turn is added to Mem0, forget-redacted and dated", async () => {
+test("a newly extracted turn is added to Mem0 as the phone sent it (redacted there, LM-94), dated", async () => {
   const memory = fakeMemory();
-  const res = await handler({ mem0: createMem0Memory({ memory }), forgotten: ["Priya"] })(event(turn()));
+  const calls = [];
+  const res = await handler({ mem0: createMem0Memory({ memory }), calls })(
+    event(turn({ text: "someone and I added 8 more postcards." })),
+  );
 
   assert.equal(res.statusCode, 200);
+  // Mem0 does not widen the handler's database access: still the one notebook read.
+  assert.deepEqual(calls.filter((p) => p.startsWith("/rest/v1/")), ["/rest/v1/notebooks"]);
   assert.equal(memory.added.length, 1);
   assert.deepEqual(memory.added[0].messages, [{ role: "user", content: "someone and I added 8 more postcards." }]);
   assert.deepEqual(memory.added[0].options, { userId: "user-123", metadata: { date: "2023-11-30", notebookId, entryId: "turn-1" } });
@@ -105,21 +108,90 @@ test("a Mem0 failure never changes the extraction reply", async () => {
   assert.ok(JSON.parse(res.body).patch);
 });
 
+// The search route's database: the read-only functions only, as the user.
+function searchDb({ blocked = false, suppressed = [], fail = null } = {}) {
+  const calls = [];
+  const fetchImpl = async (url, init = {}) => {
+    const path = new URL(String(url)).pathname;
+    calls.push({ path, authorization: init.headers?.authorization });
+    if (fail === path) return { ok: false, status: 500, json: async () => ({}) };
+    if (path === "/rest/v1/rpc/mem0_recall_blocked") return { ok: true, json: async () => blocked };
+    if (path === "/rest/v1/rpc/redact_suppressed_text") {
+      const text = suppressed.reduce((out, n) => out.replaceAll(n, "someone"), JSON.parse(init.body).p_text);
+      return { ok: true, json: async () => text };
+    }
+    throw new Error(`unexpected call ${path}`);
+  };
+  return { calls, fetchImpl };
+}
+
+const searchHandler = (memory, db) =>
+  createMem0SearchHandler({
+    mem0: createMem0Memory({ memory }),
+    authorizedUserId,
+    supabaseUrl: "https://example.supabase.co",
+    publishableKey: "public-test-key",
+    fetchImpl: db.fetchImpl,
+  });
+
 test("search returns the user's memories as dated lines, scoped to that user", async () => {
   const memory = fakeMemory();
-  const search = createMem0SearchHandler({ mem0: createMem0Memory({ memory }), authorizedUserId });
-  const res = await search(event({ query: "how many postcards" }));
+  const db = searchDb();
+  const res = await searchHandler(memory, db)(event({ query: "how many postcards" }));
   const body = JSON.parse(res.body);
 
   assert.equal(res.statusCode, 200);
   assert.equal(body.context,
     "## Memory\n- User has added 25 new postcards (said 2023-11-30)\n- User has added 17 new postcards (said 2023-08-11)");
   assert.deepEqual(body.quotes, []);
+  // As the user, through the read-only functions only.
+  assert.deepEqual(db.calls.map((c) => c.path), ["/rest/v1/rpc/mem0_recall_blocked", "/rest/v1/rpc/redact_suppressed_text"]);
+  assert.ok(db.calls.every((c) => c.authorization === "Bearer signed-user-token"));
+});
+
+test("search runs removed and forgotten names out of Mem0's lines (redact_suppressed_text)", async () => {
+  const memory = {
+    ...fakeMemory(),
+    search: async () => ({ results: [{ memory: "User went hiking with Dana Whitfield", metadata: { date: "2023-11-30" } }] }),
+  };
+  const res = await searchHandler(memory, searchDb({ suppressed: ["Dana Whitfield"] }))(event({ query: "hiking" }));
+  assert.equal(res.statusCode, 200);
+  assert.equal(JSON.parse(res.body).context, "## Memory\n- User went hiking with someone (said 2023-11-30)");
+});
+
+test("search answers nothing from Mem0 while a forget's erasure of the store is pending", async () => {
+  let searched = false;
+  const memory = { ...fakeMemory(), search: async () => { searched = true; return { results: [] }; } };
+  const res = await searchHandler(memory, searchDb({ blocked: true }))(event({ query: "postcards" }));
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(JSON.parse(res.body), { context: "", quotes: [] });
+  assert.equal(searched, false);
+});
+
+test("search fails closed when either check is unavailable", async () => {
+  for (const fail of ["/rest/v1/rpc/mem0_recall_blocked", "/rest/v1/rpc/redact_suppressed_text"]) {
+    const res = await searchHandler(fakeMemory(), searchDb({ fail }))(event({ query: "postcards" }));
+    assert.equal(res.statusCode, 503, fail);
+  }
+  const unconfigured = createMem0SearchHandler({ mem0: createMem0Memory({ memory: fakeMemory() }), authorizedUserId });
+  assert.equal((await unconfigured(event({ query: "postcards" }))).statusCode, 503);
 });
 
 test("search refuses a request without an authorized user", async () => {
-  const search = createMem0SearchHandler({ mem0: createMem0Memory({ memory: fakeMemory() }), authorizedUserId });
+  const search = searchHandler(fakeMemory(), searchDb());
   assert.equal((await search(event({ query: "postcards" }, null))).statusCode, 401);
+});
+
+test("the Mem0 routes' database client allows only the read-only functions", async () => {
+  const { callReadOnly, mem0ReadOnlyFunctions } = await import("../lambda/extract-graph/mem0-redact.mjs");
+  assert.deepEqual([...mem0ReadOnlyFunctions].sort(), ["mem0_recall_blocked", "redact_forgotten_text", "redact_suppressed_text"]);
+  for (const name of ["commit_notebook", "forget_entity", "claim_mem0_erasures", "record_memory_facts"]) {
+    await assert.rejects(
+      callReadOnly({ supabaseUrl: "https://example.supabase.co", publishableKey: "k", authorization: "Bearer t",
+        fetchImpl: async () => { throw new Error("must not be called"); }, name }),
+      /not allowed/,
+    );
+  }
 });
 
 test("the extractor's increment is kept as a change, never with a previous value", async () => {
@@ -131,8 +203,7 @@ test("the extractor's increment is kept as a change, never with a previous value
     fetchImpl: async (url, init = {}) => {
       const u = String(url);
       if (u.includes("/rest/v1/notebooks")) return { ok: true, json: async () => [{ id: notebookId }] };
-      if (u.includes("redact_forgotten_text")) return { ok: true, json: async () => JSON.parse(init.body).p_text };
-      if (u.includes("list_memory_fact_keys")) return { ok: true, json: async () => [] };
+      if (u.includes("/rest/v1/")) throw new Error(`unexpected database call ${u}`);
       return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ functionCall: { name: "extract_graph", args: {
         entities: [{ name: "coins", type: "concept" }], relations: [], supersedes: [],
         facts: [

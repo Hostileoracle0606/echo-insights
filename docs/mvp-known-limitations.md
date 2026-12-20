@@ -1,0 +1,108 @@
+# MVP known limitations and concerns
+
+**Date:** 2026-12-18 · **Scope:** iOS app only (web app out of scope for the MVP)
+
+This is the list of known limits, open risks and deferred work for the MVP branches. Each item names where it lives so it can be picked up later. Items marked **(release risk)** should be checked before TestFlight goes to beta users.
+
+## Branches covered
+
+| Branch | Commits | Base | What it does |
+|---|---|---|---|
+| `mvp/ci-green` | `d67e752` | `origin/main` | Fixes the two date-dependent `flutter test` failures |
+| `mvp/brief-forget` | `c3b399d`..`0d2833c` | `origin/main` | Removed and forgotten names never reach the session brief |
+| `mvp/ios-cross-session` | `058391f`, `bd6fafa`, `1dffc78` | `317fb5f` (PR #56) | LM-130 on iOS: extraction and retrieval see earlier sessions |
+| `mvp/conversation-encryption` | `e4962d2`..`cf349b9` (23 commits) | `phase3/base` | Conversations encrypted on the phone; memory graph readable on the server |
+| Mem0 (other session) | not reported yet | `eval/longmemeval` | Mem0 notes + typed facts + running totals (13/17 on the LongMemEval slice) |
+
+All are pushed with PRs #59–#62, merged together in #63 (`mvp/integration`). Nothing is deployed.
+
+## Deploy order (release risk)
+
+1. **Migration timestamps collide.** `mvp/brief-forget` adds `20261218000000_brief_redacts_removed.sql` and `mvp/conversation-encryption` adds `20261218000000_mvp_memory_readable.sql`. Supabase keys migrations by the number, so one must be renamed before merging (the encryption one moves after `20261218000100`).
+2. **Brief migrations before the brief Lambda.** The Lambda calls `redact_suppressed_text`. Without the migration every brief fails with 503. Launch checklist rows #19 and #20.
+3. **App and brief migration together.** `save_session_brief` can now return `suppressed`. An older app build that saves a brief directly throws on it, so ship the app with or before the migration.
+4. **PR #56 before #58.** The iOS cross-session branch is built on PR #56.
+
+## Session brief (`mvp/brief-forget`)
+
+- **Lowercase names are not redacted.** Single-word matching needs a capital first letter, so a lowercase "dana" in a transcript gets through. Lowercase matching was left out because it would hit common words.
+- **Removals made before the fix** are caught by their id slug only. Their aliases, first names and long names were never stored, so they can't be recovered.
+- **A first name shared with another live entity stays visible** by design (forgetting one Priya keeps the other).
+- **A removed entity whose name is a common word** ("Work", "Sleep") hides that word wherever it is capitalised, and a brief that uses it is deleted or not saved. The brief regenerates at the next close.
+- **No check on the model's output.** Only the input is redacted. If the model invents a removed name from context, nothing catches it.
+- **The hidden person still shows as "someone"** in the brief's input lists, which can read oddly.
+- **The 2 MiB cap on one redaction call** can fail a brief (503) for a very long transcript. Unlikely in practice.
+- **`supabase test db` was not run.** pgTAP files ran in rolled-back transactions on a throwaway local database. Run the full suite on a fresh local stack before merging.
+- **The end-to-end memory eval was not re-run.** The 6/6 brief leak is not re-measured. A re-run needs `MEMORY_FRESH=1` and calls Gemini.
+
+## iOS cross-session memory (`mvp/ios-cross-session`)
+
+- **The retrieval request carries up to 500 earlier entities** every turn (an estimated 100–150 KB). It fails open (413 → empty memory). The long-term fix is `scope: user` retrieval on the server.
+- **The headless turn finisher and catch-up extraction** (turns finished after a crash) don't use earlier memory, so they can still create duplicates.
+- **Earlier entities carry no metadata**, so their aliases, gender and role don't reach the pseudonym (stand-in name) list.
+- **Accents are not folded:** "Jose" in a transcript does not match a stored "José" (exact-name context only; retrieval may still find it).
+- **Undoing a Remove** while earlier memory is loading can leave that person out of earlier memory until the session ends.
+- **"Felix" alone** reuses `felix-navarro` only if retrieval returns his id or the transcript has the full name. Semantic alias linking (option B) is not built.
+- **Earlier relations shown to the extractor** can now be superseded. That path is tested in Dart only, not against `commit_notebook` and `user_relations` in pgTAP.
+
+## Tests and CI (`mvp/ci-green`)
+
+- **3 pgTAP assertions fail** on the shared local database (`delete_empty_notebook_test`, `deletion_guard_test`). Most likely the database already has Phase 3 tables this branch doesn't define. Not confirmed; check on a fresh local stack.
+- **Possibly flaky:** `journal_recall_test` and `off_the_record_test` failed once under load and passed in full runs.
+- **An eval fix is left uncommitted** in `eval/stages/tracks/answer-prompt.mjs` (tool description and pinned SHA-256 brought in line with the app). Eval is out of MVP scope.
+- **2 known failures in `eval/stages/tracks/attribution.test.mjs`** on main (eval, out of scope).
+
+## Conversation encryption (`mvp/conversation-encryption`)
+
+Finished for the MVP (2026-12-19) after seven review rounds. `flutter test` 1782/1782 (verified 2026-12-19).
+
+- **Key recovery is the recovery phrase only** (owner decision, 2026-12-18). The key stays on the phone (ThisDeviceOnly). A new or reinstalled phone is restored by typing the 12-word phrase. **Losing the phone and the phrase loses the journal**; there is no escrow and no iCloud sync.
+- **What the server and Google still see, by design:** each turn's text goes to the extraction Lambda, the card and brief Lambdas and the Gemini Live broker, and from them to Google, to build memory, cards and briefs. The memory graph (people, places, relations, facts, Mem0 notes) is stored readable on the server so memory search works there. The privacy line says this.
+- **Old accounts with plaintext rows** keep the privacy claim off until those rows are deleted (no on-phone migration, LM-106). Reset steps are in `docs/security/admin-access.md`.
+- **Forget on one phone doesn't reach the others.** Other phones or a reinstall don't learn to redact the name in old sealed text (LM-96 not built).
+- **One-word names are not erased from saved (sealed) words** (R34). They are still removed from everything Lumen reads. Names of two or more words are replaced with "someone" in saved transcripts and entries, live and in catch-up (LM-86).
+- **A turn sent before a Forget, while offline, can reach the server with the name.** Its encrypted bytes must replay unchanged, so it can't be cleaned on the way out. The Forget is recorded as unfinished (a marker in the Keychain) and re-runs at app start, sign-in, return to the app and after any answered send, until it rewrites that turn. A phone that is never opened online again never finishes it.
+- **Every other send is gated:** a change that still names a forgotten person is cleaned (people, links, text) before it is sent.
+- **No connectivity listener:** a successful send stands in for "connection is back".
+- **The card sealer's pending directory** is not cleared on sign-out.
+- **Forget needs a connection to finish.** Offline, it blocks the name at once and says "We've stopped using their name. Finish forgetting when you're online"; the screen offers a retry.
+- **The opt-in transcript-erase toggle** on the Forget screen now only covers legacy plaintext rows, and its wording needs owner approval.
+- **Quotes from sealed entries are gone** from memory recall until on-phone search (LM-95); the graph and Mem0 notes still answer.
+- **The privacy line is off in release builds** until the owner approves it, and shows only for accounts with keys and encrypted mode on.
+- **Wording that needs owner review:** the Forget screen for encrypted accounts, the sealed-account Supabase line ("stored as ciphertext; the memory graph is readable; access limited by a written rule"), and the draft lines. "Cannot read" is limited to data at rest in our database; the AWS cache keeps extracted notes about a week, and Google keeps its own logs.
+- **No independent audit** (LM-109) and the encryption code isn't open-sourced (LM-108). The claim is ours alone until then.
+- **No padding** (decided 2026-12-12): exact ciphertext sizes are visible to the server.
+- **Phone-to-phone key transfer, revocation and rotation** (LM-107) are not in the MVP.
+- **`supabase test db` was not run**; pgTAP ran in rolled-back transactions with a private runner. **Not tested on a device or a live Supabase** yet.
+
+## Integration branch (`mvp/integration`)
+
+All four PRs merged in order (#59, #60, #56, #61, #62) with conflicts resolved; pgTAP 1824/1824 on a fresh local stack.
+
+- **Encrypted accounts have no save-time name check on the brief.** The server can't read a sealed brief, so protection is the Lambda's redaction of its input and of the spoken opening line.
+- **The spoken opening goes silent when a removed common word appears** ("Work", "May"): the speak step refuses any line the name check would change. The brief is still saved, without audio.
+- **The card trusts the server-side check, not only the phone:** turns and candidate names are redacted, fail-closed.
+- **Catch-up waits for earlier memory** when a turn corrects an earlier-session fact, for a bounded number of attempts, then commits without that correction (logged).
+- **A forgotten person is no longer added back even as a bare relation end.**
+
+## Memory quality
+
+- **Scores are local and on small samples:** LongMemEval slice 13/17 with 9/10 correct "I don't know", and the 48-probe memory eval. Neither has been re-run on staging.
+- **Mem0 notes are free text** stored on the server (accepted as an MVP exception to "memory comes from the graph", 2026-12-18). They are not encrypted and are protected by policy (RLS, founder access lock) only.
+- **Corrected values kept as separate entities** ("Dayton") are addressed on iOS by superseding; not re-measured.
+
+## Privacy and operations
+
+- **Founder access** is limited by `docs/security/admin-access.md` (a policy). It is not enforced by encryption for the memory graph.
+- **RLS matrix 748/750** and **Forget pgTAP 48/48** were measured before these branches; re-run after merging.
+- **The privacy line is a draft** and needs owner approval. `test/privacy_copy_test.dart` bans "can't read", so approving it means an exemption.
+- **Second labeller** for the anchor set is not found yet; the 4 anchor batches still need owner confirmation.
+
+## Deferred work (not in the MVP)
+
+- Web app (LM-112) and the web LM-130 commit `2a99077`.
+- Semantic alias linking (option B) for cross-session names.
+- On-phone memory search (LM-95) and on-phone extraction (LM-94): replaced by server-side memory (decision 2026-12-14).
+- Encrypting the fact tables and Mem0 notes.
+- Phone-to-phone key transfer, revocation and rotation (LM-107).
+- Open-sourcing and the audit (LM-108, LM-109).

@@ -11,7 +11,8 @@
 // batch with limited concurrency and stops starting entries when time runs low; those come back as
 // `deferred` and are simply sent again (a resend of an added entry is skipped).
 
-import { bearerAuthorization, redactTexts } from "./core.mjs";
+import { bearerAuthorization } from "./core.mjs";
+import { redactTexts } from "./mem0-redact.mjs";
 
 const MAX_ENTRIES = 50;
 const MAX_TEXT = 8000;
