@@ -2205,6 +2205,7 @@ class JournalNotifier extends Notifier<JournalState> {
             // redacted, removed and blocked people left out.
             redact: _redactor.redact,
             blocked: _blockedIds,
+            breaker: ref.read(mem0BreakerProvider),
           )
         : await retrieve();
     if (!isCurrent() || generation != _memoryTurnGeneration) return null;

@@ -123,14 +123,20 @@ final notebookRuntimeServiceProvider = Provider<NotebookRuntimeService>((ref) {
   );
 });
 
-/// Mem0 recall for the live memory tool (MEM0_RECALL_ENABLED).
+/// Mem0 recall for the live memory tool (MEM0_RECALL_ENABLED). The live
+/// tool's budget (3.5 s, name swap included) is enforced by recallMemory; the
+/// service's own timeout is only a backstop.
 final mem0MemoryServiceProvider = Provider<Mem0MemoryService>((ref) {
   final client = ref.watch(supabaseClientProvider);
   return Mem0MemoryService(
     baseUrl: Env.notebookRuntimeUrl,
     accessTokenProvider: () => _accessToken(client),
+    timeout: const Duration(seconds: 5),
   );
 });
+
+/// Skips Mem0 for 60 s after two timeouts in a row (one per app run).
+final mem0BreakerProvider = Provider<Mem0CircuitBreaker>((ref) => Mem0CircuitBreaker());
 
 /// Rebuilds and first-time backfills Mem0 from this phone's journal
 /// (MEM0_RECALL_ENABLED). Pseudonymization happens here, never on the server.

@@ -252,6 +252,78 @@ void main() {
     });
   });
 
+  group('Mem0 time budget and circuit breaker', () {
+    const retrieval = MemoryRetrieval(
+        context: '## Facts\n- coins: 37', entityIds: [], quotes: []);
+    const budget = Duration(milliseconds: 50);
+
+    test('a slow name swap counts inside the budget: Mem0 is dropped in time',
+        () async {
+      for (final slow in ['dehydrate', 'rehydrate']) {
+        final clock = Stopwatch()..start();
+        final r = await recallMemory(
+          query: 'q',
+          retrieve: () async => retrieval,
+          searchMem0: (_) async => '## Memory\n- a',
+          dehydrate: (t) async {
+            if (slow == 'dehydrate') await Future<void>.delayed(const Duration(seconds: 5));
+            return t;
+          },
+          rehydrate: (t) async {
+            if (slow == 'rehydrate') await Future<void>.delayed(const Duration(seconds: 5));
+            return t;
+          },
+          timeout: budget,
+          enabled: true,
+        );
+        expect(identical(r, retrieval), isTrue, reason: slow);
+        expect(clock.elapsed, lessThan(const Duration(seconds: 2)), reason: slow);
+      }
+    });
+
+    test('after 2 timeouts Mem0 is skipped for 60 s, then tried again',
+        () async {
+      var now = DateTime.utc(2026, 12, 20, 9);
+      final breaker = Mem0CircuitBreaker(clock: () => now);
+      var calls = 0;
+      var slow = true;
+      Future<MemoryRetrieval> ask() => recallMemory(
+            query: 'q',
+            retrieve: () async => retrieval,
+            searchMem0: (_) async {
+              calls++;
+              if (slow) await Future<void>.delayed(const Duration(seconds: 5));
+              return '## Memory\n- a';
+            },
+            timeout: budget,
+            breaker: breaker,
+            enabled: true,
+          );
+      await ask();
+      await ask();
+      expect(calls, 2);
+      expect(breaker.allows, isFalse);
+      final skipped = await ask();
+      expect(calls, 2, reason: 'open: Mem0 is not called');
+      expect(identical(skipped, retrieval), isTrue);
+
+      now = now.add(const Duration(seconds: 61));
+      slow = false;
+      final back = await ask();
+      expect(calls, 3);
+      expect(back.context, startsWith('## Memory'));
+      expect(breaker.allows, isTrue);
+    });
+
+    test('one timeout then a success does not open it', () async {
+      final breaker = Mem0CircuitBreaker();
+      breaker.recordTimeout();
+      breaker.recordSuccess();
+      breaker.recordTimeout();
+      expect(breaker.allows, isTrue);
+    });
+  });
+
   group('increment facts', () {
     test('an increment renders as a change, not a total', () {
       final f = WorkingFact.tryFromJson({

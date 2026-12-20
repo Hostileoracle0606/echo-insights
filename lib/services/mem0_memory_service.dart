@@ -91,6 +91,40 @@ class Mem0MemoryService {
   }
 }
 
+/// Skips Mem0 for a while after it has timed out twice in a row, so a slow
+/// Mem0 does not cost every memory lookup its full budget (the graph's recall
+/// still answers). One per app run (`mem0BreakerProvider`).
+class Mem0CircuitBreaker {
+  Mem0CircuitBreaker({
+    this.threshold = 2,
+    this.openFor = const Duration(seconds: 60),
+    DateTime Function()? clock,
+  }) : _now = clock ?? DateTime.now;
+
+  final int threshold;
+  final Duration openFor;
+  final DateTime Function() _now;
+  int _timeouts = 0;
+  DateTime? _openUntil;
+
+  /// False while open.
+  bool get allows {
+    final until = _openUntil;
+    if (until == null) return true;
+    if (_now().isBefore(until)) return false;
+    _openUntil = null;
+    _timeouts = 0;
+    return true;
+  }
+
+  void recordTimeout() {
+    _timeouts++;
+    if (_timeouts >= threshold) _openUntil = _now().add(openFor);
+  }
+
+  void recordSuccess() => _timeouts = 0;
+}
+
 /// The `## Facts` section of a retrieve-memory context, or ''.
 String factsSection(String context) {
   final at = context.indexOf('## Facts');
@@ -154,18 +188,32 @@ Future<MemoryRetrieval> recallMemory({
   Future<String> Function(String text)? rehydrate,
   String Function(String text)? redact,
   Set<String> Function()? blocked,
+  Mem0CircuitBreaker? breaker,
+  Duration timeout = mem0SearchTimeout,
   bool enabled = mem0RecallEnabled,
 }) async {
   if (!enabled || searchMem0 == null) return retrieve();
+  if (breaker != null && !breaker.allows) return retrieve();
+  Future<String> mem0Side() async {
+    final asked = dehydrate == null ? query : await dehydrate(query);
+    final found = await searchMem0(asked);
+    if (found.trim().isEmpty) return '';
+    final named = rehydrate == null ? found : await rehydrate(found);
+    // Read the rules after the wait: a Forget or Remove made meanwhile counts.
+    return screenMem0Memories(named,
+        redact: redact, blocked: blocked?.call() ?? const {});
+  }
+
+  // The whole Mem0 side (name swap, search, names back) shares one budget,
+  // so a slow swap can't hold up the live tool's answer.
   Future<String> mem0() async {
     try {
-      final asked = dehydrate == null ? query : await dehydrate(query);
-      final found = await searchMem0(asked);
-      if (found.trim().isEmpty) return '';
-      final named = rehydrate == null ? found : await rehydrate(found);
-      // Read the rules after the wait: a Forget or Remove made meanwhile counts.
-      return screenMem0Memories(named,
-          redact: redact, blocked: blocked?.call() ?? const {});
+      final out = await mem0Side().timeout(timeout);
+      breaker?.recordSuccess();
+      return out;
+    } on TimeoutException {
+      breaker?.recordTimeout();
+      return '';
     } catch (_) {
       return '';
     }
