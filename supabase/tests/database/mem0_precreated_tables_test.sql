@@ -33,12 +33,15 @@ select is((select setconfig[1] from pg_db_role_setting s join pg_roles r on r.oi
 do $$ begin
   execute format('grant mem0_app to %I with set true, inherit false', current_user);
   execute format('grant mem0_ro to %I with set true, inherit false', current_user);
+  -- pgTAP's own functions must stay callable as the two roles (rolled back with the test).
+  execute format('grant usage on schema %I to mem0_app, mem0_ro',
+    (select n.nspname from pg_extension e join pg_namespace n on n.oid = e.extnamespace where e.extname = 'pgtap'));
 end $$;
 
 -- A note written as mem0_app, as mem0ai inserts it.
 set local role mem0_app;
 select set_config('search_path', (select n.nspname from pg_extension e join pg_namespace n on n.oid = e.extnamespace
-  where e.extname = 'vector') || ', mem0', true);
+  where e.extname = 'vector') || ', mem0, ' || current_setting('search_path'), true);
 insert into mem0_memories (id, vector, payload)
   values ('7b1c0d1e-0000-4000-8000-000000000001', array_fill(0.1::real, array[768])::vector,
           '{"user_id": "u1", "data": "User has 38 coins", "entryId": "turn-1"}');
@@ -46,7 +49,7 @@ reset role;
 
 set local role mem0_ro;
 select set_config('search_path', (select n.nspname from pg_extension e join pg_namespace n on n.oid = e.extnamespace
-  where e.extname = 'vector') || ', mem0', true);
+  where e.extname = 'vector') || ', mem0, ' || current_setting('search_path'), true);
 select throws_ok($$ create table mem0.shadow (id int) $$, '42501', null, 'mem0_ro cannot create a table in mem0');
 select throws_ok($$ create function mem0.f() returns int language sql as 'select 1' $$, '42501', null,
   'mem0_ro cannot create a function in mem0');
