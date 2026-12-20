@@ -10,6 +10,7 @@
 // no dependency of its own; createMem0FromConfig builds the real one.
 
 import { bearerAuthorization } from "./core.mjs";
+import { installMem0Guard } from "./mem0-guard.mjs";
 import { callReadOnly, redactTexts } from "./mem0-redact.mjs";
 
 const MAX_TEXT = 4000;
@@ -176,6 +177,7 @@ export function createMem0Memory({ memory, limit = 8, now = () => Date.now() }) 
 
 /** The real Mem0 (open source), on Gemini and the project's own Postgres (pgvector). */
 export async function createMem0FromConfig({ geminiKey, connectionString, collectionName = "mem0_memories" }) {
+  installMem0Guard(); // telemetry off, console guarded: before mem0ai is evaluated
   const { Memory } = await import("mem0ai/oss");
   return new Memory({
     llm: { provider: "gemini", config: { apiKey: geminiKey, model: "gemini-2.5-flash", temperature: 0 } },

@@ -169,6 +169,8 @@ export class InfraStack extends cdk.Stack {
     const mem0Environment = {
       MEM0_ENABLED: mem0Enabled.valueAsString,
       MEM0_DB_SECRET_ARN: mem0DbSecret.secretArn,
+      // mem0ai posts usage events to PostHog unless this is "false" (also set in mem0-guard.mjs).
+      MEM0_TELEMETRY: "false",
     };
     // Same bundle settings for both entries: ESM output with a require shim for CommonJS dependencies.
     const mem0Bundling = (): nodejs.BundlingOptions => ({

@@ -9,7 +9,11 @@
 // schemas. `extensions` keeps the pgvector type resolvable. Role-level search_path (not a `?options=` startup
 // parameter) is used because Supabase's pooler rejects startup options.
 
+// First, before anything can load mem0ai: telemetry off and the console guarded (mem0-guard.mjs).
+import "./mem0-guard.mjs";
 import { createMem0FromConfig, createMem0Memory } from "./mem0.mjs";
+
+process.env.MEM0_TELEMETRY = "false";
 
 export function isMem0Enabled(env = process.env) {
   return String(env.MEM0_ENABLED ?? "").trim().toLowerCase() === "true";

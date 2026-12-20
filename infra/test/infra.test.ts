@@ -397,6 +397,16 @@ test("runs Mem0 in the extraction function only when the flag is on, off by defa
   for (const secret of secrets) expect(secret).not.toHaveProperty("Properties.SecretString");
 });
 
+test("every Mem0 function runs with mem0ai's PostHog telemetry off", () => {
+  const template = synthesizeTemplate();
+  const functions = Object.values(template.findResources("AWS::Lambda::Function")) as Array<{
+    Properties: { Environment?: { Variables?: Record<string, unknown> } };
+  }>;
+  const mem0Functions = functions.filter((fn) => fn.Properties.Environment?.Variables?.MEM0_ENABLED !== undefined);
+  expect(mem0Functions.length).toBeGreaterThanOrEqual(4);
+  for (const fn of mem0Functions) expect(fn.Properties.Environment!.Variables!.MEM0_TELEMETRY).toBe("false");
+});
+
 test("exposes a user-authorized backfill route and a secret-authenticated erase route", () => {
   const template = synthesizeTemplate();
   const routes = Object.values(template.findResources("AWS::ApiGatewayV2::Route")) as Array<{

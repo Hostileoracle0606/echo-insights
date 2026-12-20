@@ -347,7 +347,9 @@ test("no Lambda source prints directly; everything goes through safeLog", async 
   const dirs = await readdir(new URL("../lambda/", import.meta.url));
   for (const dir of dirs) {
     for (const file of await readdir(new URL(`../lambda/${dir}/`, import.meta.url))) {
-      if (!file.endsWith(".mjs") || file === "safe-log.mjs") continue;
+      // mem0-guard.mjs replaces the console for mem0ai's own calls; it writes only a level and an
+      // error class, or a line that is already safeLog output (test/mem0-guard.test.mjs).
+      if (!file.endsWith(".mjs") || file === "safe-log.mjs" || file === "mem0-guard.mjs") continue;
       const source = await readFile(new URL(`../lambda/${dir}/${file}`, import.meta.url), "utf8");
       assert.equal(
         /console\.|process\.std(out|err)/.test(source),
