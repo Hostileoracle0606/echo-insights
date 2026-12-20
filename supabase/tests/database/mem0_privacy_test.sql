@@ -2,7 +2,7 @@
 create extension if not exists pgtap;
 
 begin;
-select plan(47);
+select plan(48);
 
 insert into auth.users (id) values
   ('11111111-1111-1111-1111-111111111111'),
@@ -159,6 +159,8 @@ select ok(has_function_privilege('service_role', 'public.claim_mem0_erasures(int
   'service_role can claim and finish');
 select is((select count(*) from cron.job where jobname = 'mem0-erase-sweep' and schedule = '*/5 * * * *'), 1::bigint,
   'sweep runs every 5 minutes');
+select is((select command from cron.job where jobname = 'mem0-erase-heartbeat' and schedule = '*/15 * * * *'),
+  'select public._mem0_wake()', 'the drain is woken every 15 minutes even with an empty queue (heartbeat)');
 set local role authenticated;
 set local request.jwt.claim.sub = '33333333-3333-3333-3333-333333333333';
 select is((public.export_my_data()) -> 'mem0' ->> 'included', 'false', 'export says Mem0 is exported through the Lambda route');

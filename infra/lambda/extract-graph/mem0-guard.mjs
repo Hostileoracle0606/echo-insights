@@ -36,7 +36,7 @@ export function guardedLine(level, args) {
   return JSON.stringify({ source: "mem0", event: "console", level, errorClass: error ? errorClass(error) : "none" });
 }
 
-const METRIC_NAMES = new Set(["ErasuresStuck", "ErasuresOverdue"]);
+const METRIC_NAMES = new Set(["DrainHeartbeat", "ErasuresStuck", "ErasuresOverdue"]);
 
 /**
  * One CloudWatch embedded-metric-format line (namespace EchoInsights/Mem0): known metric names and finite

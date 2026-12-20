@@ -89,16 +89,35 @@ export function createMemoryEraseHandler({
     if (!expected || typeof supplied !== "string" || !safeEqual(supplied, expected)) {
       return reply(401, { error: "unauthorized" });
     }
-    // Mem0 off or unconfigured: claim nothing, so no row is finished without a helper run.
-    if (!mem0) return reply(503, { error: "mem0Disabled" });
+    // Every authenticated run reports, whatever it answers (the heartbeat alarm watches DrainHeartbeat;
+    // the stuck/overdue alarms watch the counts, zeros included). Without the service key the counts
+    // can't be read, so only the heartbeat goes out: a missing count is never reported as zero.
+    let serviceKey = null;
+    const answer = async (statusCode, body) => {
+      const values = { DrainHeartbeat: 1 };
+      if (serviceKey) {
+        try {
+          const health = await rpc("mem0_erasure_health", {}, serviceKey);
+          if (health && Number.isFinite(health.stuck) && Number.isFinite(health.overdue)) {
+            values.ErasuresStuck = health.stuck;
+            values.ErasuresOverdue = health.overdue;
+          }
+        } catch {
+          // heartbeat only
+        }
+      }
+      emitMetrics(values);
+      return reply(statusCode, body);
+    };
 
-    let serviceKey;
     try {
-      serviceKey = (await readServiceKey())?.trim();
-      if (!serviceKey) throw new Error("empty");
+      serviceKey = (await readServiceKey())?.trim() || null;
     } catch {
-      return reply(503, { error: "unavailable" });
+      serviceKey = null;
     }
+    // Mem0 off or unconfigured: claim nothing, so no row is finished without a helper run.
+    if (!mem0) return answer(503, { error: "mem0Disabled" });
+    if (!serviceKey) return answer(503, { error: "unavailable" });
 
     const startedAt = now();
     const timeLeft = () =>
@@ -118,7 +137,7 @@ export function createMemoryEraseHandler({
       try {
         rows = await rpc("claim_mem0_erasures", { p_limit: batchSize }, serviceKey);
       } catch {
-        return reply(503, { error: "queueUnavailable", done, failed });
+        return answer(503, { error: "queueUnavailable", done, failed });
       }
       if (!Array.isArray(rows) || rows.length === 0) break;
       let batchFailed = 0;
@@ -147,16 +166,6 @@ export function createMemoryEraseHandler({
       if (rows.length < batchSize) break;
       if (batch === maxBatches - 1) more = true;
     }
-    // Health for the alarms (infra-stack.ts): read after the drain, never changes the answer.
-    try {
-      const health = await rpc("mem0_erasure_health", {}, serviceKey);
-      if (health && Number.isFinite(health.stuck) && Number.isFinite(health.overdue)) {
-        emitMetrics({ ErasuresStuck: health.stuck, ErasuresOverdue: health.overdue });
-      }
-    } catch {
-      // No datapoint: the alarm treats missing data as not breaching; the function's error alarm and the
-      // next sweep cover a failing database.
-    }
-    return reply(200, { done, failed, more });
+    return answer(200, { done, failed, more });
   };
 }

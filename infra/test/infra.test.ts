@@ -283,9 +283,14 @@ test("alarms on each function's errors, API 4xx and API 5xx, all to the alerts t
     Properties: { AlarmActions: unknown[] } & Record<string, unknown>;
   }>;
   const topicId = Object.keys(template.findResources("AWS::SNS::Topic"))[0];
-  // 8 function error alarms, API 4xx and 5xx, and the 2 Mem0 erasure alarms.
-  expect(alarms).toHaveLength(12);
+  // 8 function error alarms, API 4xx and 5xx, the 2 Mem0 erasure alarms and the drain heartbeat.
+  expect(alarms).toHaveLength(13);
   for (const alarm of alarms) {
+    expect(alarm.Properties.AlarmActions).toHaveLength(1);
+    expect(alarm.Properties.AlarmActions[0]).toEqual({ Ref: topicId });
+  }
+  // The heartbeat is the one alarm on missing data (its own test); the rest are per 5 minutes.
+  for (const alarm of alarms.filter((a) => a.Properties.MetricName !== "DrainHeartbeat")) {
     expect(alarm.Properties.AlarmActions).toHaveLength(1);
     expect(alarm.Properties.AlarmActions[0]).toEqual({ Ref: topicId });
     expect(alarm.Properties.Period).toBe(300);
@@ -469,6 +474,30 @@ test("GET /v1/memory/export is user-authorized and served by the read-only searc
     integrations[String((route.Properties.Target as { "Fn::Join": [string, unknown[]] })["Fn::Join"][1][1] as unknown as string)
       .replace(/^.*?([A-Za-z0-9]+)$/, "$1")]?.Properties.IntegrationUri;
   expect(JSON.stringify(uriOf(exportRoute!))).toEqual(JSON.stringify(uriOf(search!)));
+});
+
+test("a missing Mem0 drain heartbeat alarms (treat missing data as breaching), only with Mem0 on", () => {
+  const template = synthesizeTemplate();
+  const alarms = Object.values(template.findResources("AWS::CloudWatch::Alarm")) as Array<{
+    Condition?: string;
+    Properties: Record<string, unknown>;
+  }>;
+  const heartbeat = alarms.filter((a) => a.Properties.MetricName === "DrainHeartbeat");
+  expect(heartbeat).toHaveLength(1);
+  expect(heartbeat[0].Properties).toMatchObject({
+    Namespace: "EchoInsights/Mem0",
+    Statistic: "Sum",
+    Period: 1800,
+    Threshold: 1,
+    ComparisonOperator: "LessThanThreshold",
+    TreatMissingData: "breaching",
+  });
+  expect(heartbeat[0].Condition).toBeDefined();
+  // The two erasure alarms stay as they were.
+  for (const metric of ["ErasuresStuck", "ErasuresOverdue"]) {
+    const [alarm] = alarms.filter((a) => a.Properties.MetricName === metric);
+    expect(alarm.Properties).toMatchObject({ Threshold: 1, TreatMissingData: "notBreaching", Period: 300 });
+  }
 });
 
 test("exposes a user-authorized backfill route and a secret-authenticated erase route", () => {

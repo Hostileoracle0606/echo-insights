@@ -6,7 +6,7 @@ import { createMemoryEraseHandler, safeEqual } from "../lambda/extract-graph/mem
 const SECRET = "s3cret-value";
 
 function setup({ queue = [], failWith = {}, claimFails = false, finishFails = false, mem0 = undefined,
-  health = { stuck: 0, overdue: 0 }, healthFails = false } = {}) {
+  health = { stuck: 0, overdue: 0 }, healthFails = false, serviceKeyFails = false } = {}) {
   const calls = [];
   const finished = [];
   const metrics = [];
@@ -42,7 +42,10 @@ function setup({ queue = [], failWith = {}, claimFails = false, finishFails = fa
   const handler = createMemoryEraseHandler({
     mem0: fake,
     readInternalSecret: async () => SECRET,
-    readServiceKey: async () => "service-key",
+    readServiceKey: async () => {
+      if (serviceKeyFails) throw new Error("secrets down");
+      return "service-key";
+    },
     supabaseUrl: "https://x.supabase.co",
     fetchImpl,
     batchSize: 2,
@@ -114,6 +117,7 @@ test("it stops when the time budget is near and says there is more", async () =>
     mem0: { forgetUser: async () => {} },
     readInternalSecret: async () => SECRET,
     readServiceKey: async () => "service-key",
+    emitMetrics: () => {},
     supabaseUrl: "https://x.supabase.co",
     fetchImpl: async () => assert.fail("must not claim"),
   });
@@ -144,23 +148,51 @@ test("each drain reports stuck and overdue erasures as metrics (the alarm's sour
   const t = setup({ queue: [row(1, "entry", "t1")], health: { stuck: 2, overdue: 3 } });
   const res = await t.call();
   assert.equal(res.statusCode, 200);
-  assert.deepEqual(t.metrics, [{ ErasuresStuck: 2, ErasuresOverdue: 3 }]);
+  assert.deepEqual(t.metrics, [{ DrainHeartbeat: 1, ErasuresStuck: 2, ErasuresOverdue: 3 }]);
 });
 
-test("a failed health read changes nothing else and emits no metric", async () => {
+test("a failed health read changes nothing else; the heartbeat is still sent", async () => {
   const t = setup({ queue: [row(1, "entry", "t1")], healthFails: true });
   const res = await t.call();
   assert.equal(res.statusCode, 200);
   assert.equal(JSON.parse(res.body).done, 1);
+  assert.deepEqual(t.metrics, [{ DrainHeartbeat: 1 }]);
+});
+
+test("an empty queue still reports the heartbeat and zero counts", async () => {
+  const t = setup({ queue: [] });
+  assert.equal((await t.call()).statusCode, 200);
+  assert.deepEqual(t.metrics, [{ DrainHeartbeat: 1, ErasuresStuck: 0, ErasuresOverdue: 0 }]);
+});
+
+test("the 503 paths report too: Mem0 off, queue unavailable, service key unavailable", async () => {
+  const off = setup({ queue: [row(1, "user")], mem0: null, health: { stuck: 1, overdue: 1 } });
+  assert.equal((await off.call()).statusCode, 503);
+  assert.deepEqual(off.metrics, [{ DrainHeartbeat: 1, ErasuresStuck: 1, ErasuresOverdue: 1 }]);
+  assert.equal(off.pending.length, 1, "nothing claimed with Mem0 off");
+
+  const claim = setup({ queue: [row(1, "user")], claimFails: true });
+  assert.equal((await claim.call()).statusCode, 503);
+  assert.deepEqual(claim.metrics, [{ DrainHeartbeat: 1, ErasuresStuck: 0, ErasuresOverdue: 0 }]);
+
+  const key = setup({ queue: [row(1, "user")], serviceKeyFails: true });
+  assert.equal((await key.call()).statusCode, 503);
+  assert.deepEqual(key.metrics, [{ DrainHeartbeat: 1 }]);
+});
+
+test("an unauthenticated call is no heartbeat", async () => {
+  const t = setup();
+  assert.equal((await t.call({ "x-internal-secret": "nope" })).statusCode, 401);
   assert.deepEqual(t.metrics, []);
 });
 
 test("the metric line is numbers only, in CloudWatch's embedded metric format", async () => {
   const { metricLine } = await import("../lambda/extract-graph/mem0-guard.mjs");
-  const line = JSON.parse(metricLine({ ErasuresStuck: 1, ErasuresOverdue: 0, bogus: "Dana" }, 1_800_000_000_000));
+  const line = JSON.parse(metricLine({ DrainHeartbeat: 1, ErasuresStuck: 1, ErasuresOverdue: 0, bogus: "Dana" }, 1_800_000_000_000));
   assert.deepEqual(line, {
     _aws: { Timestamp: 1_800_000_000_000, CloudWatchMetrics: [{ Namespace: "EchoInsights/Mem0", Dimensions: [[]],
-      Metrics: [{ Name: "ErasuresStuck", Unit: "Count" }, { Name: "ErasuresOverdue", Unit: "Count" }] }] },
+      Metrics: [{ Name: "DrainHeartbeat", Unit: "Count" }, { Name: "ErasuresStuck", Unit: "Count" }, { Name: "ErasuresOverdue", Unit: "Count" }] }] },
+    DrainHeartbeat: 1,
     ErasuresStuck: 1,
     ErasuresOverdue: 0,
   });

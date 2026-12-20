@@ -570,6 +570,28 @@ export class InfraStack extends cdk.Stack {
       mem0Metric("ErasuresOverdue"),
       1,
     );
+    // Heartbeat: pg_cron wakes the drain every 15 minutes even with an empty queue, and every run reports
+    // DrainHeartbeat. Fewer than 1 in 30 minutes, or no data at all, means the database no longer reaches
+    // the drain, so the two alarms above would stay silent. Only when Mem0 is on.
+    const mem0On = new cdk.CfnCondition(this, "Mem0On", {
+      expression: cdk.Fn.conditionEquals(mem0Enabled.valueAsString, "true"),
+    });
+    const heartbeatAlarm = new cloudwatch.Alarm(this, "Mem0DrainHeartbeatAlarm", {
+      alarmDescription:
+        "The Mem0 erase drain has not run for 30 minutes: erasures are not being drained or alarmed (check pg_cron, pg_net and the erase secret)",
+      metric: new cloudwatch.Metric({
+        namespace: "EchoInsights/Mem0",
+        metricName: "DrainHeartbeat",
+        period: cdk.Duration.minutes(30),
+        statistic: "Sum",
+      }),
+      threshold: 1,
+      evaluationPeriods: 1,
+      comparisonOperator: cloudwatch.ComparisonOperator.LESS_THAN_THRESHOLD,
+      treatMissingData: cloudwatch.TreatMissingData.BREACHING,
+    });
+    heartbeatAlarm.addAlarmAction(alertAction);
+    (heartbeatAlarm.node.defaultChild as cloudwatch.CfnAlarm).cfnOptions.condition = mem0On;
     // The authorizer logs no denials (an unauthorized token is a normal
     // answer), so a spike in sign-in failures shows as client errors at the
     // API: 30 or more 4xx in 5 minutes (includes throttling and bad input).
