@@ -86,6 +86,7 @@ bool mentionsAnySlug(String text, Set<String> slugs) {
 /// the graph's recall and the earlier-session view follow (PR #61/#62): a
 /// line that names a removed, suppressed or forgotten-this-run id is dropped
 /// whole, and every other line goes through the forgotten-list redactor.
+/// When that leaves no memory line, the result is empty.
 /// The search route has already run the database's redaction over the
 /// pseudonymized lines; this is the check after real names are back.
 String screenMem0Memories(
@@ -94,12 +95,17 @@ String screenMem0Memories(
   Set<String> blocked = const {},
 }) {
   final out = <String>[];
+  var dropped = false;
   for (final line in memories.split('\n')) {
     if (line.trim().isEmpty) continue;
-    if (line.startsWith('- ') && mentionsAnySlug(line, blocked)) continue;
+    if (mentionsAnySlug(line, blocked)) {
+      dropped = true;
+      continue;
+    }
     out.add(redact == null ? line : redact(line));
   }
-  if (!out.any((line) => line.startsWith('- '))) return '';
+  // Every memory gone: no bare "## Memory" heading.
+  if (dropped && !out.any((line) => line.startsWith('- '))) return '';
   return out.join('\n');
 }
 
