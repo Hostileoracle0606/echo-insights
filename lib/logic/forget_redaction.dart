@@ -10,12 +10,12 @@ import '../models/journal_entry.dart';
 import '../models/journal_state.dart';
 import '../models/relation.dart';
 import '../services/pseudonym_store.dart';
+import 'forgotten_text.dart';
 import 'memory_removal.dart' show withoutEntity;
 import 'slugify.dart';
 import 'turn_state.dart' show ConversationTurn;
 
-/// What a forgotten name becomes, as in the database.
-const forgottenStandIn = 'someone';
+export 'forgotten_text.dart' show forgottenStandIn;
 
 /// Words and the gaps between them, in order.
 final _token = RegExp(r'([\p{L}\p{M}\p{N}]+)|([^\p{L}\p{M}\p{N}]+)', unicode: true);
@@ -42,7 +42,7 @@ final _noWordGaps = RegExp(r'[\u0E00-\u0E7F\u1100-\u11FF\u3040-\u30FF\u3400-\u9F
 /// inside a word for scripts written without spaces. Saved in the encrypted
 /// store beside the name map, read at sign-in for the signed-in owner only,
 /// erased at sign-out.
-class ForgetRedactor {
+class ForgetRedactor implements ForgottenText {
   ForgetRedactor({PseudonymStore? store, String? Function()? ownerId})
       : _store = store,
         _ownerId = ownerId;
@@ -62,10 +62,12 @@ class ForgetRedactor {
   String? _loadingOwner;
   Future<void> _saving = Future.value();
 
+  @override
   bool get isEmpty => _hashes.isEmpty;
 
   /// Reads the saved hashes for the signed-in owner (at sign-in, and before
   /// anything is redacted after a restart). Another owner's are discarded.
+  @override
   Future<void> ensureLoaded() {
     final store = _store;
     if (store == null) return Future.value();
@@ -203,6 +205,7 @@ class ForgetRedactor {
   int scans = 0;
 
   /// [text] with every forgotten name replaced by "someone".
+  @override
   String redact(String text) {
     if (_hashes.isEmpty || text.isEmpty || _key == null) return text;
     final cached = _redacted[text];
@@ -213,7 +216,7 @@ class ForgetRedactor {
     return _redacted[text] = result;
   }
 
-  String _scan(String text) {
+  String _scan(String text, {int minWords = 1}) {
     final toks = <String>[];
     final word = <bool>[];
     for (final m in _token.allMatches(text)) {
@@ -232,7 +235,7 @@ class ForgetRedactor {
             _joiner.hasMatch(toks[i + 2 * run - 1])) {
           run++;
         }
-        for (var len = run; len >= 1; len--) {
+        for (var len = run; len >= minWords; len--) {
           final k = i + 2 * (len - 1);
           if (len == 1) {
             final first = toks[i].substring(0, 1);
@@ -248,7 +251,7 @@ class ForgetRedactor {
             break;
           }
         }
-        if (!hit && _inside && _noWordGaps.hasMatch(toks[i])) {
+        if (!hit && minWords == 1 && _inside && _noWordGaps.hasMatch(toks[i])) {
           toks[i] = _redactInside(toks[i]);
         }
       }
@@ -278,7 +281,36 @@ class ForgetRedactor {
     return out.toString();
   }
 
+  /// Words that are stored: only names of two or more words are replaced (a
+  /// one-word name would change ordinary words, R34).
+  @override
+  String redactSaved(String text) {
+    if (_hashes.isEmpty || text.isEmpty || _key == null) return text;
+    return _scan(text, minWords: 2);
+  }
+
+  @override
   bool names(String text) => redact(text) != text;
+
+  @override
+  Object? redactJson(Object? value) => _json(value);
+
+  @override
+  bool jsonNames(Object? value) => switch (value) {
+        final String s => names(s),
+        final List<Object?> l => l.any(jsonNames),
+        final Map<Object?, Object?> m =>
+          m.entries.any((e) => names('${e.key}') || jsonNames(e.value)),
+        _ => false,
+      };
+
+  @override
+  bool hasSlug(String slug) =>
+      !isEmpty && _key != null && _hashes.containsKey(_hash(slug));
+
+  @override
+  bool hasSavedSlug(String slug) =>
+      !isEmpty && _key != null && (_hashes[_hash(slug)] ?? 0) >= 2;
 
   /// True when entity [id] named [name] is stored under another id on the
   /// server (its name names someone forgotten, and the id spells that name:
@@ -309,6 +341,7 @@ class ForgetRedactor {
   /// them), their names redacted in every other text, and questions that
   /// name them dropped. Used at the forget itself, so a failed reload can't
   /// leave their name in what Lumen is sent (BUG-5).
+  @override
   JournalState redactState(JournalState state) {
     if (isEmpty) return state;
     var next = state;

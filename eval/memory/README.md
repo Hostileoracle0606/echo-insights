@@ -22,7 +22,8 @@ Gemini free-tier quota (20 requests/day/model) and probing mostly doesn't.
 
 **Extract** (`--phase extract`): spends quota and resumes across days. For each scenario with no saved snapshot:
 1. Create a fresh `memory-eval-*@example.test` user.
-2. Replay each turn through the production pieces both clients share. This is a composite, not one client's exact path:
+2. Open **one notebook per session**, as the app does (one notebook per conversation). `lib/providers/journal_provider.dart` adopts that notebook's own snapshot, so a session's extraction sees only that session's memory, not earlier ones.
+3. Replay each turn through the production pieces both clients share. This is a composite, not one client's exact path:
    - save the turn as the Flutter app does (`lib/services/transcript_store.dart`);
    - reload `get_notebook_snapshot`, so every session is a client rebuilt from the database;
    - build the extraction context with the web app's `retrieveMemory` and `compileExtractionContext` (`src/lib/turn-state/web-adapter.ts`). Recent conversation holds the user's earlier lines in the session only; there are no Lumen replies in a scripted replay;
@@ -32,16 +33,17 @@ Gemini free-tier quota (20 requests/day/model) and probing mostly doesn't.
    - commit with `commit_notebook`.
 
    A turn whose extraction fails or whose commit is rejected is recorded in `lostTurns` and the scenario carries on, as the app does. Only a quota stop aborts a scenario.
-3. Between sessions, run the scripted user actions through the same RPCs the app's memory controls call (`edit_entity_description`, `remove_entity`, `forget_entity`). Forget runs **without** transcript erase, which is the app's default, so the saved transcript and journal entries keep the name.
-4. Save the graph as `graphs/<id>.json`. Owner ids become placeholders, and a sha256 digest makes drift detectable.
+4. Between sessions, run the scripted user actions through the same RPCs the app's memory controls call (`edit_entity_description`, `remove_entity`, `forget_entity`). Forget runs **without** transcript erase, which is the app's default, so the saved transcript and journal entries keep the name.
+   Actions find their target in the user's merged memory (`get_user_graph`); the memory-control RPCs act user-wide.
+5. Save the user's whole memory as `graphs/<id>.json`: a version-2 snapshot with every session's notebook in start order (`snapshot.mjs` `takeUserSnapshot`). Owner ids become placeholders, and a sha256 digest makes drift detectable. Graphs saved before Dec 2, 2026 are version 1: all sessions in one notebook.
 
 The run stops cleanly at `MEMORY_CALL_BUDGET` or at the first 429, with no retry. A scenario that stops partway saves nothing and restarts from its first session on the next run.
 
 **Probe** (`--phase probe`) restores each snapshot into a fresh user.
 
-- Generate the session-close brief through the brief Lambda using the scenario graph. Cache Gemini text by snapshot digest and stub the TTS call.
-- Add the same 50 synthetic background entities to each notebook. Run `embed-entities` (local gte-small) until it confirms that zero rows remain.
-- Call `retrieve-memory` in notebook scope for each probe. Score ranked entity IDs at the first 1, 3, and 8 positions. Check stale content in the full context string returned by the service as well.
+- Generate the session-close brief through the brief Lambda for the **last** session's notebook, as the app does at close. Cache Gemini text by snapshot digest and stub the TTS call.
+- Add the same 50 synthetic background entities: in user scope, as an earlier notebook of the user's own; in notebook scope, inside the probed notebook. Run `embed-entities` (local gte-small) until it confirms that zero rows remain.
+- Call `retrieve-memory` in the scope `MEMORY_SCOPE` names (default `user`: the live recall tool's path over the user's merged memory, `select.ts`; `notebook`: the older single-graph path, version-1 graphs only) for each probe. Score ranked entity IDs at the first 1, 3, and 8 positions. Check stale content in the full context string returned by the service as well.
 
 Then it scores and writes `memory.json`.
 
@@ -67,6 +69,7 @@ These environment variables control spending and pacing:
 | `MEMORY_CALL_BUDGET` | 18 | Maximum provider calls per Pacific day, extraction and briefs together. Spend is logged in `eval/results/memory-quota-log.json`. |
 | `MEMORY_CALL_INTERVAL_MS` | 7000 | Spacing between provider calls, for the free tier's per-minute limit. |
 | `MEMORY_RESUME_AFTER_429` | unset | Set to `1` to allow more calls on a day that already logged a 429. |
+| `MEMORY_SCOPE` | `user` | Which retrieve-memory path the probes measure: `user` (live recall) or `notebook` (older path; version-1 graphs only). |
 
 Tests: `node --test eval/memory/*.test.mjs` (the snapshot round trip runs only with the local-stack env set) and `npx vitest run --config eval/memory/vite.config.ts` (replay).
 

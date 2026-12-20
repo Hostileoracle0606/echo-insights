@@ -1,19 +1,20 @@
-// Request bodies that carry the conversation from the app (LM-56, ruling R24).
+// Request bodies that carry the conversation from the app (LM-56, LM-93).
 //
-// From v2 the iOS app sends the text the model reads: the transcript, and for
-// the brief the memory lists, with every name it knows swapped on the device
-// for a stand-in. The Lambda uses that text instead of reading
-// conversation_turns, so the real names never reach Gemini, and hands the
-// result back unsaved: the app swaps the names back and saves it through the
-// same RPC as before. A request with no version (every older app) keeps the
-// v1 path, which reads the database and saves.
+// The app sends the text the model reads: the transcript and, for the card,
+// the entities it may remember, and for the brief the memory lists, with every
+// name it knows swapped on the device for a stand-in, and every forgotten name
+// already redacted on the device. The Lambda uses only that text. It does not
+// read conversation_turns, the graph or the stored card or brief, and it does
+// not write the database: it hands the result back as plain text, and the app
+// seals it with the device key and saves the ciphertext (LM-93,
+// contracts/close-session-v3.md).
 //
 // Everything here is untrusted input from a signed-in caller. Shapes and
 // sizes are checked before anything else runs. The caps are about 1.25 times
-// what the database itself accepts (conversation_turns.text, LM-46's RPC
-// caps): the text arrives with names swapped, and a stand-in can be longer
-// than the name it replaced, which must not turn into a permanent 400. The
-// app clamps to these same numbers (lib/services/model_inputs.dart).
+// what the database itself accepted for plaintext (conversation_turns.text,
+// LM-46's RPC caps): the text arrives with names swapped, and a stand-in can
+// be longer than the name it replaced, which must not turn into a permanent
+// 400. The app clamps to these same numbers (lib/services/model_inputs.dart).
 
 import { createHash } from "node:crypto";
 
@@ -25,7 +26,8 @@ export const inputLimits = Object.freeze({
   // (validate.mjs limits.transcriptChars); the app sends a little more.
   totalTurnChars: 125_000,
   spokenAt: 40,
-  entities: 500,
+  // The remember candidates the card may offer (the app sends up to 20).
+  candidates: 20,
   entityName: 250,
   // The brief's lists, as the v1 path reads them from the database.
   followUps: 10,
@@ -123,48 +125,58 @@ function parseStrings(value, maxItems, maxLength) {
 }
 
 /**
- * POST /close, v2: { version: 2, draft?, turns, entities, sourceRevision? }.
- * `entities` is [{ key, name }]: see [entityKey].
- * Returns { version: 1, draft } for an older app, the parsed v2 request, or
- * null when a v2 body is malformed or too large.
+ * POST /close, v3: { version: 3, draft?, turns, candidates, sourceRevision }.
+ * `candidates` is [{ key, name, type, isNew }]: the entities the card may
+ * remember, in the order the app chose, named by [entityKey] and the
+ * stand-in name. Returns the parsed request, or null when the body is
+ * malformed, too large, or not version 3 (the older shapes are gone: they
+ * read the database and saved plaintext).
  */
 export function parseCloseRequest(body) {
-  if (body.version == null) return { version: 1, draft: body.draft === true };
-  if (body.version !== 2) return null;
+  if (body.version !== 3) return null;
   if (body.draft != null && typeof body.draft !== "boolean") return null;
   const turns = parseTurns(body.turns);
   if (!turns) return null;
-  const entities = body.entities ?? [];
-  if (!Array.isArray(entities) || entities.length > inputLimits.entities) return null;
-  const names = new Map();
-  for (const entity of entities) {
-    if (!isObject(entity)) return null;
-    if (typeof entity.key !== "string" || !entityKeyPattern.test(entity.key)) return null;
-    if (!boundedString(entity.name, inputLimits.entityName)) return null;
-    names.set(entity.key, entity.name.trim());
+  const rawCandidates = body.candidates ?? [];
+  if (!Array.isArray(rawCandidates) || rawCandidates.length > inputLimits.candidates) return null;
+  const candidates = [];
+  const seen = new Set();
+  for (const candidate of rawCandidates) {
+    if (!isObject(candidate)) return null;
+    if (typeof candidate.key !== "string" || !entityKeyPattern.test(candidate.key)) return null;
+    if (seen.has(candidate.key)) return null;
+    seen.add(candidate.key);
+    if (!boundedString(candidate.name, inputLimits.entityName)) return null;
+    if (candidate.isNew != null && typeof candidate.isNew !== "boolean") return null;
+    candidates.push({
+      key: candidate.key,
+      name: candidate.name.trim(),
+      type: entityTypes.has(candidate.type) ? candidate.type : "other",
+      isNew: candidate.isNew === true,
+    });
   }
-  if (body.sourceRevision != null && !revision(body.sourceRevision)) return null;
+  if (!revision(body.sourceRevision)) return null;
   return {
-    version: 2,
+    version: 3,
     draft: body.draft === true,
     turns,
-    names,
-    sourceRevision: body.sourceRevision ?? null,
+    candidates,
+    sourceRevision: body.sourceRevision,
   };
 }
 
 /**
- * POST /brief, v2. Two shapes:
- * - write: { version: 2, turns, previous, followUps, questions, topEntities,
- *   sourceRevision? } returns the brief text, unsaved;
- * - speak: { version: 2, speak: { openingLine, speakToken } } returns the
+ * POST /brief, v3. Two shapes:
+ * - write: { version: 3, turns, previous, followUps, questions, topEntities,
+ *   standIns, sourceRevision } returns the brief text, unsaved;
+ * - speak: { version: 3, speak: { openingLine, speakToken } } returns the
  *   audio for the line the app has swapped the names back into. The token
  *   comes from the write (see speak-token.mjs).
- * Returns { version: 1 } for an older app, the parsed request, or null.
+ * Returns the parsed request, or null (including for any other version: the
+ * older shapes read the database and saved plaintext).
  */
 export function parseBriefRequest(body) {
-  if (body.version == null) return { version: 1 };
-  if (body.version !== 2) return null;
+  if (body.version !== 3) return null;
 
   if (body.speak != null) {
     const speak = body.speak;
@@ -172,7 +184,7 @@ export function parseBriefRequest(body) {
     if (!boundedString(speak.openingLine, inputLimits.openingLine)) return null;
     if (!boundedString(speak.speakToken, 2000)) return null;
     return {
-      version: 2,
+      version: 3,
       kind: "speak",
       openingLine: speak.openingLine.trim(),
       speakToken: speak.speakToken,
@@ -222,9 +234,9 @@ export function parseBriefRequest(body) {
   const standIns = parseStrings(body.standIns ?? [], inputLimits.standIns, inputLimits.entityName);
   if (!standIns) return null;
 
-  if (body.sourceRevision != null && !revision(body.sourceRevision)) return null;
+  if (!revision(body.sourceRevision)) return null;
   return {
-    version: 2,
+    version: 3,
     kind: "write",
     standIns,
     turns,
@@ -232,7 +244,7 @@ export function parseBriefRequest(body) {
     followUps,
     questions,
     topEntities,
-    sourceRevision: body.sourceRevision ?? null,
+    sourceRevision: body.sourceRevision,
   };
 }
 
@@ -242,6 +254,5 @@ export function parseBriefRequest(body) {
  * saved after the app read the transcript must not count as covered.
  */
 export function effectiveRevision(databaseRevision, clientRevision) {
-  const current = Number(databaseRevision);
-  return clientRevision == null ? current : Math.min(current, clientRevision);
+  return Math.min(Number(databaseRevision), clientRevision);
 }

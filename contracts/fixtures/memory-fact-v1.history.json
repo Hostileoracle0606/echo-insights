@@ -13,7 +13,8 @@
       "supersedesFactId": null,
       "provenance": "extracted",
       "sourceNotebookId": "33333333-3333-3333-3333-333333333333",
-      "sourceEntryId": null
+      "sourceEntryId": null,
+      "change": "set"
     },
     {
       "id": "9a8b7c6d-5e4f-4321-8765-0fedcba98765",
@@ -28,7 +29,8 @@
       "supersedesFactId": null,
       "provenance": "user_corrected",
       "sourceNotebookId": null,
-      "sourceEntryId": null
+      "sourceEntryId": null,
+      "change": "set"
     }
   ]
 }

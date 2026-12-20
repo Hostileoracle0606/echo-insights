@@ -52,7 +52,9 @@
 create extension if not exists pgtap;
 
 begin;
-select plan(2 + 3 * 23 + 1 + 2 + 3 * 7 + 3);
+-- 28 inventory tables: #60's brief_name_hashes, LM-92's three key tables and
+-- Mem0's rebuild flag; +2: the exempt Mem0 erase queue's column pin.
+select plan(2 + 3 * 28 + 2 + 2 + 3 * 7 + 3);
 
 -- ── inventory: table → predicate selecting one user's rows ─────────────────
 -- Placeholders: %U% user id, %N% that user's notebook id, %S% runtime session id.
@@ -69,6 +71,7 @@ insert into inventory values
   ('entity_embeddings',            'user_id = ''%U%'''),
   ('entity_suppressions',          'user_id = ''%U%'''),
   ('suppression_keys',             'user_id = ''%U%'''),
+  ('brief_name_hashes',            'user_id = ''%U%'''),
   ('conversation_turns',           'user_id = ''%U%'''),
   ('conversation_runtime_sessions','user_id = ''%U%'''),
   ('session_cards',                'user_id = ''%U%'''),
@@ -78,6 +81,12 @@ insert into inventory values
   ('memory_fact_corrections',      'user_id = ''%U%'''),
   ('conversation_state',           'user_id = ''%U%'''),
   ('memory_backfill_progress',     'user_id = ''%U%'''),
+  ('mem0_rebuild_requests',        'user_id = ''%U%'''),
+  -- LM-92: the key tables and the encrypted forget list. A key is deleted
+  -- with its owner; an orphan key would outlive the data it protects.
+  ('key_bundles',                  'user_id = ''%U%'''),
+  ('wrapped_keys',                 'user_id = ''%U%'''),
+  ('forget_entries',               'user_id = ''%U%'''),
   -- owned through a notebook / session only (no user_id): cascade from notebooks
   ('notebook_commit_requests',     'notebook_id = ''%N%'''),
   ('conversation_runtime_inbox',   'session_id = ''%S%'''),
@@ -93,7 +102,15 @@ insert into exempt values
   -- deletion and when it was carried out, so it must survive the delete it
   -- triggers (no FK to auth.users). It holds ids, timestamps, a retry count
   -- and a SQLSTATE code only; the column pin below keeps it that way.
-  ('account_deletion_requests', 'deletion queue: proof of the request, outlives the user');
+  ('account_deletion_requests', 'deletion queue: proof of the request, outlives the user'),
+  -- Mem0 erase queue: filled by the deletion itself (a BEFORE DELETE
+  -- trigger on auth.users) and drained by the Lambda, so it must outlive the user (no FK);
+  -- finished rows are purged after a day. Ids and a SQLSTATE-ish error only.
+  ('mem0_erasures', 'Mem0 erase queue: outlives the user until the Lambda drains it');
+
+select columns_are('public', 'mem0_erasures',
+  array['id', 'user_id', 'kind', 'target', 'attempts', 'last_error', 'claimed_at', 'created_at', 'done_at', 'retry_after'],
+  'exempt mem0_erasures holds ids and a retry state only (pinned)');
 
 select columns_are('public', 'account_deletion_requests',
   array['user_id', 'request_id', 'requested_at', 'completed_at', 'attempts', 'last_error'],
@@ -197,6 +214,8 @@ insert into public.entity_suppressions (user_id, entity_hash)
   select uid, 'hash' from who;
 insert into public.suppression_keys (user_id, key)
   select uid, '\x00'::bytea from who;
+insert into public.brief_name_hashes (user_id, name_hash)
+  select uid, 'hash' from who;
 insert into public.conversation_turns (notebook_id, turn_id, user_id, speaker, text, spoken_at)
   select nid, 't1', uid, 'user', 'hello', now() from who;
 insert into public.conversation_runtime_sessions (id, notebook_id, user_id, device_id, mode)
@@ -221,6 +240,19 @@ insert into public.conversation_state (notebook_id, user_id, state)
   select nid, uid, '{}'::jsonb from who;
 insert into public.memory_backfill_progress (user_id, last_created_at, last_entry_id)
   select uid, now(), gen_random_uuid() from who;
+insert into public.mem0_rebuild_requests (user_id, requested_at)
+  select uid, now() from who
+  on conflict (user_id) do nothing;  -- a 'removed' suppression above may have flagged it already
+insert into public.key_bundles (user_id, wrapped_master, kdf, mk_version, check_ct)
+  select uid, '\x00', '{}'::jsonb, 1, '\x00' from who;
+insert into public.wrapped_keys (key_id, user_id, purpose, wrapped)
+  select case name when 'U' then 'cccccccc-cccc-cccc-cccc-cccccccccccc'::uuid
+                   else 'dddddddd-dddd-dddd-dddd-dddddddddddd'::uuid end,
+         uid, 'suppression', '\x00' from who;
+insert into public.forget_entries (user_id, key_id, payload)
+  select uid, k.key_id,
+         '\x01'::bytea || decode(replace(k.key_id::text, '-', ''), 'hex') || decode(repeat('ab', 44), 'hex')
+    from who join public.wrapped_keys k on k.user_id = who.uid;
 insert into public.retrieve_rate_limits (scope, window_start, count)
   select s, now(), 1 from who, unnest(array['user:' || uid, 'notebook:' || nid]) s;
 

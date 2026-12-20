@@ -1,10 +1,12 @@
 // The speak step's ticket (LM-56). The brief's v2 write returns a short-lived
 // token signed by the runtime; the speak request must carry it, and the line
-// it asks to hear must be the written line with each stand-in replaced by
-// one of the user's own entity names (read with their token), everything
-// else identical. So the route speaks only lines it wrote itself, for that
-// user, notebook and revision, within a few minutes, with names from that
-// user's graph: never a free text-to-speech proxy.
+// it asks to hear must be the written line with each stand-in replaced by a
+// name of a few words, everything else identical. So the route speaks only
+// lines it wrote itself, for that user, notebook and revision, within a few
+// minutes: never a free text-to-speech proxy. (Until LM-93 a slot could only
+// take one of the user's own entity names, read from the database. Under
+// encryption the server holds no names, so a slot takes any name of up to
+// [maxNameTokens] words.)
 //
 // The token is not single use. Once the app saves the brief, a repeated
 // speak for that revision is "unchanged" (the stored brief covers it), so a
@@ -134,13 +136,14 @@ export function nameSet(rows) {
 
 /**
  * True when [real] is [written] with each slot (a stand-in's span, from the
- * signed token) replaced by one of [names] (a [nameSet]: the user's own
- * entity names and aliases), compared case-insensitively, and every other
- * token identical. One pass over the written tokens, keeping the set of
- * reachable positions in [real]; at a slot each position is tried against
- * the Set for 1..[maxNameTokens] words. The cost is about slots × positions
- * × maxNameTokens lookups, whatever the graph holds; nothing backtracks and
- * a slot never takes free text. Malformed spans (overlapping, out of range,
+ * signed token) replaced by a name, and every other token identical. [names]
+ * is null (a slot takes any 1..[maxNameTokens] words; the Lambda no longer calls
+ * it so) or a [nameSet] of lowercase names with words joined by single
+ * spaces (a slot must then take one of them). One pass over the
+ * written tokens, keeping the set of reachable positions in [real]; at a slot
+ * each position is tried for 1..[maxNameTokens] words. The cost is about
+ * slots × positions × maxNameTokens steps, whatever the line holds; nothing
+ * backtracks and a slot never takes more than [maxNameTokens] words. Malformed spans (overlapping, out of range,
  * more than [maxSlots]) fail closed.
  */
 export function sameLineButNames(written, spans, real, names) {
@@ -166,7 +169,7 @@ export function sameLineButNames(written, spans, real, names) {
         let key = "";
         for (let len = 1; len <= maxNameTokens && p + len <= rl.length; len += 1) {
           key = len === 1 ? rl[p] : `${key} ${rl[p + len - 1]}`;
-          if (names.has(key)) next.add(p + len);
+          if (names === null || names.has(key)) next.add(p + len);
         }
       }
       i = end;

@@ -1,5 +1,10 @@
 import '../logic/conversation_policy.dart' show extractAssistantTurns;
+import '../logic/cross_session_memory.dart';
 import '../logic/forget_redaction.dart';
+import '../logic/forgotten_text.dart';
+import 'forget_drops.dart' show gatePrepared;
+import 'key_errors.dart';
+import '../logic/prepared_naming.dart';
 import '../logic/turn_commit.dart';
 import '../logic/turn_state.dart'
     show ConversationTurn, DurableStage, FinalizedTurn, Speaker;
@@ -53,25 +58,37 @@ class TurnRedaction {
   const TurnRedaction({
     Future<void> Function()? ensureLoaded,
     String Function(String text)? redact,
+    String Function(String text)? redactSaved,
     JournalState Function(JournalState state)? redactState,
+    this.forgotten,
   })  : _ensureLoaded = ensureLoaded,
         _redact = redact,
+        _redactSaved = redactSaved,
         _redactState = redactState;
 
   factory TurnRedaction.of(ForgetRedactor redactor) => TurnRedaction(
         ensureLoaded: redactor.ensureLoaded,
         redact: redactor.redact,
+        redactSaved: redactor.redactSaved,
         redactState: redactor.redactState,
+        forgotten: redactor,
       );
+
+  /// The forgotten list the merge checks (LM-94), when there is one.
+  final ForgottenText? forgotten;
 
   static const TurnRedaction none = TurnRedaction();
 
   final Future<void> Function()? _ensureLoaded;
   final String Function(String text)? _redact;
+  final String Function(String text)? _redactSaved;
   final JournalState Function(JournalState state)? _redactState;
 
   Future<void> ensureLoaded() => _ensureLoaded?.call() ?? Future.value();
   String redact(String text) => _redact?.call(text) ?? text;
+
+  /// For words that are stored: names of two or more words only (R34).
+  String redactSaved(String text) => _redactSaved?.call(text) ?? text;
   JournalState redactState(JournalState state) =>
       _redactState?.call(state) ?? state;
 }
@@ -163,6 +180,8 @@ class HeadlessTurnFinisher {
     required ExtractJournalTurnFn extract,
     required TurnRedaction redaction,
     this.saveTranscript,
+    this.hasPendingSealed,
+    this.loadEarlier,
   })  : _journal = journal,
         _commit = commit,
         _loadSnapshot = loadSnapshot,
@@ -177,7 +196,29 @@ class HeadlessTurnFinisher {
   /// context than the live one did (no retrieved entities, no follow-up
   /// being answered). This matters only when the runtime has no cached
   /// result for the turn id.
+  /// Whether a commit's sealed bytes already wait for an answer (the open
+  /// notebook's own check): such a commit replays unchanged, so it is not
+  /// dropped and merged again when it names someone forgotten.
+  final Future<bool> Function(String notebookId, String requestId)?
+      hasPendingSealed;
+
   static const int recentTurns = 16;
+
+  /// The user's memory from earlier sessions (LM-130, get_user_graph through
+  /// UserGraphService.load; null when it cannot be read). Read at most once
+  /// per run. A turn merges with it as the open notebook does, so a
+  /// checkpointed supersede of an earlier session's relation, and the known
+  /// entities a relation names, reach the commit. When it cannot be read and
+  /// the turn supersedes a relation this notebook does not hold, the turn is
+  /// kept for a later run (delay, not loss of the correction).
+  final Future<EarlierMemory?> Function()? loadEarlier;
+  Future<EarlierMemory?>? _earlier;
+
+  Future<EarlierMemory?> _earlierMemory() {
+    final load = loadEarlier;
+    if (load == null) return Future.value(null);
+    return _earlier ??= load().catchError((Object _) => null);
+  }
 
   /// Refusals of one step of a turn before catch-up stops asking.
   static const int maxAttempts = 3;
@@ -255,6 +296,22 @@ class HeadlessTurnFinisher {
     var rebased = false;
 
     try {
+      // Who this account forgot, before anything is saved or sent.
+      await _redaction.ensureLoaded();
+      final forgotten = _redaction.forgotten ?? const NoForgottenText();
+      // A prepared commit that names a forgotten person (it was prepared
+      // before they were forgotten) is dropped and merged again, redacted.
+      // One whose sealed bytes already wait for an answer replays unchanged.
+      final waiting =
+          await hasPendingSealed?.call(turn.notebookId, turn.commitRequestId) ??
+              false;
+      if (!waiting &&
+          prepared != null &&
+          preparedNamesForgotten(prepared.change, forgotten)) {
+        await _journal.clearPreparedCommit(
+            notebookId: turn.notebookId, turnId: turn.turnId);
+        prepared = null;
+      }
       final save = saveTranscript;
       if (save != null) {
         await save(
@@ -262,7 +319,9 @@ class HeadlessTurnFinisher {
           ConversationTurn(
             turnId: turn.turnId,
             role: turn.speaker,
-            text: turn.transcript,
+            // Redacted before it is saved: a forgotten name is not written
+            // back into the saved words by a late catch-up.
+            text: _redaction.redactSaved(turn.transcript),
             createdAt: turn.finalizedAt,
             input: turn.input,
           ),
@@ -278,6 +337,12 @@ class HeadlessTurnFinisher {
       }
 
       while (true) {
+        // The send-time gate: never sent naming someone forgotten, whatever
+        // path this commit took here. A commit whose sealed bytes already wait
+        // replays them unchanged.
+        if (!(await hasPendingSealed?.call(turn.notebookId, turn.commitRequestId) ?? false)) {
+          prepared = gatePrepared(prepared!, forgotten);
+        }
         final outcome = await _commit(
           notebookId: turn.notebookId,
           expectedRevision: prepared!.expectedRevision,
@@ -331,6 +396,10 @@ class HeadlessTurnFinisher {
             return (_Finish.rejected, null);
         }
       }
+    } on KeysMissingException {
+      // Not a network failure: this phone needs the recovery phrase. The turn
+      // stays in the journal; the run stops (the caller says why).
+      rethrow;
     } catch (error) {
       // Unknown outcome or no network: the journal keeps the turn and any
       // envelope already persisted; the next try sends it unchanged.
@@ -398,11 +467,53 @@ class HeadlessTurnFinisher {
       await _journal.persistTurn(turn);
     }
 
+    final memory = await _earlierMemory();
+    final unresolved = [
+      for (final id in patch.supersedes)
+        if (!state.relations.containsKey(id)) id,
+    ];
+    if (loadEarlier != null && memory == null && unresolved.isNotEmpty) {
+      // Bounded like the extract fallback: a get_user_graph that keeps
+      // failing must not strand the notebook (this turn, later turns, the
+      // card and the brief). After maxAttempts runs the turn commits without
+      // the supersedes it cannot resolve; the rest of its patch is kept.
+      final count = await _journal.countAttempt(
+        notebookId: turn.notebookId,
+        turnId: turn.turnId,
+        kind: TurnStepKind.earlierMemory,
+      );
+      if (count < maxAttempts) {
+        vlog('catchup', 'turn ${turn.turnId} waits for the earlier memory');
+        return (_NotPrepared.deferred, null);
+      }
+      vlog('catchup',
+          'turn ${turn.turnId} committed without ${unresolved.length} unresolved supersede(s)');
+      patch = GraphPatch(
+        entities: patch.entities,
+        relations: patch.relations,
+        facts: patch.facts,
+        supersedes: [
+          for (final id in patch.supersedes)
+            if (!unresolved.contains(id)) id,
+        ],
+      );
+      turn = turn.copyWith(extraction: patch.toJson());
+      await _journal.persistTurn(turn);
+    }
+    // As the open notebook's _earlierKnown: forgotten people redacted away.
+    final known = memory == null
+        ? JournalState.empty()
+        : _redaction.redactState(
+            withEarlierSessions(JournalState.empty(), memory));
+
     final result = prepareTurnCommit(
       state: state,
       turn: turn,
       patch: patch,
       expectedRevision: snapshot.revision,
+      forgotten: _redaction.forgotten ?? const NoForgottenText(),
+      known: known.entities,
+      knownRelations: known.relations,
     );
     turn = turn.copyWith(
       stage: DurableStage.commitPending,

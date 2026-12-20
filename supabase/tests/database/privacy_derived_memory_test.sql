@@ -68,7 +68,7 @@ select is((select jsonb_array_length(n -> 'corrections') from ex, jsonb_array_el
             where n ->> 'title' = 'One'), 1, 'export: its corrections');
 select is((select array_agg(k order by k) from ex, jsonb_array_elements(data -> 'notebooks') n,
                    jsonb_object_keys(n -> 'facts' -> 0) k where n ->> 'title' = 'Two'),
-  array['attribute','entityId','eventAt','id','provenance','sourceEntryId','sourceNotebookId',
+  array['attribute','change','entityId','eventAt','id','provenance','sourceEntryId','sourceNotebookId',
         'statedAt','status','supersedesFactId','unit','valueNum','valueText'],
   'export: facts use the fact contract (contracts/memory-fact-v1.schema.json)');
 

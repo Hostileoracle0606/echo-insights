@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../privacy/draft_copy.dart' as draft;
 import '../../privacy/privacy_claims.dart' as claims;
+import '../../services/key_setup_service.dart' show OldRows;
 import '../../theme/lumen_colors.dart';
 import '../../theme/lumen_text.dart';
 
@@ -9,11 +11,19 @@ import '../../theme/lumen_text.dart';
 Future<bool> showWhoHearsYou(
   BuildContext context, {
   bool firstTime = false,
+  bool conversationsEncrypted = false,
+  bool sealedAccount = false,
+  OldRows oldRows = OldRows.unknown,
 }) async {
   final go = await Navigator.of(context).push<bool>(
     MaterialPageRoute(
       fullscreenDialog: true,
-      builder: (_) => WhoHearsYouScreen(firstTime: firstTime),
+      builder: (_) => WhoHearsYouScreen(
+        firstTime: firstTime,
+        conversationsEncrypted: conversationsEncrypted,
+        sealedAccount: sealedAccount,
+        oldRows: oldRows,
+      ),
     ),
   );
   return go ?? false;
@@ -26,12 +36,28 @@ class WhoHearsYouScreen extends StatelessWidget {
   const WhoHearsYouScreen({
     super.key,
     this.firstTime = false,
+    this.conversationsEncrypted = false,
+    this.sealedAccount = false,
+    this.oldRows = OldRows.unknown,
     this.paidTierVerified = claims.paidTierVerified,
     this.supabaseEncryptionVerified = claims.supabaseEncryptionVerified,
     this.shipped = claims.shipped,
   });
 
   final bool firstTime;
+
+  /// This account's keys are here, it is flagged encrypted and no old
+  /// plaintext row is left (see draft_copy.dart): the only time the draft line
+  /// may show.
+  final bool conversationsEncrypted;
+
+  /// Keys here and the account flagged encrypted: Forget always replaces the
+  /// name in saved words (LM-86), so its line says that, not "you can".
+  final bool sealedAccount;
+
+  /// Whether old plaintext rows remain; unknown (the default) says nothing
+  /// either way.
+  final OldRows oldRows;
   final bool paidTierVerified;
   final bool supabaseEncryptionVerified;
   final Set<claims.PrivacyFeature> shipped;
@@ -47,7 +73,11 @@ class WhoHearsYouScreen extends StatelessWidget {
     );
     final gated = [
       for (final feature in claims.PrivacyFeature.values)
-        if (shipped.contains(feature)) claims.gatedClaims[feature]!,
+        if (shipped.contains(feature))
+          if (feature == claims.PrivacyFeature.forgetPerson && sealedAccount)
+            claims.forgetPersonSealedClaim
+          else
+            claims.gatedClaims[feature]!,
     ];
     return Scaffold(
       backgroundColor: colors.paper,
@@ -84,6 +114,11 @@ class WhoHearsYouScreen extends StatelessWidget {
             const SizedBox(height: 8),
             Text(claims.reachClaim, style: body),
             const SizedBox(height: 20),
+            if (draft.showDraftPrivacyCopy(
+                conversationsEncrypted: conversationsEncrypted)) ...[
+              DraftPrivacyNote(style: body),
+              const SizedBox(height: 20),
+            ],
             _Party(
               keyName: 'google',
               name: 'Google',
@@ -103,7 +138,14 @@ class WhoHearsYouScreen extends StatelessWidget {
               keyName: 'supabase',
               name: 'Supabase',
               lines: [
-                claims.supabaseClaim,
+                if (!sealedAccount)
+                  claims.supabaseClaim
+                else if (oldRows == OldRows.none)
+                  claims.supabaseSealedClaim
+                else if (oldRows == OldRows.some)
+                  claims.supabaseSealedWithOldRowsClaim
+                else
+                  claims.supabaseSealedUnknownClaim,
                 if (supabaseEncryptionVerified) claims.supabaseEncryptedClaim,
               ],
               style: body,
@@ -128,6 +170,41 @@ class WhoHearsYouScreen extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The MVP's draft line (see draft_copy.dart): clearly labelled so nobody
+/// mistakes it for approved wording.
+class DraftPrivacyNote extends StatelessWidget {
+  const DraftPrivacyNote({super.key, required this.style});
+
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('draftPrivacyNote'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        border: Border.all(color: style.color ?? Colors.grey),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            draft.draftPrivacyLabel.toUpperCase(),
+            style: style.copyWith(
+                fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0.6),
+          ),
+          for (final line in draft.draftPrivacyLines) ...[
+            const SizedBox(height: 6),
+            Text(line, style: style),
+          ],
+        ],
       ),
     );
   }

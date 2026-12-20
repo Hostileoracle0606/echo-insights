@@ -22,7 +22,7 @@ export function assertLocal(url) {
 const USER_TABLES = [
   'memory_fact_corrections', 'memory_facts', 'conversation_state', 'memory_backfill_progress', 'account_deletion_requests',
   'entity_embeddings', 'relations', 'conversation_turns', 'journal_entries', 'follow_ups', 'asked_questions',
-  'session_cards', 'session_briefs', 'entity_suppressions', 'suppression_keys', 'forget_erase_jobs',
+  'session_cards', 'session_briefs', 'entity_suppressions', 'suppression_keys', 'brief_name_hashes', 'forget_erase_jobs',
   'conversation_runtime_sessions', 'entities', 'notebooks', 'profiles',
 ];
 const DELETE_ORDER = ['conversation_runtime_inbox', 'notebook_commit_requests', 'retrieve_rate_limits', ...USER_TABLES];

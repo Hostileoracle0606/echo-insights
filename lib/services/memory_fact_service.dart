@@ -22,6 +22,28 @@ class MemoryFactService {
     });
   }
 
+  /// The attribute names already recorded for [entityIds] (list_memory_fact_keys),
+  /// for the extraction request. LM-94: read here, not by the runtime.
+  Future<List<({String entityId, String attribute, String? unit})>> listFactKeys(
+      List<String> entityIds) async {
+    if (entityIds.isEmpty) return const [];
+    final data = await _client.rpc('list_memory_fact_keys', params: {
+      'p_entity_ids': entityIds,
+    });
+    if (data is! List) return const [];
+    return [
+      for (final row in data)
+        if (row is Map &&
+            row['entityId'] is String &&
+            row['attribute'] is String)
+          (
+            entityId: row['entityId'] as String,
+            attribute: row['attribute'] as String,
+            unit: row['unit'] is String ? row['unit'] as String : null,
+          ),
+    ];
+  }
+
   /// EC-05: the current facts of [entityIds] for a rebuilt context's working
   /// set (get_current_facts). Malformed rows are skipped.
   Future<List<WorkingFact>> currentFacts(List<String> entityIds) async {

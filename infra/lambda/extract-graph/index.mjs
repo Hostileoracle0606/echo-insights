@@ -2,6 +2,7 @@ import { DynamoDBClient, GetItemCommand, UpdateItemCommand } from "@aws-sdk/clie
 import { GetSecretValueCommand, SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
 
 import { createExtractGraphHandler } from "./core.mjs";
+import { createLazyMem0, isMem0Enabled } from "./mem0-runtime.mjs";
 
 function requiredEnvironment(name) {
   const value = process.env[name]?.trim();
@@ -139,7 +140,20 @@ async function completeExtraction({ id, inputHash, ownerToken, patch, expiresAt 
   }
 }
 
+async function readSecret(arn) {
+  const result = await secrets.send(new GetSecretValueCommand({ SecretId: arn }));
+  return result.SecretString ?? "";
+}
+
+// Shadow-writes each extracted turn to Mem0 when MEM0_ENABLED=true (off by default); built once per warm container.
+const mem0 = createLazyMem0({
+  enabled: isMem0Enabled(),
+  readGeminiKey: () => readSecret(secretArn),
+  readConnectionString: () => readSecret(requiredEnvironment("MEM0_DB_SECRET_ARN")),
+});
+
 const handle = createExtractGraphHandler({
+  mem0,
   supabaseUrl: requiredEnvironment("SUPABASE_URL"),
   publishableKey: requiredEnvironment("SUPABASE_PUBLISHABLE_KEY"),
   model: requiredEnvironment("GEMINI_EXTRACTION_MODEL"),

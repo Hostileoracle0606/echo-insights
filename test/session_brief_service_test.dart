@@ -8,8 +8,12 @@ import 'package:lumen/models/session_brief.dart';
 import 'package:lumen/services/session_brief_service.dart';
 
 import 'support/pseudonyms.dart';
+import 'support/test_sealer.dart';
 
 void main() {
+  late TestSealer ts;
+  setUp(() async => ts = await TestSealer.create());
+
   test('fromJson decodes the audio and parses the timestamps', () {
     final bytes = Uint8List.fromList([0, 1, 2, 250, 255]);
     final brief = SessionBrief.fromJson({
@@ -32,7 +36,7 @@ void main() {
     expect(brief.playedAt, isNotNull);
   });
 
-  test('requestBrief POSTs v2 to the brief route with a bearer token',
+  test('requestBrief POSTs v3 to the brief route with a bearer token',
       () async {
     final seen = <http.Request>[];
     final service = SessionBriefService(
@@ -44,6 +48,7 @@ void main() {
       }),
       rpc: (_, [__]) async => null,
       inputs: FixedInputs(),
+      sealer: ts.sealer,
       pseudonyms: testPseudonyms(),
     );
     await service.requestBrief('nb-1');
@@ -52,7 +57,7 @@ void main() {
     expect(seen.single.url.toString(),
         'https://runtime.test/v1/notebooks/nb-1/brief');
     expect(seen.single.headers['authorization'], 'Bearer tok');
-    expect((jsonDecode(seen.single.body) as Map)['version'], 2);
+    expect((jsonDecode(seen.single.body) as Map)['version'], 3);
   });
 
   test('requestBrief throws on a non-200', () async {
@@ -62,6 +67,7 @@ void main() {
       client: MockClient((_) async => http.Response('{}', 501)),
       rpc: (_, [__]) async => null,
       inputs: FixedInputs(),
+      sealer: ts.sealer,
       pseudonyms: testPseudonyms(),
     );
     expect(service.requestBrief('nb-1'), throwsA(isA<Exception>()));
@@ -73,6 +79,7 @@ void main() {
       baseUrl: 'https://runtime.test',
       accessTokenProvider: () async => 'tok',
       inputs: FixedInputs(),
+      sealer: ts.sealer,
       pseudonyms: testPseudonyms(),
       rpc: (fn, [params]) async {
         called = fn;
@@ -92,6 +99,7 @@ void main() {
       baseUrl: 'https://runtime.test',
       accessTokenProvider: () async => 'tok',
       inputs: FixedInputs(),
+      sealer: ts.sealer,
       pseudonyms: testPseudonyms(),
       rpc: (name, [params]) async {
         fn = name;
@@ -119,6 +127,7 @@ void main() {
           client: MockClient(handler),
           rpc: rpc,
           inputs: FixedInputs(),
+          sealer: ts.sealer,
           pseudonyms: testPseudonyms(),
         );
 
@@ -215,7 +224,50 @@ void main() {
               : {'status': 'rejected', 'code': 'keyReused'};
         },
       ).requestBrief('nb-1');
-      expect(calls, ['get_brief_status', 'save_session_brief']);
+      expect(calls, ['get_brief_status', 'save_session_brief_enc']);
+    });
+
+    test(
+        'a save the database suppressed (a removed or forgotten name) is not an error',
+        () async {
+      final calls = <String>[];
+      await build(
+        (request) async {
+          final body = jsonDecode(request.body) as Map;
+          if (body['speak'] != null) {
+            return http.Response(
+              jsonEncode({
+                'status': 'ready',
+                'audioBase64': 'AQID',
+                'sampleRate': 24000,
+                'openingLine': 'Hi',
+                'sourceRevision': 7,
+              }),
+              200,
+            );
+          }
+          return http.Response(
+            jsonEncode({
+              'status': 'ready',
+              'brief': {
+                'focus': <String>[],
+                'openingThread': '',
+                'openingLine': 'Hi',
+              },
+              'speakToken': 'tkn',
+              'sourceRevision': 7,
+            }),
+            200,
+          );
+        },
+        (fn, [_]) async {
+          calls.add(fn);
+          return fn == 'get_brief_status'
+              ? {'status': 'absent', 'currentRevision': 7}
+              : {'status': 'suppressed'};
+        },
+      ).requestBrief('nb-1');
+      expect(calls, ['get_brief_status', 'save_session_brief_enc']);
     });
   });
 }

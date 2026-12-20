@@ -121,7 +121,8 @@ void main() {
       expect(server.notebooks[_nb]!.revision, 2);
       expect(server.notebooks[_nb]!.entries.last.text,
           'Priya started at Acme today.');
-      expect(server.notebooks[_nb]!.entities.keys, contains('priya'));
+      expect(server.notebooks[_nb]!.entities.values.map((e) => e.name),
+          contains('Priya'));
       expect(server.ledger.keys, contains((_nb, 'request-t2')));
       expect(await device.journal().listNotebookIdsWithTurns(), isEmpty);
       // The card that follows is for the revision the turn made.

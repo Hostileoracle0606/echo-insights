@@ -7,15 +7,31 @@ import * as cloudtrail from "aws-cdk-lib/aws-cloudtrail";
 import * as cloudwatch from "aws-cdk-lib/aws-cloudwatch";
 import * as cloudwatchActions from "aws-cdk-lib/aws-cloudwatch-actions";
 import * as lambda from "aws-cdk-lib/aws-lambda";
+import * as nodejs from "aws-cdk-lib/aws-lambda-nodejs";
 import * as logs from "aws-cdk-lib/aws-logs";
 import * as s3 from "aws-cdk-lib/aws-s3";
 import * as secretsmanager from "aws-cdk-lib/aws-secretsmanager";
 import * as sns from "aws-cdk-lib/aws-sns";
 import * as subscriptions from "aws-cdk-lib/aws-sns-subscriptions";
 import { Construct } from "constructs";
+import * as fs from "node:fs";
 import * as path from "node:path";
 
 const lambdaDirectory = path.join(__dirname, "..", "lambda");
+const infraDirectory = path.join(__dirname, "..");
+
+// mem0ai loads its many storage/LLM backends with lazy import() of optional peers we do not install.
+// Only pg and @google/genai are used (pgvector + Gemini), so every other peer stays external and is
+// never loaded.
+function mem0ExternalModules(): string[] {
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(infraDirectory, "node_modules", "mem0ai", "package.json"), "utf8"),
+  );
+  const unused = Object.keys(manifest.peerDependencies ?? {}).filter(
+    (name) => name !== "pg" && name !== "@google/genai",
+  );
+  return ["@aws-sdk/*", ...unused];
+}
 
 export class InfraStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props?: cdk.StackProps) {
@@ -123,15 +139,73 @@ export class InfraStack extends cdk.Stack {
       removalPolicy: cdk.RemovalPolicy.RETAIN,
     });
 
-    const graphExtractor = new lambda.Function(this, "GraphExtractorFunction", {
+    // Mem0 (MP-02/MP-03): second memory, off until Mem0Enabled=true. The secret holds the Postgres
+    // connection string of a dedicated role (search_path `mem0, extensions`; see mem0-runtime.mjs).
+    // Fill it by hand: aws secretsmanager put-secret-value --secret-id echo-insights/mem0-db-connection ...
+    const mem0Enabled = new cdk.CfnParameter(this, "Mem0Enabled", {
+      type: "String",
+      description: "true to shadow-write extracted turns to Mem0 and serve /v1/memory/search",
+      allowedValues: ["true", "false"],
+      default: "false",
+    });
+    const mem0DbSecret = new secretsmanager.Secret(this, "Mem0DbConnection", {
+      secretName: "echo-insights/mem0-db-connection",
+      description: "Postgres connection string for the Mem0 pgvector store (dedicated role)",
+    });
+    mem0DbSecret.applyRemovalPolicy(cdk.RemovalPolicy.RETAIN);
+    // The search route reads Mem0 only: it connects as mem0_ro (SELECT on mem0's tables, 5 s statements,
+    // 10 connections; migration 20261219400000) with its own secret, never the writer's.
+    const mem0RoSecret = new secretsmanager.Secret(this, "Mem0RoConnection", {
+      secretName: "echo-insights/mem0-ro-connection",
+      description: "Postgres connection string of the read-only Mem0 role (mem0_ro), for the search route",
+    });
+    mem0RoSecret.applyRemovalPolicy(cdk.RemovalPolicy.RETAIN);
+    // Erasure drain (POST /v1/memory/erase, no user authorizer): pg_net/pg_cron call it with this shared
+    // secret in x-internal-secret, and it reads the queue with the Supabase service-role key. Both secrets
+    // are filled by hand (placeholders only here), retained, and read by the erase function alone.
+    const mem0EraseSecret = new secretsmanager.Secret(this, "Mem0EraseSecret", {
+      secretName: "echo-insights/mem0-erase-secret",
+      description: "Shared secret the database sends in x-internal-secret to drain the Mem0 erasure queue",
+    });
+    mem0EraseSecret.applyRemovalPolicy(cdk.RemovalPolicy.RETAIN);
+    const supabaseServiceKey = new secretsmanager.Secret(this, "SupabaseServiceRoleKey", {
+      secretName: "echo-insights/supabase-service-role-key",
+      description: "Supabase service-role key used only to claim and finish Mem0 erasures",
+    });
+    supabaseServiceKey.applyRemovalPolicy(cdk.RemovalPolicy.RETAIN);
+    const mem0Environment = {
+      MEM0_ENABLED: mem0Enabled.valueAsString,
+      MEM0_DB_SECRET_ARN: mem0DbSecret.secretArn,
+      // mem0ai posts usage events to PostHog unless this is "false" (also set in mem0-guard.mjs).
+      MEM0_TELEMETRY: "false",
+    };
+    // Same bundle settings for both entries: ESM output with a require shim for CommonJS dependencies.
+    const mem0Bundling = (): nodejs.BundlingOptions => ({
+      format: nodejs.OutputFormat.ESM,
+      target: "node22",
+      outputFileName: "index.mjs",
+      externalModules: mem0ExternalModules(),
+      banner:
+        "import { createRequire as __createRequire } from 'node:module';const require = __createRequire(import.meta.url);",
+    });
+    const mem0FunctionProperties = {
       ...commonFunctionProperties,
+      memorySize: 512,
+      projectRoot: infraDirectory,
+      depsLockFilePath: path.join(infraDirectory, "package-lock.json"),
+    };
+
+    const graphExtractor = new nodejs.NodejsFunction(this, "GraphExtractorFunction", {
+      ...mem0FunctionProperties,
       logGroup: logGroupFor("GraphExtractorFunction"),
       description: "Extracts validated graph patches without exposing Gemini credentials",
-      handler: "index.handler",
-      code: lambda.Code.fromAsset(path.join(lambdaDirectory, "extract-graph")),
+      handler: "handler",
+      entry: path.join(lambdaDirectory, "extract-graph", "index.mjs"),
+      bundling: mem0Bundling(),
       timeout: cdk.Duration.seconds(30),
       environment: {
         ...sharedEnvironment,
+        ...mem0Environment,
         GEMINI_SECRET_ARN: geminiApiKey.secretArn,
         GEMINI_EXTRACTION_MODEL: "gemini-2.5-flash",
         EXTRACTION_CACHE_TABLE_NAME: extractionCache.tableName,
@@ -139,7 +213,71 @@ export class InfraStack extends cdk.Stack {
     });
     reserveConcurrency(graphExtractor);
     geminiApiKey.grantRead(graphExtractor);
+    mem0DbSecret.grantRead(graphExtractor);
     extractionCache.grantReadWriteData(graphExtractor);
+
+    // POST /v1/memory/search: the caller's own Mem0 memories (same code directory as the extractor).
+    const memorySearch = new nodejs.NodejsFunction(this, "MemorySearchFunction", {
+      ...mem0FunctionProperties,
+      logGroup: logGroupFor("MemorySearchFunction"),
+      description: "Searches the caller's Mem0 memories without exposing Gemini credentials",
+      handler: "handler",
+      entry: path.join(lambdaDirectory, "extract-graph", "memory-search-index.mjs"),
+      bundling: mem0Bundling(),
+      timeout: cdk.Duration.seconds(15),
+      environment: {
+        ...sharedEnvironment,
+        ...mem0Environment,
+        MEM0_DB_SECRET_ARN: mem0RoSecret.secretArn,
+        GEMINI_SECRET_ARN: geminiApiKey.secretArn,
+      },
+    });
+    reserveConcurrency(memorySearch);
+    geminiApiKey.grantRead(memorySearch);
+    mem0RoSecret.grantRead(memorySearch);
+
+    // POST /v1/memory/erase: drains public.mem0_erasures (secret-authenticated, not a user route).
+    // API Gateway cuts a request at 30 s, so the function's own budget ends before that.
+    const memoryErase = new nodejs.NodejsFunction(this, "MemoryEraseFunction", {
+      ...mem0FunctionProperties,
+      logGroup: logGroupFor("MemoryEraseFunction"),
+      description: "Erases queued Mem0 memories for deleted users, notebooks, entries and forgotten people",
+      handler: "handler",
+      entry: path.join(lambdaDirectory, "extract-graph", "memory-erase-index.mjs"),
+      bundling: mem0Bundling(),
+      timeout: cdk.Duration.seconds(29),
+      environment: {
+        ...sharedEnvironment,
+        ...mem0Environment,
+        GEMINI_SECRET_ARN: geminiApiKey.secretArn,
+        MEM0_ERASE_SECRET_ARN: mem0EraseSecret.secretArn,
+        SUPABASE_SERVICE_KEY_SECRET_ARN: supabaseServiceKey.secretArn,
+      },
+    });
+    reserveConcurrency(memoryErase);
+    geminiApiKey.grantRead(memoryErase);
+    mem0DbSecret.grantRead(memoryErase);
+    mem0EraseSecret.grantRead(memoryErase);
+    supabaseServiceKey.grantRead(memoryErase);
+
+    // POST /v1/memory/backfill: the device's pseudonymized journal into Mem0 (user authorizer).
+    const memoryBackfill = new nodejs.NodejsFunction(this, "MemoryBackfillFunction", {
+      ...mem0FunctionProperties,
+      logGroup: logGroupFor("MemoryBackfillFunction"),
+      description: "Adds a user's pseudonymized journal entries to Mem0 after the forget redaction",
+      handler: "handler",
+      entry: path.join(lambdaDirectory, "extract-graph", "memory-backfill-index.mjs"),
+      bundling: mem0Bundling(),
+      timeout: cdk.Duration.seconds(29),
+      environment: {
+        ...sharedEnvironment,
+        ...mem0Environment,
+        GEMINI_SECRET_ARN: geminiApiKey.secretArn,
+      },
+    });
+    reserveConcurrency(memoryBackfill);
+    geminiApiKey.grantRead(memoryBackfill);
+    mem0DbSecret.grantRead(memoryBackfill);
 
     // Writes the card a conversation ends with (session_cards). Reads and
     // writes Supabase only with the caller's token, so it needs no table.
@@ -261,6 +399,54 @@ export class InfraStack extends cdk.Stack {
 
     routes.push(
       ...api.addRoutes({
+        path: "/v1/memory/search",
+        methods: [apigatewayv2.HttpMethod.POST],
+        authorizer,
+        integration: new integrations.HttpLambdaIntegration(
+          "MemorySearchIntegration",
+          memorySearch,
+        ),
+      }),
+    );
+
+    // GET /v1/memory/export: the caller's Mem0 memories for "Export my journal", served by the read-only
+    // search function (mem0_ro).
+    routes.push(
+      ...api.addRoutes({
+        path: "/v1/memory/export",
+        methods: [apigatewayv2.HttpMethod.GET],
+        authorizer,
+        integration: new integrations.HttpLambdaIntegration(
+          "MemoryExportIntegration",
+          memorySearch,
+        ),
+      }),
+    );
+
+    routes.push(
+      ...api.addRoutes({
+        path: "/v1/memory/backfill",
+        methods: [apigatewayv2.HttpMethod.POST],
+        authorizer,
+        integration: new integrations.HttpLambdaIntegration(
+          "MemoryBackfillIntegration",
+          memoryBackfill,
+        ),
+      }),
+    );
+
+    // No user authorizer: the caller is the database (pg_net / pg_cron), proven by x-internal-secret,
+    // which the function checks in constant time before claiming anything.
+    routes.push(
+      ...api.addRoutes({
+        path: "/v1/memory/erase",
+        methods: [apigatewayv2.HttpMethod.POST],
+        integration: new integrations.HttpLambdaIntegration("MemoryEraseIntegration", memoryErase),
+      }),
+    );
+
+    routes.push(
+      ...api.addRoutes({
         path: "/v1/notebooks/{notebookId}/close",
         methods: [apigatewayv2.HttpMethod.POST],
         authorizer,
@@ -302,6 +488,11 @@ export class InfraStack extends cdk.Stack {
       "POST /v1/live-sessions": routeThrottle,
       "POST /v1/notebooks/{notebookId}/live-sessions": routeThrottle,
       "POST /v1/notebooks/{notebookId}/extractions": routeThrottle,
+      "POST /v1/memory/search": routeThrottle,
+      "GET /v1/memory/export": { ThrottlingBurstLimit: 5, ThrottlingRateLimit: 1 },
+      // Backfill adds several Gemini calls per entry; the erase drain is one caller, a call a minute.
+      "POST /v1/memory/backfill": { ThrottlingBurstLimit: 10, ThrottlingRateLimit: 3 },
+      "POST /v1/memory/erase": { ThrottlingBurstLimit: 5, ThrottlingRateLimit: 2 },
       "POST /v1/notebooks/{notebookId}/close": routeThrottle,
       "POST /v1/notebooks/{notebookId}/brief": routeThrottle,
     };
@@ -348,6 +539,9 @@ export class InfraStack extends cdk.Stack {
       ["SupabaseAuthorizer", supabaseAuthorizer],
       ["LiveSessionBroker", liveSessionBroker],
       ["GraphExtractor", graphExtractor],
+      ["MemorySearch", memorySearch],
+      ["MemoryErase", memoryErase],
+      ["MemoryBackfill", memoryBackfill],
       ["SessionCloser", sessionCloser],
       ["SessionBriefWriter", sessionBriefWriter],
     ];
@@ -359,6 +553,45 @@ export class InfraStack extends cdk.Stack {
         3,
       );
     }
+    // Mem0 erasures (MP-04): every drain of the queue reports, as metrics, the rows stuck at the attempt
+    // cap (re-armed every 6 hours, never dropped) and the rows open longer than 15 minutes. Either one
+    // means a deleted or forgotten person's notes are still in Mem0 and Mem0 recall is off for that user.
+    const mem0Metric = (metricName: string) =>
+      new cloudwatch.Metric({ namespace: "EchoInsights/Mem0", metricName, period: fiveMinutes, statistic: "Maximum" });
+    addAlarm(
+      "Mem0ErasureStuckAlarm",
+      "A Mem0 erasure failed 10 times: notes a user deleted or forgot are still stored (re-armed every 6 hours)",
+      mem0Metric("ErasuresStuck"),
+      1,
+    );
+    addAlarm(
+      "Mem0ErasureOverdueAlarm",
+      "A Mem0 erasure has been open for more than 15 minutes",
+      mem0Metric("ErasuresOverdue"),
+      1,
+    );
+    // Heartbeat: pg_cron wakes the drain every 15 minutes even with an empty queue, and every run reports
+    // DrainHeartbeat. Fewer than 1 in 30 minutes, or no data at all, means the database no longer reaches
+    // the drain, so the two alarms above would stay silent. Only when Mem0 is on.
+    const mem0On = new cdk.CfnCondition(this, "Mem0On", {
+      expression: cdk.Fn.conditionEquals(mem0Enabled.valueAsString, "true"),
+    });
+    const heartbeatAlarm = new cloudwatch.Alarm(this, "Mem0DrainHeartbeatAlarm", {
+      alarmDescription:
+        "The Mem0 erase drain has not run for 30 minutes: erasures are not being drained or alarmed (check pg_cron, pg_net and the erase secret)",
+      metric: new cloudwatch.Metric({
+        namespace: "EchoInsights/Mem0",
+        metricName: "DrainHeartbeat",
+        period: cdk.Duration.minutes(30),
+        statistic: "Sum",
+      }),
+      threshold: 1,
+      evaluationPeriods: 1,
+      comparisonOperator: cloudwatch.ComparisonOperator.LESS_THAN_THRESHOLD,
+      treatMissingData: cloudwatch.TreatMissingData.BREACHING,
+    });
+    heartbeatAlarm.addAlarmAction(alertAction);
+    (heartbeatAlarm.node.defaultChild as cloudwatch.CfnAlarm).cfnOptions.condition = mem0On;
     // The authorizer logs no denials (an unauthorized token is a normal
     // answer), so a spike in sign-in failures shows as client errors at the
     // API: 30 or more 4xx in 5 minutes (includes throttling and bad input).

@@ -114,6 +114,7 @@ function leakyFetch(provider) {
       case "/rest/v1/rpc/get_notebook_snapshot":
         return ok(withMarker(fixture.snapshot));
       case "/rest/v1/rpc/redact_forgotten_text":
+      case "/rest/v1/rpc/redact_suppressed_text":
         // Echo the text back, so the v2 paths go on to the model.
         return ok(JSON.parse(init.body).p_text);
       case "/rest/v1/follow_ups":
@@ -184,6 +185,7 @@ function authorizer(fetchImpl) {
 const extractEvent = () =>
   userEvent({
     body: JSON.stringify({
+      version: 3,
       turnId: "turn-123",
       extractorVersion: "gemini/extract_graph/v2",
       text: `I talked to ${MARKER} about ${MARKER}`,
@@ -197,58 +199,67 @@ const extractEvent = () =>
     }),
   });
 
-// LM-56: v2 bodies carry the app's text. Every content field carries MARKER.
+// LM-56/LM-93: v3 bodies carry the app's text. Every content field carries MARKER.
 const appTurns = [
   { speaker: "assistant", text: `Hi ${MARKER}` },
   { speaker: "user", text: `I talked to ${MARKER} about ${MARKER}`, spokenAt: "2026-10-23T21:00:10.000Z" },
 ];
-const closeV2Event = () =>
+const closeEvent = () =>
   userEvent({
     body: JSON.stringify({
-      version: 2,
+      version: 3,
       turns: appTurns,
-      entities: [
-        { key: createHash("sha256").update(`${notebookId}:maya`).digest("hex"), name: `${MARKER} Anika` },
+      candidates: [
+        {
+          key: createHash("sha256").update(`${notebookId}:maya`).digest("hex"),
+          name: `${MARKER} Anika`,
+          type: "person",
+          isNew: true,
+        },
       ],
+      sourceRevision: 7,
     }),
   });
-const draftV2Event = () =>
+const draftEvent = () =>
   userEvent({
-    body: JSON.stringify({ version: 2, draft: true, turns: appTurns, entities: [] }),
+    body: JSON.stringify({ version: 3, draft: true, turns: appTurns, candidates: [], sourceRevision: 7 }),
   });
 const briefWriteEvent = () =>
   userEvent({
     body: JSON.stringify({
-      version: 2,
+      version: 3,
       turns: appTurns,
       previous: { focus: [`${MARKER} focus`], openingThread: MARKER },
       followUps: [`Ask about ${MARKER}?`],
       questions: [{ name: MARKER, questions: [`${MARKER}?`] }],
       topEntities: [{ name: MARKER, type: "person" }],
+      sourceRevision: 7,
     }),
   });
 const briefSpeakEvent = () =>
   userEvent({
     body: JSON.stringify({
-      version: 2,
+      version: 3,
       speak: { openingLine: `Hey ${MARKER}`, speakToken: `${MARKER}.${MARKER}` },
     }),
   });
-// A malformed v2 body: the rejection must not echo it either.
-const badV2Event = () =>
-  userEvent({ body: JSON.stringify({ version: 2, turns: [{ speaker: MARKER, text: MARKER }] }) });
+// A malformed body: the rejection must not echo it either.
+const badEvent = () =>
+  userEvent({ body: JSON.stringify({ version: 3, turns: [{ speaker: MARKER, text: MARKER }] }) });
+// An old-shape request (no version): refused, and nothing echoed.
+const oldShapeEvent = () => userEvent();
 
 const handlers = {
-  "close-session": { make: closeSession, event: userEvent },
-  // A v2 close hands the unsaved card back to the app: on a 200 the card
-  // text is the payload. Its logs, and every error response, stay clean.
-  "close-session v2": { make: closeSession, event: closeV2Event, payloadOn200: true },
-  "close-session v2 draft": { make: closeSession, event: draftV2Event, payloadOn200: true },
-  "close-session v2 malformed": { make: closeSession, event: badV2Event },
-  "session-brief": { make: sessionBrief, event: userEvent },
-  "session-brief v2 write": { make: sessionBrief, event: briefWriteEvent },
-  "session-brief v2 speak": { make: sessionBrief, event: briefSpeakEvent },
-  "session-brief v2 malformed": { make: sessionBrief, event: badV2Event },
+  // A close hands the unsaved card back to the app: on a 200 the card text is
+  // the payload. Its logs, and every error response, stay clean.
+  "close-session": { make: closeSession, event: closeEvent, payloadOn200: true },
+  "close-session draft": { make: closeSession, event: draftEvent, payloadOn200: true },
+  "close-session malformed": { make: closeSession, event: badEvent },
+  "close-session old shape": { make: closeSession, event: oldShapeEvent },
+  "session-brief write": { make: sessionBrief, event: briefWriteEvent, payloadOn200: true },
+  "session-brief speak": { make: sessionBrief, event: briefSpeakEvent },
+  "session-brief malformed": { make: sessionBrief, event: badEvent },
+  "session-brief old shape": { make: sessionBrief, event: oldShapeEvent },
   "extract-graph": { make: extractGraph, event: extractEvent },
   "live-session": { make: liveSession, event: userEvent },
   "supabase-authorizer": { make: authorizer, event: userEvent },
@@ -336,7 +347,9 @@ test("no Lambda source prints directly; everything goes through safeLog", async 
   const dirs = await readdir(new URL("../lambda/", import.meta.url));
   for (const dir of dirs) {
     for (const file of await readdir(new URL(`../lambda/${dir}/`, import.meta.url))) {
-      if (!file.endsWith(".mjs") || file === "safe-log.mjs") continue;
+      // mem0-guard.mjs replaces the console for mem0ai's own calls; it writes only a level and an
+      // error class, or a line that is already safeLog output (test/mem0-guard.test.mjs).
+      if (!file.endsWith(".mjs") || file === "safe-log.mjs" || file === "mem0-guard.mjs") continue;
       const source = await readFile(new URL(`../lambda/${dir}/${file}`, import.meta.url), "utf8");
       assert.equal(
         /console\.|process\.std(out|err)/.test(source),

@@ -1,6 +1,6 @@
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import type { MemoryFact } from "../_shared/memory-fact-contract.ts";
-import { answerFromFacts, type FactEntity } from "./fact-answers.ts";
+import { answerFromFacts, factLines, type FactEntity } from "./fact-answers.ts";
 import type { MemoryRoute } from "./memory-query-types.ts";
 
 // EC-06: exact questions are answered from stored facts by code, with no model
@@ -175,4 +175,33 @@ Deno.test("an amount like 2000 is a value; a date in the question is not", () =>
   const changed = [...rent, fact("rent", "amount", 2500, "2026-11-10")];
   assertEquals(ask("Did I set my rent to 2000?", route("confirm_event", "unspecified"), changed)!.text,
     "Yes: rent amount: 2000 USD (said 5 Nov 2026).");
+});
+
+Deno.test("increments are an event log: the current value is the last total plus the changes after it", () => {
+  const coins = [
+    fact("savings-goal", "amount", 37, "2023-05-01"),
+    fact("savings-goal", "amount", 1, "2023-06-01", { change: "increment" }),
+    fact("savings-goal", "amount", 1, "2023-07-01", { change: "increment" }),
+  ];
+  const now = ask("What's my savings goal now?", route("recall", "current"), coins)!;
+  assertEquals(now.text, "Savings goal amount: 39 USD (latest stored, said 1 Jul 2023).");
+  const before = ask("What was my savings goal before?", route("recall", "previous"), coins)!;
+  assertEquals(before.text, "Savings goal amount before that: 38 USD (said 1 Jun 2023).");
+
+  // A stated total starts over.
+  const reset = [...coins, fact("savings-goal", "amount", 50, "2023-08-01")];
+  assertEquals(ask("What's my savings goal now?", route("recall", "current"), reset)!.text,
+    "Savings goal amount: 50 USD (latest stored, said 1 Aug 2023).");
+});
+
+Deno.test("factLines shows the running total and marks a change with no starting total", () => {
+  const lines = factLines(entities, [
+    fact("savings-goal", "amount", 37, "2023-05-01"),
+    fact("savings-goal", "amount", 1, "2023-06-01", { change: "increment" }),
+    fact("rent", "amount", 3, "2023-06-02", { change: "increment" }),
+  ]);
+  assertEquals(lines, [
+    "- Savings goal amount: 38 USD (true from 1 Jun 2023, said 1 Jun 2023); earlier: 37 USD (1 May 2023 until 1 Jun 2023)",
+    "- Rent amount: +3 USD (a change; no total was said) (true from 2 Jun 2023, said 2 Jun 2023)",
+  ]);
 });

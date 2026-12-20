@@ -4,13 +4,15 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../audio/audio_output.dart';
+import '../services/user_graph_service.dart';
 import '../security/app_lock.dart' show AppLockStatus;
 import '../security/app_lock_provider.dart';
 import '../services/live_credentials.dart';
+import '../services/mem0_memory_service.dart' show mem0RecallEnabled;
 import 'auth_provider.dart';
 import 'catch_up_provider.dart';
 import 'journal_provider.dart'
-    show forgottenThisRunProvider, turnJournalServiceProvider;
+    show forgottenThisRunProvider, journalProvider, turnJournalServiceProvider;
 import 'forget_redactor_provider.dart';
 import 'forget_sync_provider.dart';
 import 'transcript_erase_provider.dart';
@@ -39,8 +41,10 @@ final audioOutputProvider = Provider<AudioOutput>((ref) {
 final accountLocalCleanupProvider = Provider<Future<void> Function()>((ref) {
   return () async {
     ref.read(catchUpProvider.notifier).signedOut();
+    if (mem0RecallEnabled) ref.read(mem0RebuildRunnerProvider).stop();
     ref.read(openingPrepProvider).clear();
     ref.read(forgottenThisRunProvider).clear();
+    ref.read(earlierMemoryCacheProvider).clear();
     await Future.wait<void>([
       Future.sync(
           () => ref.read(forgetRedactorProvider).clear(requireDiskWipe: true)),
@@ -58,6 +62,8 @@ final deletedAccountCleanupProvider = Provider<Future<void> Function()>((ref) {
     await Future.wait<void>([
       cleanup(),
       Future.sync(() => ref.read(turnJournalServiceProvider).forgetAll()),
+      // Forgets that had not finished hold names: they go with the account.
+      Future.sync(() => ref.read(unfinishedForgetsProvider).clearAll()),
     ]);
   };
 });
@@ -195,6 +201,9 @@ class _VoiceServicesScopeState extends ConsumerState<VoiceServicesScope>
             // background: it never holds up a session.
             unawaited(runEraseResume(
                 () => ref.read(transcriptEraseProvider.notifier)));
+            // A Forget that could not finish (offline, killed, timed out) is
+            // finished now.
+            unawaited(_resumeForgets());
             // LM-103: finish what an earlier run left (turns, cards, the
             // brief), in the background once the app lock is open. After
             // the forget check, so nothing goes out with a forgotten name.
@@ -207,6 +216,7 @@ class _VoiceServicesScopeState extends ConsumerState<VoiceServicesScope>
           // Unawaited inside: an erase may take a while.
           Future.sync(() => unawaited(runEraseResume(
               () => ref.read(transcriptEraseProvider.notifier)))),
+          Future.sync(() => unawaited(_resumeForgets())),
           openingPrep.refresh(),
           openingPrep.retryPendingBrief(),
         ]).whenComplete(_requestCatchUp),
@@ -219,6 +229,15 @@ class _VoiceServicesScopeState extends ConsumerState<VoiceServicesScope>
     _binding!.signedInChanged(signedIn, userId: userId);
   }
 
+  /// Finishes Forgets that could not finish before. Never fails a launch.
+  Future<void> _resumeForgets() async {
+    try {
+      await ref.read(journalProvider.notifier).resumeUnfinishedForgets();
+    } catch (error) {
+      debugPrint('Unfinished forgets not resumed: ${error.runtimeType}');
+    }
+  }
+
   /// Catch-up never fails a launch or a resume.
   void _requestCatchUp() {
     if (!mounted) return;
@@ -226,6 +245,8 @@ class _VoiceServicesScopeState extends ConsumerState<VoiceServicesScope>
     if (ref.read(authProvider).valueOrNull == null) return;
     try {
       ref.read(catchUpProvider.notifier).request();
+      // Behind MEM0_RECALL_ENABLED: a no-op with the flag off.
+      if (mem0RecallEnabled) ref.read(mem0RebuildRunnerProvider).request();
     } catch (error) {
       debugPrint('Catch-up not started: ${error.runtimeType}');
     }

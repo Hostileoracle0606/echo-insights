@@ -21,6 +21,8 @@
 		EF332567C68516F82353A01B /* VoiceEngineDSP.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82A0F50814C506D437A72F2F /* VoiceEngineDSP.swift */; };
 		F1C8361577B167860182D0D1 /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5CCAD2F90BBEB6D7F02CF72C /* Pods_Runner.framework */; };
 		A5C0DE5500000000000000B1 /* NameRecognizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5C0DE5500000000000000F1 /* NameRecognizer.swift */; };
+		A5C0DE5500000000000000B2 /* DeviceKeyVaultCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5C0DE5500000000000000F2 /* DeviceKeyVaultCore.swift */; };
+		A5C0DE5500000000000000B3 /* KeyVaultChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5C0DE5500000000000000F3 /* KeyVaultChannel.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -77,6 +79,8 @@
 		E8A4AA5359889A4328E55056 /* Pods-Runner.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.profile.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.profile.xcconfig"; sourceTree = "<group>"; };
 		F5B0CB0E1ABEE0741596746E /* Pods_RunnerTests.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_RunnerTests.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		A5C0DE5500000000000000F1 /* NameRecognizer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NameRecognizer.swift; sourceTree = "<group>"; };
+		A5C0DE5500000000000000F2 /* DeviceKeyVaultCore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeviceKeyVaultCore.swift; sourceTree = "<group>"; };
+		A5C0DE5500000000000000F3 /* KeyVaultChannel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KeyVaultChannel.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -166,6 +170,8 @@
 				82A0F50814C506D437A72F2F /* VoiceEngineDSP.swift */,
 				2F31A8FBDE67582A97E9F808 /* VoiceEnginePlugin.swift */,
 				A5C0DE5500000000000000F1 /* NameRecognizer.swift */,
+				A5C0DE5500000000000000F2 /* DeviceKeyVaultCore.swift */,
+				A5C0DE5500000000000000F3 /* KeyVaultChannel.swift */,
 			);
 			path = Runner;
 			sourceTree = "<group>";
@@ -403,6 +409,8 @@
 				EF332567C68516F82353A01B /* VoiceEngineDSP.swift in Sources */,
 				C9F35076493A9DD4F69E39F0 /* VoiceEnginePlugin.swift in Sources */,
 				A5C0DE5500000000000000B1 /* NameRecognizer.swift in Sources */,
+				A5C0DE5500000000000000B2 /* DeviceKeyVaultCore.swift in Sources */,
+				A5C0DE5500000000000000B3 /* KeyVaultChannel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

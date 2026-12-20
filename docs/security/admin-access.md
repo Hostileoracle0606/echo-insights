@@ -6,7 +6,33 @@ Items marked **(unverified)** describe vendor features or settings that were not
 
 ## What this does and does not do
 
-This limits access to production data by rule and by logging. It does **not** technically stop an owner of the Supabase project or the AWS account from reading user data. Anyone holding the Supabase owner login, the service-role key or AWS admin can read journals today. Only the end-to-end encryption work in Phase 3 changes that. Until then, do not tell users "we can't read it".
+This limits access to production data by rule and by logging. It does **not** technically stop an owner of the Supabase project or the AWS account from reading user data. Anyone holding the Supabase owner login, the service-role key or AWS admin can read journals today. The Phase 3 encryption work changes that for conversations only: after the MVP split (see "Founder access lock" below) the server cannot read transcripts, entries, cards or briefs, but it can read memory notes. Do not tell users "we can't read it" about memory.
+
+## Founder access lock (MVP conversation encryption, 2026-12-18)
+
+What the server can and cannot read after the MVP split:
+
+- **Cannot read, at rest in our database:** conversations. Transcripts, journal entries, follow-up and asked-question text, session state, closing cards and session briefs are encrypted on the phone and stored as ciphertext. This is a statement about the database only. The same text still passes through our servers and Google's while a turn is processed (see the next list), and the SQL and logs of those services are not covered by it.
+- **Passes through, with real retention:** each turn, with names swapped on the phone first, is handled by our AWS processing and by Google. The AWS processing keeps what it pulls out of each turn (people, places, notes) in a cache for about a week. Google may keep prompts and responses in its own logs for a limited period it does not state (project logging is up to 55 days if it is on; abuse-monitoring logs have an unstated length). See docs/security/ai-processing.md.
+- **Can read:** memory notes. Entities, relations, memory facts and embeddings are stored readable by the server on purpose, so `retrieve-memory`, `embed-entities` and `get_user_graph` can search them. Memory notes are short facts about people, places and things, derived from conversations (a name, a one-line description, a relation such as "sister of").
+
+So memory notes are readable by anyone with production database access. That is why this lock exists:
+
+1. **Nobody opens production data in the console.** No Table editor, SQL editor, `psql` or script against `entities`, `relations`, `entity_embeddings`, `memory_facts`, `user_entities`, `user_relations` or any other user table. This holds even though the notes are readable. Rule 1 below applies to them in full.
+2. **The only access is the documented admin path:** the break-glass runbook below (a written reason first, the narrowest scope, a time limit, closed and recorded afterwards). There is no other route and no "quick look".
+3. **We keep a written log of our own access.** Each break-glass use is an entry in the access log, and the sources in "What is logged, and where" are checked monthly. If dashboard SQL cannot be logged at statement level on the plan in use, the written log is the control, so it must be written.
+4. **Memory notes are never copied out.** Not to staging, tickets, chats, spreadsheets, prompts or logs (rule 4 below).
+
+Privacy copy may say conversations are encrypted on the phone and stored encrypted in our database ("cannot read at rest in our database", never a bare "cannot read"), and that we keep a written log of our own access to memory notes. It must not say Lumen cannot read memory notes, it must not say the operator cannot technically reach them, and it must not say "logged" as if the platform logged every query: the log is one we write ourselves (see "Honest limits"). It must not describe processing as brief without the retention above.
+
+### Accounts from before the MVP
+
+An account that wrote conversations before this build has old rows stored in the clear (journal entries, transcript turns, cards, briefs, follow-ups, session state). LM-106 (migrating them in place) is **not built**. The app detects these accounts and keeps the privacy claim off for them:
+
+- The check is `conversation_plaintext_counts()` (counts per table, read-only) plus the key state: this phone holds the keys, `key_bundles.encrypted_at` is set, and every count is zero. Anything unknown counts as "off".
+- New conversations are encrypted as soon as the account has keys (the first-conversation setup flags the account), so the old rows stop growing; they are not rewritten.
+- **To reset an account**, delete the old conversations: in the app, delete each old session (it calls `delete_notebook`, which removes the session's turns, entries, card, state and the keys that sealed it), or delete the account. When the counts reach zero the claim turns on by itself. Memory notes (people, places, facts) built from a deleted session go with it unless another session also backs them.
+- Do not run SQL against the user's tables to "convert" rows by hand; that is rule 1 below.
 
 ## Who can reach production data
 
@@ -31,11 +57,12 @@ Production Supabase project ref: `bjoevzvsdlhlcjywpyfx`.
 
 No AWS Lambda uses a Supabase service key. They call Supabase with the signed-in user's own token plus the publishable key (`infra/lambda/*/index.mjs` read `SUPABASE_PUBLISHABLE_KEY`; `infra/lib/infra-stack.ts` passes only `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `GEMINI_SECRET_ARN`).
 
-`SUPABASE_SERVICE_ROLE_KEY` appears in exactly two edge functions:
+`SUPABASE_SERVICE_ROLE_KEY` appears in three edge functions:
 
 | Place | Why | Notes |
 |---|---|---|
 | `supabase/functions/embed-entities/index.ts` | Reads a notebook's entities and writes embeddings | `verify_jwt = false`; gated by the `x-internal-secret` header (`EMBED_INTERNAL_SECRET`), so that secret is as sensitive as the service key |
+| `supabase/functions/delete-account/index.ts` | Admin client that works the account-deletion queue and deletes the auth user | Called by the signed-in user's own request; the key never leaves the function |
 | `supabase/functions/retrieve-memory/index.ts` | Admin client for the server-only vector match (`match_*_entity_embeddings` is granted to `service_role` only) | The user path uses the anon key plus the caller's token |
 
 Other places the name appears:
@@ -206,4 +233,4 @@ Update this table in a private note and commit only the dates here if you want t
 - Supabase and AWS are vendors who hold the data as well (databases, backups, logs, Secrets Manager). Their staff and systems can in principle reach it under their own policies; nothing here constrains them. Only Phase 3 encryption would.
 - Backups outlive deletes until they age out of retention.
 - Service-role key and Gemini key rotation limits the window for a leaked key; it does not remove your own access.
-- Technical enforcement (not even the operator can read journals) arrives with the Phase 3 encryption work. Privacy copy must not claim otherwise before then.
+- Technical enforcement (not even the operator can read, at rest in our database) covers conversations once the Phase 3 encryption ships. It does not cover memory notes, which stay readable by design in the MVP. Privacy copy must not claim otherwise.

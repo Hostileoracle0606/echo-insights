@@ -1,8 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../crypto_ui/key_gate.dart';
 import '../../providers/export_provider.dart';
+import '../../providers/key_setup_provider.dart';
 import '../../providers/quiet_mode_provider.dart';
+import '../../services/key_errors.dart';
+import '../../services/key_setup_service.dart' show OldRows;
 import '../../security/app_lock_provider.dart';
 import '../../theme/lumen_colors.dart';
 import '../../theme/lumen_text.dart';
@@ -43,6 +49,11 @@ class PrivacyButton extends StatelessWidget {
 /// leaves account deletion to [DeleteAccountScreen];
 /// [TranscriptRetentionChoices] and [SignInSecurity] handle their own
 /// settings.
+/// Shown when the export needs a key this phone does not have yet.
+const exportNeedsKeysMessage =
+    'Your journal is sealed, and this phone does not have your key yet. Enter '
+    'your recovery phrase, then export again.';
+
 class PrivacySheet extends ConsumerStatefulWidget {
   const PrivacySheet({super.key});
 
@@ -55,6 +66,7 @@ class _PrivacySheetState extends ConsumerState<PrivacySheet> {
   bool _exporting = false;
   String? _exportStatus;
   bool _exportFailed = false;
+  bool _exportNeedsKeys = false;
 
   Future<void> _export() async {
     // Anyone holding an unlocked phone could otherwise copy the whole journal.
@@ -64,6 +76,7 @@ class _PrivacySheetState extends ConsumerState<PrivacySheet> {
     setState(() {
       _exporting = true;
       _exportFailed = false;
+      _exportNeedsKeys = false;
       _exportStatus = 'Collecting your journal…';
     });
     final service = ref.read(journalExportServiceProvider);
@@ -87,6 +100,17 @@ class _PrivacySheetState extends ConsumerState<PrivacySheet> {
       if (mounted) setState(() => _exportStatus = 'Building the file…');
       final vault = await service.build(export);
       await share(vault, origin: origin);
+    } on KeysMissingException {
+      // Sealed rows cannot be opened without this account's key: say so, and
+      // ask for the phrase (a cancel is remembered), instead of "check your
+      // connection". The export is tried again from the same tile.
+      debugPrint('Journal export needs the recovery phrase');
+      if (mounted) {
+        setState(() => _exportNeedsKeys = true);
+        unawaited(restoreIfNeeded(context, ref, scope: 'export', force: true));
+      }
+    } on KeysLockedException {
+      if (mounted) setState(() => _exportStatus = KeysLockedException.message);
     } catch (error) {
       // The type only: a parse or server error can quote the journal.
       debugPrint('Journal export failed: ${error.runtimeType}');
@@ -194,14 +218,16 @@ class _PrivacySheetState extends ConsumerState<PrivacySheet> {
               contentPadding: EdgeInsets.zero,
               title: const Text('Export my journal'),
               subtitle: Text(
-                _exportFailed
+                _exportNeedsKeys
+                    ? exportNeedsKeysMessage
+                    : _exportFailed
                     ? 'The export did not finish. Check your connection and '
                           'try again.'
                     : _exportStatus ??
                           'A zip with your whole journal as data and as '
                               'Markdown notes. Asks for Face ID or your '
                               'passcode first.',
-                style: _exportFailed
+                style: (_exportFailed || _exportNeedsKeys)
                     ? small.copyWith(color: colors.destructive)
                     : small,
               ),
@@ -235,7 +261,24 @@ class _PrivacySheetState extends ConsumerState<PrivacySheet> {
                 style: small,
               ),
               trailing: Icon(Icons.chevron_right, color: colors.ink),
-              onTap: () => showWhoHearsYou(context),
+              onTap: () async {
+                // The draft line needs keys here, the account flagged
+                // encrypted and no old plaintext rows (draft_copy.dart).
+                var encrypted = false;
+                var oldRows = OldRows.unknown;
+                try {
+                  encrypted =
+                      await ref.read(conversationsEncryptedProvider.future);
+                } catch (_) {}
+                try {
+                  oldRows = await ref.read(oldRowsProvider.future);
+                } catch (_) {}
+                if (!context.mounted) return;
+                await showWhoHearsYou(context,
+                    conversationsEncrypted: encrypted,
+                    sealedAccount: ref.read(sealedAccountProvider),
+                    oldRows: oldRows);
+              },
             ),
             ListTile(
               key: const Key('deleteAccountTile'),

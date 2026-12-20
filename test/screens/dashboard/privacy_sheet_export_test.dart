@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lumen/providers/export_provider.dart';
 import 'package:lumen/screens/dashboard/privacy_sheet.dart';
 import 'package:lumen/security/app_lock.dart';
+import 'package:lumen/services/key_errors.dart';
 import 'package:lumen/security/app_lock_provider.dart';
 import 'package:lumen/services/journal_export_service.dart';
 import 'package:lumen/services/markdown_export.dart';
@@ -111,6 +112,23 @@ void main() {
     await tester.pump();
     expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(find.text('Export my journal'), findsOneWidget);
+  });
+
+  testWidgets('a phone without the key says so (not "check your connection")',
+      (tester) async {
+    await _pump(
+      tester,
+      share: (vault, {Rect? origin}) async {},
+      rpc: (fn, params) async => throw const KeysMissingException(),
+    );
+    await tester.runAsync(() async {
+      await tester.tap(_tile);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      await tester.pump();
+    });
+    await tester.pumpAndSettle();
+    expect(find.text(exportNeedsKeysMessage), findsOneWidget);
+    expect(find.textContaining('Check your connection'), findsNothing);
   });
 
   testWidgets('a failure shows a plain message with no content',
