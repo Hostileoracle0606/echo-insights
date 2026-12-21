@@ -12,6 +12,7 @@
 import { bearerAuthorization } from "./core.mjs";
 import { installMem0Guard } from "./mem0-guard.mjs";
 import { callReadOnly, redactTexts } from "./mem0-redact.mjs";
+import { verifiedPgConfig } from "./mem0-tls.mjs";
 
 const MAX_TEXT = 4000;
 /** The longest search query (characters); a longer one is refused with 400. */
@@ -197,7 +198,7 @@ export function installNoDdlInit(PGVector, loadPg = () => import("pg")) {
     const { Client } = pg.default ?? pg;
     const connectionString = String(this.config?.connectionString ?? "").trim();
     if (!connectionString) throw new Error("Mem0 store needs a connection string");
-    this.client = new Client({ connectionString, ...(this.config.ssl !== undefined ? { ssl: this.config.ssl } : {}) });
+    this.client = new Client(verifiedPgConfig(connectionString));
     await this.client.connect();
   };
 }
