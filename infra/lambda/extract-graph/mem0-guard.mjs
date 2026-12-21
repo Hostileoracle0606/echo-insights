@@ -59,18 +59,19 @@ export function metricLine(values, nowMs = Date.now()) {
   });
 }
 
-let rawLog = (line) => console.log(line);
-
-/** Writes [metricLine] past the console guard (the line is numbers only). */
+/**
+ * Writes [metricLine] straight to stdout, past the console guard (the line is numbers only). Not through
+ * console: with the stack's JSON log format Lambda wraps console lines in {"message": "..."}, and CloudWatch
+ * reads a metric only from a line that is itself the embedded-metric object.
+ */
 export function emitMetrics(values) {
-  rawLog(metricLine(values));
+  process.stdout.write(`${metricLine(values)}\n`);
 }
 
 export function installMem0Guard({ env = process.env, target = console } = {}) {
   env.MEM0_TELEMETRY = "false";
   if (target.__mem0Guarded) return;
   const write = target.log.bind(target);
-  if (target === console) rawLog = write;
   for (const level of LEVELS) {
     target[level] = (...args) => write(alreadySafeLine(args) ?? guardedLine(level, args));
   }
