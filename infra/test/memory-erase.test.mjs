@@ -197,3 +197,22 @@ test("the metric line is numbers only, in CloudWatch's embedded metric format", 
     ErasuresOverdue: 0,
   });
 });
+
+test("the metric line reaches stdout unwrapped under Lambda's JSON log format", async () => {
+  // Lambda replaces console before our code loads, and with JSON logs wraps each line in {"message": "..."}:
+  // CloudWatch then finds no metric in it. Seen live on 2026-12-21: the drain ran, its heartbeat never recorded.
+  const { execFileSync } = await import("node:child_process");
+  const guard = new URL("../lambda/extract-graph/mem0-guard.mjs", import.meta.url).href;
+  const out = execFileSync(process.execPath, ["--input-type=module", "-e", `
+    for (const level of ["error", "warn", "log", "info", "debug"])
+      console[level] = (message) => process.stdout.write(JSON.stringify({ level, message }) + "\\n");
+    const { emitMetrics } = await import(${JSON.stringify(guard)});
+    emitMetrics({ DrainHeartbeat: 1 });
+    console.log("Dana's note");
+  `], { encoding: "utf8" });
+  const [metric, guarded, ...rest] = out.trimEnd().split("\n").map((line) => JSON.parse(line));
+  assert.equal(metric.DrainHeartbeat, 1);
+  assert.equal(metric._aws.CloudWatchMetrics[0].Namespace, "EchoInsights/Mem0");
+  assert.ok(guarded.message && !out.includes("Dana"), "other console output is still guarded");
+  assert.deepEqual(rest, []);
+});
