@@ -189,7 +189,65 @@ void main() {
     });
   });
 
+  group('two fingers', () {
+    Future<TestGesture> second(WidgetTester tester) => tester.startGesture(
+        tester.getCenter(find.byKey(_light)) + const Offset(5, 5),
+        pointer: 77);
+
+    testWidgets(
+        'a second finger taps while the first holds: the first '
+        'lifting pauses', (tester) async {
+      await mount(tester);
+      final first = await hold(tester);
+      await wait(tester, 500);
+      final other = await second(tester);
+      await wait(tester, 50);
+      await other.up();
+      await wait(tester, 300);
+      expect(find.text('Listening'), findsOneWidget);
+      await first.up();
+      await tester.pump();
+      final said = state.saidWords;
+      await wait(tester, 700);
+      expect(state.saidWords, said);
+      expect(find.text('Hold to carry on'), findsOneWidget);
+    });
+
+    testWidgets('lifting in the other order pauses on the last',
+        (tester) async {
+      await mount(tester);
+      final first = await hold(tester);
+      await wait(tester, 500);
+      final other = await second(tester);
+      await wait(tester, 50);
+      await first.up();
+      await wait(tester, 300);
+      expect(find.text('Listening'), findsOneWidget);
+      await other.up();
+      await tester.pump();
+      final said = state.saidWords;
+      await wait(tester, 700);
+      expect(state.saidWords, said);
+      expect(find.text('Hold to carry on'), findsOneWidget);
+    });
+  });
+
   group('the end', () {
+    testWidgets('letting go after the last word still finishes',
+        (tester) async {
+      await mount(tester);
+      final finger = await hold(tester);
+      final n = state.story.words.length;
+      await wait(tester, 175 * n + 60); // all said, finish not yet run
+      expect(state.finished, isTrue);
+      expect(find.text('Listening'), findsOneWidget);
+      await finger.up();
+      await wait(tester, 2000);
+      expect(find.text('Hold to carry on'), findsNothing);
+      expect(find.text(state.story.reply), findsOneWidget);
+      expect(nextEnabled(tester), isTrue);
+    });
+
     Future<void> playOut(WidgetTester tester) async {
       final finger = await hold(tester);
       await wait(tester, 100);

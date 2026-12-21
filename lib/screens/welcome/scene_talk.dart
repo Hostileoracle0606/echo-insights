@@ -96,13 +96,20 @@ class _TalkSceneState extends State<TalkScene> {
 
   void _pause() {
     if (!_speaking) return;
+    // Every word is said: there is nothing to carry on with.
+    if (widget.state.finished) return _finish();
     setState(() {
       _halt();
       _paused = true;
     });
   }
 
-  void _down(PointerDownEvent _) {
+  /// The fingers on the light. The first down starts, the last up ends;
+  /// a second finger changes nothing.
+  final _fingers = <int>{};
+
+  void _down(PointerDownEvent e) {
+    if (!_fingers.add(e.pointer) || _fingers.length > 1) return;
     _heldLong = false;
     _tapWindow?.cancel();
     _tapWindow = Timer(_tapTime, () => _heldLong = true);
@@ -110,14 +117,16 @@ class _TalkSceneState extends State<TalkScene> {
     _start();
   }
 
-  void _up(PointerUpEvent _) {
+  void _up(PointerUpEvent e) {
+    if (!_fingers.remove(e.pointer) || _fingers.isNotEmpty) return;
     _tapWindow?.cancel();
     // A tap keeps talking.
     if (_heldLong) _pause();
   }
 
-  void _cancelled(PointerCancelEvent _) {
-    _tapWindow?.cancel();
+  void _cancelled(PointerCancelEvent e) {
+    _fingers.remove(e.pointer);
+    if (_fingers.isEmpty) _tapWindow?.cancel();
     _pause();
   }
 
