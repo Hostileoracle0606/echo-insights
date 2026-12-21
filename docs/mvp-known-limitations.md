@@ -97,6 +97,7 @@ Behind `MEM0_ENABLED` (Lambdas) and `MEM0_RECALL_ENABLED` (app), both off by def
 - **A capped erasure blocks recall until someone fixes it by hand (release risk).** While an erasure of a user's store is at the attempt cap, Mem0 recall and backfill stay off for that user. The home screen shows "Memory recall is paused; we're looking into it." (`mem0_recall_status`). The graph's recall still answers. Retries every 6 hours may clear it; otherwise an operator has to find the cause (the stuck alarm), run the erasure and mark the row done.
 - **Mem0's tables are made by migration.** `20261220000000` creates mem0ai 3.3.1's tables (owned by `mem0_app`), and the Lambdas skip mem0ai's start-up DDL. `mem0_ro` has USAGE and SELECT only. A mem0ai upgrade that changes its DDL needs a matching migration.
 - **Owner setup.** Turn on login and set passwords for `mem0_app` and `mem0_ro`, then fill `echo-insights/mem0-db-connection` and `echo-insights/mem0-ro-connection`.
+- **The database connection is verified.** The Lambdas check the certificate and host name against Supabase's bundled roots (`mem0-tls.mjs`), whatever `sslmode` the secret has. If Supabase moves to a root other than its 2021 or 2025 one, Mem0 stops connecting (recall falls back to the graph) until the new root is added.
 - **Telemetry and logs.** mem0ai's PostHog telemetry is off (`MEM0_TELEMETRY=false`). Its `console.*` output is reduced to a level and an error class.
 
 ## Memory quality
