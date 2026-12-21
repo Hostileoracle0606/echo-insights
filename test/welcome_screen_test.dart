@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lumen/screens/welcome/light.dart';
+import 'package:lumen/screens/welcome/scene_remember.dart';
+import 'package:lumen/screens/welcome/scene_return.dart';
 import 'package:lumen/screens/welcome/welcome_screen.dart';
 import 'package:lumen/services/intro_seen_store.dart';
 import 'package:lumen/theme/lumen_theme.dart';
@@ -325,6 +327,29 @@ void main() {
       await tester.tap(find.byKey(_next));
       await tester.pumpAndSettle();
       expect(opened, [('/auth/start', true)]);
+    });
+  });
+
+  group('the memory scenes', () {
+    testWidgets('a scene on its way out stops its ticker', (tester) async {
+      await mount(tester);
+      await tester.pump(_sceneChange);
+      await tap(tester, _next);
+      await sayIt(tester);
+      await tap(tester, _next);
+      expect(scene(tester), 2);
+      TickerMode modeOf(Type scene) => tester.widget<TickerMode>(find
+          .ancestor(of: find.byType(scene), matching: find.byType(TickerMode))
+          .first);
+      expect(modeOf(RememberScene).enabled, isTrue);
+      await tester.tap(find.byKey(_next));
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(scene(tester), 3);
+      // Still fading out, no longer ticking; the new one is.
+      expect(modeOf(RememberScene).enabled, isFalse);
+      expect(modeOf(ReturnScene).enabled, isTrue);
+      await tester.pump(_sceneChange);
+      expect(find.byType(RememberScene), findsNothing);
     });
   });
 

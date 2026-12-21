@@ -11,6 +11,8 @@ import '../../theme/lumen_colors.dart';
 import 'light.dart';
 import 'scene_opening.dart';
 import 'scene_parts.dart';
+import 'scene_remember.dart';
+import 'scene_return.dart';
 import 'scene_talk.dart';
 
 /// The first-run introduction: five scenes, one light. Nothing here touches
@@ -72,19 +74,9 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
             onHaveAccount: () => _exit('/auth/login'),
           ),
         1 => TalkScene(state: _intro, onNext: () => _go(2)),
-        // Tasks 5 and 6 replace these.
-        2 => _Placeholder(
-            title: 'It remembers who and what matters.',
-            next: 'Then what?',
-            light: const LightAnchor(scene: 2, size: 24, look: LightLook.core),
-            onNext: () => _go(3),
-          ),
-        3 => _Placeholder(
-            title: 'Next time, it picks up the thread.',
-            next: 'And if I want it gone?',
-            light: const LightAnchor(scene: 3, size: 38, look: LightLook.sun),
-            onNext: () => _go(4),
-          ),
+        2 => RememberScene(state: _intro, onNext: () => _go(3)),
+        3 => ReturnScene(state: _intro, onNext: () => _go(4)),
+        // Task 6 replaces this.
         _ => _Placeholder(
             title: 'It lets go when you ask.',
             next: 'Make it mine',
@@ -242,7 +234,12 @@ class _ScenePaneState extends State<_ScenePane> with TickerProviderStateMixin {
               opacity: _fadeOut,
               child: FadeTransition(
                 opacity: _fadeIn,
-                child: SceneEntrance(entrance: _enter, child: widget.child),
+                child: SceneEntrance(
+                  entrance: _enter,
+                  // A scene on its way out stops its tickers.
+                  child:
+                      TickerMode(enabled: widget.showing, child: widget.child),
+                ),
               ),
             ),
           ),

@@ -45,7 +45,12 @@ class _TalkSceneState extends State<TalkScene> {
   @override
   void initState() {
     super.initState();
-    _lifecycle = AppLifecycleListener(onInactive: _pause);
+    _lifecycle = AppLifecycleListener(onInactive: () {
+      // A lift that happens while the app is away may never arrive.
+      _fingers.clear();
+      _tapWindow?.cancel();
+      _pause();
+    });
   }
 
   @override
@@ -181,7 +186,7 @@ class _TalkSceneState extends State<TalkScene> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _Who(
+                  WhoLabel(
                     label: 'You',
                     dot: colors.amber,
                     color: colors.youLabel,
@@ -373,48 +378,6 @@ class _Chip extends StatelessWidget {
       );
 }
 
-/// "You" or "Lumen" with its colour dot, above what was said.
-class _Who extends StatelessWidget {
-  const _Who({
-    required this.label,
-    required this.dot,
-    required this.color,
-    required this.visible,
-    required this.fade,
-  });
-
-  final String label;
-  final Color dot;
-  final Color color;
-  final bool visible;
-  final Duration fade;
-
-  @override
-  Widget build(BuildContext context) => AnimatedOpacity(
-        opacity: visible ? 1 : 0,
-        duration: fade,
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 9),
-          child: Row(
-            children: [
-              Container(
-                width: 6,
-                height: 6,
-                decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
-              ),
-              const SizedBox(width: 7),
-              Text(label,
-                  style: introText(context,
-                      size: 12,
-                      height: 1,
-                      weight: FontWeight.w600,
-                      color: color)),
-            ],
-          ),
-        ),
-      );
-}
-
 /// Lumen's answer, easing up into place.
 class _Reply extends StatelessWidget {
   const _Reply(this.text, {required this.still});
@@ -439,7 +402,7 @@ class _Reply extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _Who(
+            WhoLabel(
               label: 'Lumen',
               dot: colors.sage,
               color: colors.lumenLabel,

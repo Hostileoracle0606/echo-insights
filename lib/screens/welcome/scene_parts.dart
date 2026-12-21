@@ -47,20 +47,38 @@ TextStyle introText(
       color: color ?? context.lumenColors.mutedForeground,
     );
 
+/// Marks an item of a [ScenePage] that spans the whole width, past the 24 pt
+/// margins, as the prototype's `margin: 0 -24px`.
+class FullBleed extends StatelessWidget {
+  const FullBleed({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
 /// A scene's page: [top] and [bottom] pushed apart, and scrolling as one when
 /// they do not both fit. [safeTop] is where scrolling content is cut off;
 /// [topPadding] is the space under it at rest.
+///
+/// A [middle] takes all the room between them, but never less than
+/// [middleMin]. It spans the whole width, past the 24 pt margins.
 class ScenePage extends StatelessWidget {
   const ScenePage({
     super.key,
     required this.top,
     required this.bottom,
+    this.middle,
+    this.middleMin = 150,
     this.safeTop,
     this.topPadding,
   });
 
   final List<Widget> top;
   final List<Widget> bottom;
+  final Widget? middle;
+  final double middleMin;
   final double? safeTop;
   final double? topPadding;
 
@@ -69,16 +87,46 @@ class ScenePage extends StatelessWidget {
     final short = isShortPhone(context);
     final home = MediaQuery.paddingOf(context).bottom;
     final padding = EdgeInsets.fromLTRB(
-      24,
+      0,
       topPadding ?? (short ? 0 : 12),
-      24,
+      0,
       math.max(short ? 16 : 26, home),
     );
     Widget group(List<Widget> children) => Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: children,
+          children: [
+            for (final c in children)
+              c is FullBleed
+                  ? c
+                  : Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: c,
+                    ),
+          ],
         );
+    final content = middle == null
+        ? Column(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [group(top), group(bottom)],
+          )
+        // Intrinsic height lets the middle take what the rest leaves.
+        : IntrinsicHeight(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                group(top),
+                Expanded(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: middleMin),
+                    child: middle,
+                  ),
+                ),
+                group(bottom),
+              ],
+            ),
+          );
     return Padding(
       padding: EdgeInsets.only(top: safeTop ?? introBarBottom(context)),
       child: LayoutBuilder(
@@ -88,16 +136,114 @@ class ScenePage extends StatelessWidget {
             constraints: BoxConstraints(
               minHeight: math.max(0, box.maxHeight - padding.vertical),
             ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [group(top), group(bottom)],
-            ),
+            child: content,
           ),
         ),
       ),
     );
   }
+}
+
+/// "You" or "Lumen" with its colour dot, above what was said.
+class WhoLabel extends StatelessWidget {
+  const WhoLabel({
+    super.key,
+    required this.label,
+    required this.dot,
+    required this.color,
+    this.visible = true,
+    this.fade = Duration.zero,
+    this.bottom = 9,
+  });
+
+  final String label;
+  final Color dot;
+  final Color color;
+  final bool visible;
+  final Duration fade;
+  final double bottom;
+
+  @override
+  Widget build(BuildContext context) => AnimatedOpacity(
+        opacity: visible ? 1 : 0,
+        duration: fade,
+        child: Padding(
+          padding: EdgeInsets.only(bottom: bottom),
+          child: Row(
+            children: [
+              Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 7),
+              Text(label,
+                  style: introText(context,
+                      size: 12,
+                      height: 1,
+                      weight: FontWeight.w600,
+                      color: color)),
+            ],
+          ),
+        ),
+      );
+}
+
+/// A card with the prototype's hard shadow underneath, as the fact and the
+/// opening line sit in.
+class ShadowCard extends StatelessWidget {
+  const ShadowCard({
+    super.key,
+    required this.minHeight,
+    required this.padding,
+    required this.child,
+  });
+
+  /// The prototype's `box-shadow: 0 6px 0 #E6E0D6`.
+  static const shadow = Color(0xFFE6E0D6);
+
+  final double minHeight;
+  final EdgeInsets padding;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.lumenColors;
+    return Container(
+      constraints: BoxConstraints(minHeight: minHeight),
+      padding: padding,
+      decoration: BoxDecoration(
+        color: colors.card,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: colors.border),
+        boxShadow: const [BoxShadow(color: shadow, offset: Offset(0, 6))],
+      ),
+      child: child,
+    );
+  }
+}
+
+/// A change swaps in with a fade and a rise of 8 pt, as the prototype's
+/// `swap`. Give it a new [key] for each thing shown.
+class SwapIn extends StatelessWidget {
+  const SwapIn({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 450),
+        curve: introEase,
+        builder: (_, v, child) => Opacity(
+          opacity: v,
+          child:
+              Transform.translate(offset: Offset(0, 8 * (1 - v)), child: child),
+        ),
+        child: child,
+      );
 }
 
 /// Hands a scene's entrance to the [Rise]s in it.

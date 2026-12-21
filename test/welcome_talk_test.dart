@@ -187,6 +187,28 @@ void main() {
       expect(find.text('Hold to carry on'), findsOneWidget);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     });
+
+    testWidgets(
+        'a finger whose lift never arrives does not block the next hold '
+        'after the app went inactive', (tester) async {
+      await mount(tester);
+      final lost = await hold(tester);
+      await wait(tester, 300);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      final said = state.saidWords;
+      expect(find.text('Hold to carry on'), findsOneWidget);
+      // The first finger never lifts (its up event was lost).
+      final next = await tester
+          .startGesture(tester.getCenter(find.byKey(_light)), pointer: 91);
+      await wait(tester, 700);
+      expect(state.saidWords, greaterThan(said + 2));
+      expect(find.text('Listening'), findsOneWidget);
+      await next.up();
+      await lost.up();
+    });
   });
 
   group('two fingers', () {
