@@ -27,9 +27,12 @@ function mem0ExternalModules(): string[] {
   const manifest = JSON.parse(
     fs.readFileSync(path.join(infraDirectory, "node_modules", "mem0ai", "package.json"), "utf8"),
   );
-  const unused = Object.keys(manifest.peerDependencies ?? {}).filter(
-    (name) => name !== "pg" && name !== "@google/genai",
-  );
+  // Kept in the bundle: pg and @google/genai (used), and better-sqlite3, which
+  // mem0ai imports statically even with history disabled. Its native addon is
+  // only loaded when a Database is opened, which never happens here, so the JS
+  // alone is enough; marking it external made every Mem0 Lambda fail at start.
+  const bundled = new Set(["pg", "@google/genai", "better-sqlite3"]);
+  const unused = Object.keys(manifest.peerDependencies ?? {}).filter((name) => !bundled.has(name));
   return ["@aws-sdk/*", ...unused];
 }
 
