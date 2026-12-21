@@ -53,7 +53,22 @@ begin
   end loop;
 end $$;
 reset role;
-do $$ begin execute format('revoke mem0_app from %I', current_user); end $$;
+do $$
+begin
+  begin
+    execute format('revoke mem0_app from %I', current_user);
+  exception when others then
+    -- Hosted Supabase runs migrations as the CLI login role, which holds its
+    -- ADMIN on mem0_app only through postgres: a plain REVOKE there fails with
+    -- 'no possible grantors'. Name the grantor, and if that fails too, keep the
+    -- membership (the migration user is already the database owner's).
+    begin
+      execute format('revoke mem0_app from %I granted by postgres', current_user);
+    exception when others then
+      raise notice 'mem0: % keeps membership in mem0_app (%)', current_user, sqlerrm;
+    end;
+  end;
+end $$;
 
 alter role mem0_app connection limit 20;
 alter role mem0_app set statement_timeout = '20s';
