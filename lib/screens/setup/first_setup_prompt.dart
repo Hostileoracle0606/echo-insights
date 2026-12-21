@@ -46,14 +46,23 @@ class _FirstSetupPromptState extends ConsumerState<FirstSetupPrompt> {
     if (!ready || !mounted) return;
 
     // Getting ready takes a while: look again before making one.
-    final List<Notebook> now;
+    List<Notebook>? now;
     try {
       now = await ref.read(supabaseServiceProvider).listNotebooks();
     } catch (_) {
+      // Said below, once it is known whose screen this is.
+    }
+    // This screen outlasts an account change until the next frame, and a
+    // notebook made now would be the new account's.
+    if (!mounted || ref.read(authProvider).valueOrNull?.id != account) return;
+    if (now == null) {
+      // Nothing to say if New notebook was tapped meanwhile: that one speaks
+      // for itself.
+      if (!ref.read(creatingNotebookProvider)) showCantCreateNotebook(context);
       return;
     }
     // One asked for meanwhile is refused by [openNewNotebook] itself.
-    if (!mounted || now.isNotEmpty) return;
+    if (now.isNotEmpty) return;
     await openNewNotebook(context, ref);
   }
 

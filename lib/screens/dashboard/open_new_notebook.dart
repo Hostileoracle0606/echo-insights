@@ -9,6 +9,15 @@ import '../../providers/supabase_provider.dart';
 /// home screen has been left for it. Only one is ever being made.
 final creatingNotebookProvider = StateProvider.autoDispose<bool>((_) => false);
 
+/// Says that a notebook could not be made.
+void showCantCreateNotebook(BuildContext context) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    const SnackBar(
+      content: Text("Couldn't create a notebook — check your connection."),
+    ),
+  );
+}
+
 /// Makes a notebook and goes straight into a live conversation in it. False
 /// when one is already being made, or when it could not be (said in a
 /// snackbar).
@@ -30,11 +39,7 @@ Future<bool> openNewNotebook(
 
   if (notebook == null) {
     ref.read(creatingNotebookProvider.notifier).state = false;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text("Couldn't create a notebook — check your connection."),
-      ),
-    );
+    showCantCreateNotebook(context);
     return false;
   }
 

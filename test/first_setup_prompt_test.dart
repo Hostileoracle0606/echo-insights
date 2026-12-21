@@ -544,9 +544,80 @@ void main() {
       await _finishSetup(t);
       expect(h.notebooks.created, 0);
       expect(h.location, '/dashboard');
+      expect(find.text(_cantCreate),
+          h.notebooks.listFails ? findsOneWidget : findsNothing);
       await _end(t);
     });
   }
+
+  testWidgets(
+      'another account signs in while the words are on screen: no notebook '
+      'for either', (t) async {
+    final h = _Harness();
+    await h.start(t);
+    await _tap(t, find.byKey(const Key('privacyContinue')));
+    await _tap(t, find.byKey(const Key('explainContinue')));
+    expect(find.byKey(const Key('phraseWord-0')), findsOneWidget);
+
+    h.signedIn = _user(_otherUserId);
+    await h.emit(t, h.signedIn);
+    expect(h.notebooks.created, 0);
+    expect(h.location, '/dashboard');
+    await _end(t);
+  });
+
+  for (final read in ['returns', 'fails']) {
+    testWidgets(
+        'another account signs in just before the last look $read: no '
+        'notebook for either, and nothing said', (t) async {
+      final h = _Harness();
+      await h.start(t);
+      final list = Completer<void>();
+      h.notebooks.listGate = list;
+      await _finishSetup(t);
+
+      h.notebooks.listFails = read == 'fails';
+      h.signedIn = _user(_otherUserId);
+      h.auth.add(h.signedIn);
+      // The news is in, but no frame has taken the old home screen away.
+      await t.idle();
+      expect(h.container.read(authProvider).valueOrNull?.id, _otherUserId);
+      expect(find.byType(DashboardScreen), findsOneWidget);
+      list.complete();
+      await t.idle();
+      await _settle(t);
+
+      expect(h.notebooks.created, 0);
+      expect(find.text(_cantCreate, skipOffstage: false), findsNothing);
+      await _end(t);
+    });
+  }
+
+  testWidgets(
+      'the last look fails after New notebook was tapped: nothing is said '
+      'of the one being made', (t) async {
+    final h = _Harness();
+    await h.start(t);
+    final list = Completer<void>();
+    final made = Completer<void>();
+    h.notebooks
+      ..listGate = list
+      ..createGate = made;
+    await _finishSetup(t);
+
+    await t.tap(find.byKey(const Key('newNotebookButton')));
+    await _settle(t);
+    h.notebooks.listFails = true;
+    list.complete();
+    await _settle(t);
+    expect(find.text(_cantCreate), findsNothing);
+
+    h.notebooks.listFails = false;
+    made.complete();
+    await _settle(t);
+    expect(h.location, '/notebook/nb-1?start=true');
+    await _end(t);
+  });
 
   testWidgets(
       'while the first notebook is being made the button is busy, so there '
