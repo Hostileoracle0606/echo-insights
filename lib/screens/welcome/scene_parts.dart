@@ -1,0 +1,298 @@
+import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
+
+import 'package:flutter/material.dart';
+
+import '../../theme/lumen_colors.dart';
+import '../../theme/lumen_text.dart';
+import 'light.dart';
+
+// What the introduction's scenes share: the page, the entrance, the words
+// that appear one by one, and the two buttons.
+
+/// The prototype's short-phone rule (`max-height: 740px`).
+bool isShortPhone(BuildContext context) =>
+    MediaQuery.sizeOf(context).height <= 740;
+
+/// Bottom edge of the bar with Back and Skip: 66 on a phone without a notch,
+/// as in the prototype, and clear of the status bar on the others.
+double introBarBottom(BuildContext context) =>
+    math.max(22, MediaQuery.paddingOf(context).top) + 44;
+
+/// A scene's serif headline.
+TextStyle introTitle(BuildContext context) => LumenText.display(
+      size: isShortPhone(context) ? 32 : 37,
+      height: 1.04,
+      color: context.lumenColors.ink,
+    ).copyWith(
+      letterSpacing: -.8,
+      leadingDistribution: TextLeadingDistribution.even,
+    );
+
+/// Inter as the scenes use it.
+TextStyle introText(
+  BuildContext context, {
+  double size = 15,
+  double height = 1.5,
+  Color? color,
+  FontWeight? weight,
+}) =>
+    TextStyle(
+      fontFamily: LumenText.sansFontFamily,
+      fontSize: size,
+      height: height,
+      fontWeight: weight,
+      letterSpacing: 0, // not Material's
+      leadingDistribution: TextLeadingDistribution.even,
+      color: color ?? context.lumenColors.mutedForeground,
+    );
+
+/// A scene's page: [top] and [bottom] pushed apart, and scrolling as one when
+/// they do not both fit. [safeTop] is where scrolling content is cut off;
+/// [topPadding] is the space under it at rest.
+class ScenePage extends StatelessWidget {
+  const ScenePage({
+    super.key,
+    required this.top,
+    required this.bottom,
+    this.safeTop,
+    this.topPadding,
+  });
+
+  final List<Widget> top;
+  final List<Widget> bottom;
+  final double? safeTop;
+  final double? topPadding;
+
+  @override
+  Widget build(BuildContext context) {
+    final short = isShortPhone(context);
+    final home = MediaQuery.paddingOf(context).bottom;
+    final padding = EdgeInsets.fromLTRB(
+      24,
+      topPadding ?? (short ? 0 : 12),
+      24,
+      math.max(short ? 16 : 26, home),
+    );
+    Widget group(List<Widget> children) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        );
+    return Padding(
+      padding: EdgeInsets.only(top: safeTop ?? introBarBottom(context)),
+      child: LayoutBuilder(
+        builder: (context, box) => SingleChildScrollView(
+          padding: padding,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: math.max(0, box.maxHeight - padding.vertical),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [group(top), group(bottom)],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Hands a scene's entrance to the [Rise]s in it.
+class SceneEntrance extends InheritedWidget {
+  const SceneEntrance({
+    super.key,
+    required this.entrance,
+    required super.child,
+  });
+
+  /// Long enough for the last [Rise] in any scene.
+  static const duration = Duration(milliseconds: 1700);
+
+  final Animation<double> entrance;
+
+  @override
+  bool updateShouldNotify(SceneEntrance old) => entrance != old.entrance;
+}
+
+/// Fades in and rises 24 px as its scene enters, each [order] a little after
+/// the one before. Outside a scene it is simply there.
+class Rise extends StatelessWidget {
+  const Rise({super.key, this.order = 0, required this.child})
+      : assert(order >= 0 && order <= 9);
+
+  final int order;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final entrance =
+        context.dependOnInheritedWidgetOfExactType<SceneEntrance>()?.entrance ??
+            kAlwaysCompleteAnimation;
+    final start = 140 + 85 * order;
+    Animation<double> over(int ms) =>
+        entrance.drive(CurveTween(curve: _between(start, start + ms)));
+    final rise = over(750);
+    return FadeTransition(
+      opacity: over(600),
+      child: AnimatedBuilder(
+        animation: rise,
+        builder: (_, child) => Transform.translate(
+          offset: Offset(0, 24 * (1 - rise.value)),
+          child: child,
+        ),
+        child: child,
+      ),
+    );
+  }
+
+  static Interval _between(int from, int to) {
+    final total = SceneEntrance.duration.inMilliseconds;
+    return Interval(from / total, to / total, curve: introEase);
+  }
+}
+
+/// Text whose words come into focus one by one: the first [shown] are there.
+/// Always read out whole.
+class SpokenWords extends StatelessWidget {
+  const SpokenWords({
+    super.key,
+    required this.text,
+    required this.shown,
+    required this.style,
+    this.fade = const Duration(milliseconds: 500),
+  });
+
+  final String text;
+  final int shown;
+  final TextStyle style;
+  final Duration fade;
+
+  @override
+  Widget build(BuildContext context) {
+    final words = text.split(' ');
+    final scaler = MediaQuery.textScalerOf(context);
+    return Semantics(
+      label: text,
+      excludeSemantics: true,
+      child: Wrap(
+        // The width of a space in Fraunces and Inter, near enough.
+        spacing: scaler.scale(style.fontSize!) * .24,
+        children: [
+          for (final (i, word) in words.indexed)
+            TweenAnimationBuilder<double>(
+              tween: Tween(end: i < shown ? 1 : 0),
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : fade,
+              curve: Curves.ease,
+              builder: (_, v, child) => Opacity(
+                opacity: v,
+                child: ImageFiltered(
+                  enabled: v > 0 && v < 1,
+                  imageFilter: ImageFilter.blur(
+                    sigmaX: 3 * (1 - v),
+                    sigmaY: 3 * (1 - v),
+                    tileMode: TileMode.decal,
+                  ),
+                  child: child,
+                ),
+              ),
+              child: Text(word, style: style),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The scene's one dark button.
+class IntroButton extends StatelessWidget {
+  const IntroButton({super.key, required this.label, required this.onPressed});
+
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => _Pressable(
+        onPressed: onPressed,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 58),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: context.lumenColors.ink,
+            borderRadius: BorderRadius.circular(29),
+          ),
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: introText(context,
+                color: context.lumenColors.paper, weight: FontWeight.w500),
+          ),
+        ),
+      );
+}
+
+/// The quiet button under it.
+class IntroTextButton extends StatelessWidget {
+  const IntroTextButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => _Pressable(
+        onPressed: onPressed,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: introText(context, size: 14),
+          ),
+        ),
+      );
+}
+
+/// Gives a little under the finger, as the prototype's buttons do.
+class _Pressable extends StatefulWidget {
+  const _Pressable({required this.onPressed, required this.child});
+  final VoidCallback onPressed;
+  final Widget child;
+
+  @override
+  State<_Pressable> createState() => _PressableState();
+}
+
+class _PressableState extends State<_Pressable> {
+  bool _down = false;
+  void _press(bool down) => setState(() => _down = down);
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onPressed,
+          onTapDown: (_) => _press(true),
+          onTapUp: (_) => _press(false),
+          onTapCancel: () => _press(false),
+          child: AnimatedScale(
+            scale: _down ? .975 : 1,
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 200),
+            curve: introEase,
+            child: widget.child,
+          ),
+        ),
+      );
+}
