@@ -13,6 +13,8 @@ import 'package:lumen/screens/journal/journal_screen.dart';
 import 'package:lumen/screens/setup/microphone_screen.dart';
 import 'package:lumen/theme/lumen_theme.dart';
 
+import 'support/signed_in.dart';
+
 class _QuietJournal extends JournalNotifier {
   _QuietJournal({this.afterEntry = SessionStatus.idle});
 
@@ -75,6 +77,7 @@ Future<_QuietJournal> _pump(
         journalProvider.overrideWith(() => journal),
         micPermissionProvider
             .overrideWithValue(() async => MicPermission.granted),
+        ...signedInWithKeys,
       ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,

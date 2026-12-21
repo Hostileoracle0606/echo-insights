@@ -22,6 +22,8 @@ import 'package:lumen/screens/setup/microphone_screen.dart';
 import 'package:lumen/screens/journal/transcript_page.dart';
 import 'package:lumen/theme/lumen_theme.dart';
 
+import 'support/signed_in.dart';
+
 class _SeededJournal extends JournalNotifier {
   _SeededJournal(this._log);
   final List<ConversationTurn> _log;
@@ -217,6 +219,7 @@ void main() {
           journalProvider.overrideWith(() => journal),
           micPermissionProvider
               .overrideWithValue(() async => MicPermission.granted),
+          ...signedInWithKeys,
         ],
         child: MaterialApp.router(
           theme: LumenTheme.light(),

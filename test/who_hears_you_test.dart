@@ -10,6 +10,7 @@ import 'package:lumen/logic/turn_state.dart';
 import 'package:lumen/models/journal_state.dart';
 import 'package:lumen/privacy/draft_copy.dart';
 import 'package:lumen/privacy/privacy_claims.dart';
+import 'package:lumen/providers/auth_provider.dart';
 import 'package:lumen/services/key_setup_service.dart' show OldRows;
 import 'package:lumen/providers/journal_provider.dart';
 import 'package:lumen/providers/privacy_screen_provider.dart';
@@ -19,8 +20,16 @@ import 'package:lumen/screens/privacy/who_hears_you_screen.dart';
 import 'package:lumen/screens/setup/microphone_screen.dart';
 import 'package:lumen/theme/lumen_theme.dart';
 
+import 'support/signed_in.dart';
+
 class _Journal extends JournalNotifier {
   int starts = 0;
+
+  /// Leaving for the card, not yet done.
+  final leaving = Completer<NotebookTransitionResult>();
+
+  @override
+  Future<NotebookTransitionResult> leaveNotebookForCard() => leaving.future;
 
   @override
   JournalState build() => JournalState.empty();
@@ -66,7 +75,11 @@ class _Seen extends PrivacyScreenSeen {
   int marked = 0;
 
   @override
-  Future<bool> build() => read();
+  Future<bool> build() {
+    // As the real one: the account is watched from the notebook's first frame.
+    ref.watch(authProvider);
+    return read();
+  }
 
   @override
   Future<void> markSeen() async {
@@ -112,6 +125,7 @@ Future<(_Journal, _Seen)> _pumpJournal(
         journalProvider.overrideWith(() => journal),
         privacyScreenSeenProvider.overrideWith(() => seen),
         mic ?? _micAllowed,
+        ...signedInWithKeys,
       ],
       child: MaterialApp(
         theme: LumenTheme.light(),
@@ -436,6 +450,21 @@ void main() {
       expect(journal.starts, 0);
     });
 
+    testWidgets('gone home during the read: no screen over the way out',
+        (t) async {
+      final read = Completer<bool>();
+      final (journal, seen) = await _pumpJournal(t, () => read.future);
+      await _tapMic(t);
+      await t.tap(find.bySemanticsLabel('Your notebooks'));
+      await t.pump();
+      read.complete(false);
+      await _frames(t);
+      expect(find.byType(WhoHearsYouScreen), findsNothing);
+      expect(seen.marked, 0);
+      expect(journal.starts, 0);
+      await t.pumpWidget(const SizedBox());
+    });
+
     testWidgets('a failed profile read does not block the mic', (t) async {
       final (journal, seen) =
           await _pumpJournal(t, () async => throw StateError('offline'));
@@ -476,6 +505,7 @@ void main() {
             journalProvider.overrideWith(() => journal),
             privacyScreenSeenProvider.overrideWith(() => _Seen(read)),
             _micAllowed,
+            ...signedInWithKeys,
           ],
           child: MaterialApp(
             theme: LumenTheme.light(),

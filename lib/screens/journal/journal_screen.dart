@@ -212,7 +212,9 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
   /// Everything a conversation needs ([prepareForConversation]). True to go
   /// on, and only while this screen is still here to start one.
   Future<bool> _ready() async =>
-      await prepareForConversation(context, ref) && mounted;
+      await prepareForConversation(context, ref,
+          stillWanted: () => mounted && !_leaving) &&
+      mounted;
 
   Future<void> _toggleMic(SessionStatus status) async {
     // The tap registers before any network work: a light tick now, and the

@@ -5,6 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../audio/voice_engine.dart';
+import '../../providers/journal_provider.dart';
+import '../../security/app_lock.dart' show AppLockStatus;
+import '../../security/app_lock_provider.dart';
 import '../welcome/light.dart';
 import '../welcome/scene_parts.dart';
 
@@ -84,19 +87,41 @@ class _MicrophoneScreenState extends ConsumerState<MicrophoneScreen>
   }
 
   /// Once only: a popped route is no longer the current one.
+  bool get _current => mounted && (ModalRoute.of(context)?.isCurrent ?? false);
+
   void _close(bool allowed) {
-    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    if (!_current) return;
+    // No conversation starts behind the app lock; lifting it looks again.
+    if (allowed && ref.read(appLockProvider).status != AppLockStatus.unlocked) {
+      return;
+    }
     Navigator.of(context).pop(allowed);
   }
 
-  void _home() {
+  // The journal's own way home: the notebook is left first, so it loads afresh
+  // next time. Closed before that, as a notebook still opening waits on this
+  // screen. Outside a notebook there is nothing to leave.
+  Future<void> _home() async {
+    if (!_current) return;
     final router = GoRouter.maybeOf(context);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final journal = ref.read(journalProvider.notifier);
     _close(false);
-    router?.go('/dashboard');
+    final left = await journal.leaveNotebookForCard();
+    if (left.succeeded) {
+      router?.go('/dashboard');
+      return;
+    }
+    messenger?.showSnackBar(SnackBar(
+      content: Text(left.message ?? 'The notebook transition failed.'),
+    ));
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(appLockProvider.select((lock) => lock.status), (_, status) {
+      if (status == AppLockStatus.unlocked) unawaited(_lookAgain());
+    });
     final short = isShortPhone(context);
     final plainText = MediaQuery.textScalerOf(context).scale(10) <= 10;
     return Scaffold(

@@ -1,6 +1,8 @@
 // The one way to get ready for a conversation: who hears you, then the key,
 // then the microphone. Each step skips itself once done; stopping at any of
 // them starts nothing.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,17 +12,24 @@ import 'package:lumen/audio/voice_engine.dart' show MicPermission;
 import 'package:lumen/crypto/lumen_crypto.dart';
 import 'package:lumen/crypto_ui/key_gate.dart';
 import 'package:lumen/crypto_ui/recovery_setup_screen.dart';
+import 'package:lumen/models/journal_state.dart';
 import 'package:lumen/providers/auth_provider.dart';
+import 'package:lumen/providers/journal_provider.dart';
 import 'package:lumen/providers/key_manager_provider.dart';
+import 'package:lumen/providers/key_setup_provider.dart';
 import 'package:lumen/providers/privacy_screen_provider.dart';
 import 'package:lumen/providers/supabase_provider.dart';
 import 'package:lumen/screens/privacy/who_hears_you_screen.dart';
 import 'package:lumen/screens/setup/microphone_screen.dart';
 import 'package:lumen/screens/setup/prepare_for_conversation.dart';
+import 'package:lumen/security/app_lock.dart' show lockEnabledKey;
+import 'package:lumen/security/app_lock_gate.dart';
+import 'package:lumen/security/app_lock_provider.dart';
 import 'package:lumen/services/key_setup_service.dart';
 import 'package:lumen/theme/lumen_theme.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'app_lock_test.dart' show FakeAuthenticator, MemoryStore;
 import 'support/fake_key_backend.dart';
 
 // Broken into two lines at normal text size, as the prototype balances it.
@@ -34,8 +43,11 @@ class _Seen extends PrivacyScreenSeen {
   bool seen;
   int marked = 0;
 
+  /// While set, the profile read is still on its way.
+  Completer<bool>? read;
+
   @override
-  Future<bool> build() async => seen;
+  Future<bool> build() async => read?.future ?? seen;
 
   @override
   Future<void> markSeen() async {
@@ -70,6 +82,45 @@ class _Mic {
   }
 }
 
+User _user(String id) => User(
+      id: id,
+      appMetadata: const {},
+      userMetadata: const {},
+      aud: 'authenticated',
+      createdAt: '2026-12-18T00:00:00Z',
+    );
+
+const _otherUserId = '22222222-2222-2222-2222-222222222222';
+
+/// A key status the test answers, whoever is signed in.
+class _Status extends KeyStatusNotifier {
+  _Status(this.ask, {this.again});
+  final Future<KeyStatus> Function() ask;
+
+  /// The check made after a setup or a restore; ready when not given.
+  final Future<KeyStatus?> Function()? again;
+
+  @override
+  Future<KeyStatus> build() => ask();
+
+  @override
+  Future<KeyStatus?> refresh() async {
+    final next = await (again?.call() ?? Future.value(KeyStatus.ready));
+    if (next != null) state = AsyncData(next);
+    return next;
+  }
+}
+
+/// A notebook whose last changes are still on their way.
+class _StuckJournal extends JournalNotifier {
+  @override
+  JournalState build() => JournalState.empty();
+
+  @override
+  Future<NotebookTransitionResult> leaveNotebookForCard() async =>
+      const NotebookTransitionResult.failure('Still saving.');
+}
+
 class _Pushes extends NavigatorObserver {
   int count = 0;
 
@@ -85,9 +136,31 @@ class _Harness {
   final mic = _Mic();
   final pushes = _Pushes();
 
+  /// Who is signed in from the start, and every change after that.
+  User? signedIn = _user(fakeUserId);
+  final auth = StreamController<User?>.broadcast();
+
+  /// The app lock: off unless a test turns it on.
+  final lockStore = MemoryStore();
+  final authenticator = FakeAuthenticator();
+  DateTime clock = DateTime(2026, 12, 21, 9);
+
+  /// Puts the app behind its lock gate, as the real app is.
+  bool gated = false;
+
   /// What each call came to, in the order they ended.
   final results = <bool>[];
+
+  /// The screen each of those was made from, in the same order.
+  final endedFrom = <int>[];
   final errors = <Object>[];
+
+  /// Set, the caller says when the person has gone on: [goOn].
+  bool saysWhenGone = false;
+  int _screen = 0;
+
+  /// The person goes to another screen; a later call is made from there.
+  void goOn() => _screen += 1;
 
   /// Turned off to take the calling widget out of the tree.
   final caller = ValueNotifier(true);
@@ -101,8 +174,12 @@ class _Harness {
                   return TextButton(
                     key: const Key('go'),
                     onPressed: () async {
+                      final from = _screen;
                       try {
-                        results.add(await prepareForConversation(context, ref));
+                        results.add(await prepareForConversation(context, ref,
+                            stillWanted:
+                                saysWhenGone ? () => from == _screen : null));
+                        endedFrom.add(from);
                       } catch (error) {
                         errors.add(error);
                       }
@@ -118,14 +195,14 @@ class _Harness {
         overrides: [
           supabaseClientProvider.overrideWithValue(backend.client),
           keyManagerProvider.overrideWithValue(keys),
-          authProvider.overrideWith((ref) => Stream.value(const User(
-                id: fakeUserId,
-                appMetadata: {},
-                userMetadata: {},
-                aud: 'authenticated',
-                createdAt: '2026-12-18T00:00:00Z',
-              ))),
+          authProvider.overrideWith((ref) async* {
+            yield signedIn;
+            yield* auth.stream;
+          }),
           privacyScreenSeenProvider.overrideWith(() => seen),
+          privacyPreferenceStoreProvider.overrideWithValue(lockStore),
+          lockAuthenticatorProvider.overrideWithValue(authenticator),
+          lockClockProvider.overrideWithValue(() => clock),
           ...more,
         ],
         child: child,
@@ -133,7 +210,7 @@ class _Harness {
 
   Widget _still(BuildContext context, Widget? child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(disableAnimations: true),
-        child: child!,
+        child: gated ? AppLockGate(child: child!) : child!,
       );
 
   Widget app({Key? key, List<Override> overrides = const []}) => _scope(
@@ -147,14 +224,20 @@ class _Harness {
         overrides,
       );
 
-  Widget routed(GoRouter router) => _scope(
+  Widget routed(GoRouter router, [List<Override> overrides = const []]) =>
+      _scope(
         MaterialApp.router(
           theme: LumenTheme.light(),
           builder: _still,
           routerConfig: router,
         ),
-        const [],
+        overrides,
       );
+
+  Future<void> switchTo(WidgetTester t, User? user) async {
+    auth.add(user);
+    await _settle(t);
+  }
 
   Future<void> start(WidgetTester t, {Widget? widget}) async {
     mic.listen(t);
@@ -313,6 +396,33 @@ void main() {
     expect(h.mic.calls, isEmpty);
   });
 
+  // The status is asked for ahead of the gate, so its patience is here too.
+  for (final (failures, ready) in [(2, true), (99, false)]) {
+    testWidgets(
+        'a phone still locked ${ready ? 'for a moment: waited for' : 'for good: given up on'}',
+        (t) async {
+      var asks = 0;
+      final h = _Harness()
+        ..seen.seen = true
+        ..mic.permission = 'granted';
+      await h.start(t,
+          widget: h.app(overrides: [
+            keyStatusProvider.overrideWith(() => _Status(() async =>
+                ++asks > failures
+                    ? KeyStatus.ready
+                    : throw KeyManagementException(KeyFailure.deviceLocked))),
+          ]));
+      await _call(t);
+      for (var i = 0; i < 3; i++) {
+        await t.pump(const Duration(milliseconds: 500));
+        await _settle(t);
+      }
+      expect(h.results, [ready]);
+      expect(find.text(keyCheckFailedMessage),
+          ready ? findsNothing : findsOneWidget);
+    });
+  }
+
   testWidgets(
       'refused: how to turn it on and Back to home, with no system '
       'prompt', (t) async {
@@ -345,6 +455,31 @@ void main() {
     await _call(t);
     await _tap(t, find.text('Back to home'));
     expect(find.text('home'), findsOneWidget);
+    expect(find.byType(MicrophoneScreen), findsNothing);
+    expect(h.results, [false]);
+  });
+
+  testWidgets(
+      'Back to home when the notebook cannot be left: it stays, and says '
+      'why', (t) async {
+    final h = _Harness()
+      ..seen.seen = true
+      ..mic.permission = 'denied';
+    final router = GoRouter(initialLocation: '/notebook/nb-1', routes: [
+      GoRoute(
+          path: '/dashboard',
+          builder: (_, __) => const Scaffold(body: Text('home'))),
+      GoRoute(path: '/notebook/:id', builder: (_, __) => h._caller),
+    ]);
+    addTearDown(router.dispose);
+    await h.start(t,
+        widget: h
+            .routed(router, [journalProvider.overrideWith(_StuckJournal.new)]));
+    await h.haveKeys();
+    await _call(t);
+    await _tap(t, find.text('Back to home'));
+    expect(find.text('home'), findsNothing);
+    expect(find.text('Still saving.'), findsOneWidget);
     expect(find.byType(MicrophoneScreen), findsNothing);
     expect(h.results, [false]);
   });
@@ -482,6 +617,242 @@ void main() {
     fail = false;
     await _call(t);
     expect(h.results, [true]);
+  });
+
+  // The account that started is the only one the run may finish for.
+  testWidgets('signed out: false, and nothing is shown', (t) async {
+    final h = _Harness()..signedIn = null;
+    await h.start(t);
+    final before = h.pushes.count;
+    await _call(t);
+    expect(h.results, [false]);
+    expect(h.pushes.count, before);
+    expect(h.mic.calls, isEmpty);
+  });
+
+  testWidgets('another account while who hears you is open: no key step',
+      (t) async {
+    final h = _Harness();
+    await h.start(t);
+    await _call(t);
+    await h.switchTo(t, _user(_otherUserId));
+    await _tap(t, find.byKey(const Key('privacyContinue')));
+    expect(h.results, [false]);
+    expect(find.byType(RecoverySetupScreen), findsNothing);
+    expect(find.byType(MicrophoneScreen), findsNothing);
+    expect(h.mic.calls, isEmpty);
+  });
+
+  testWidgets('another account while the key step is open: no microphone step',
+      (t) async {
+    final h = _Harness()..seen.seen = true;
+    // Ready once set up, whoever asks: only the account check stops the run.
+    await h.start(t,
+        widget: h.app(overrides: [
+          keyStatusProvider
+              .overrideWith(() => _Status(() async => KeyStatus.needsSetup)),
+        ]));
+    await _call(t);
+    expect(find.byType(RecoverySetupScreen), findsOneWidget);
+    await h.switchTo(t, _user(_otherUserId));
+    await _finishKeySetup(t);
+    expect(h.results, [false]);
+    expect(find.byType(MicrophoneScreen), findsNothing);
+    expect(h.mic.calls, isEmpty);
+  });
+
+  for (final (change, to) in [
+    ('another account', _user(_otherUserId)),
+    ('signing out', null),
+  ]) {
+    testWidgets('$change while the microphone screen is open: false',
+        (t) async {
+      final h = _Harness()..seen.seen = true;
+      await h.start(t);
+      await h.haveKeys();
+      await _call(t);
+      await h.switchTo(t, to);
+      await _tap(t, find.text('Turn on the microphone'));
+      expect(h.results, [false]);
+      expect(find.byType(MicrophoneScreen), findsNothing);
+    });
+  }
+
+  testWidgets(
+      'allowed in Settings, back behind the app lock: nothing goes on until '
+      'the lock is lifted', (t) async {
+    final h = _Harness()
+      ..seen.seen = true
+      ..gated = true
+      ..mic.permission = 'denied';
+    h.lockStore.values[lockEnabledKey] = true;
+    await h.start(t);
+    await _settle(t);
+    await h.haveKeys();
+    await _call(t);
+    expect(find.text(_inSettings), findsOneWidget);
+
+    // Away past the grace period, allowed in Settings, and Face ID cancelled.
+    h.authenticator.passes = false;
+    h.mic.permission = 'granted';
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    h.clock = h.clock.add(const Duration(minutes: 10));
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await _settle(t);
+    expect(find.byKey(const Key('lockScreen')), findsOneWidget);
+    expect(h.results, isEmpty, reason: 'no conversation behind the lock');
+    expect(find.byType(MicrophoneScreen, skipOffstage: false), findsOneWidget);
+
+    h.authenticator.passes = true;
+    await _tap(t, find.byKey(const Key('unlockButton')));
+    expect(h.results, [true]);
+    expect(find.byType(MicrophoneScreen), findsNothing);
+  });
+
+  group('gone to another screen', () {
+    testWidgets('during the privacy read: nothing shows or is recorded',
+        (t) async {
+      final read = Completer<bool>();
+      final h = _Harness()
+        ..saysWhenGone = true
+        ..seen.read = read;
+      await h.start(t);
+      await _call(t);
+      h.goOn();
+      read.complete(false);
+      await _settle(t);
+      expect(h.results, [false]);
+      expect(find.byType(WhoHearsYouScreen), findsNothing);
+      expect(h.seen.marked, 0);
+      expect(find.byType(RecoverySetupScreen), findsNothing);
+    });
+
+    testWidgets(
+        'during the privacy read: a call from there does not wait for '
+        'the first', (t) async {
+      final read = Completer<bool>();
+      final h = _Harness()
+        ..saysWhenGone = true
+        ..seen.read = read;
+      await h.start(t);
+      await _call(t);
+      h.goOn();
+      await _call(t);
+      expect(h.endedFrom, [0], reason: 'the first is over, not the second');
+      read.complete(false);
+      await _settle(t);
+      expect(find.byType(WhoHearsYouScreen), findsOneWidget);
+      expect(h.seen.marked, 1);
+      await _tap(t, find.byKey(const Key('privacyClose')));
+      expect(h.endedFrom, [0, 1]);
+      expect(h.results, [false, false]);
+      expect(find.byType(WhoHearsYouScreen), findsNothing);
+    });
+
+    for (final (answer, fails) in [
+      ('needing setup', null),
+      ('that fails', StateError('offline')),
+      (
+        'from a locked phone',
+        KeyManagementException(KeyFailure.deviceLocked),
+      ),
+    ]) {
+      testWidgets(
+          'during the key status, with an answer $answer: no screen, no '
+          'message', (t) async {
+        final status = Completer<KeyStatus>();
+        final h = _Harness()
+          ..saysWhenGone = true
+          ..seen.seen = true;
+        await h.start(t,
+            widget: h.app(overrides: [
+              keyStatusProvider
+                  .overrideWith(() => _Status(() => status.future)),
+            ]));
+        await _call(t);
+        h.goOn();
+        fails == null
+            ? status.complete(KeyStatus.needsSetup)
+            : status.completeError(fails);
+        // A locked phone is asked again, after a moment.
+        for (var i = 0; i < 3; i++) {
+          await t.pump(const Duration(milliseconds: 500));
+          await _settle(t);
+        }
+        expect(h.results, [false]);
+        expect(find.byType(RecoverySetupScreen), findsNothing);
+        expect(find.text(keyCheckFailedMessage), findsNothing);
+        expect(find.byType(MicrophoneScreen), findsNothing);
+      });
+    }
+
+    testWidgets('during the key status: the next call runs', (t) async {
+      final status = Completer<KeyStatus>();
+      final h = _Harness()
+        ..saysWhenGone = true
+        ..seen.seen = true;
+      await h.start(t,
+          widget: h.app(overrides: [
+            keyStatusProvider.overrideWith(() => _Status(() => status.future)),
+          ]));
+      await _call(t);
+      h.goOn();
+      await _call(t);
+      expect(h.endedFrom, [0]);
+      status.complete(KeyStatus.needsSetup);
+      await _settle(t);
+      expect(find.byType(RecoverySetupScreen), findsOneWidget);
+      await _tap(t, find.byKey(const Key('explainBack')));
+      expect(h.endedFrom, [0, 1]);
+      expect(h.results, [false, false]);
+    });
+
+    testWidgets('during the check after a setup: it fails quietly', (t) async {
+      final again = Completer<KeyStatus?>();
+      final h = _Harness()
+        ..saysWhenGone = true
+        ..seen.seen = true;
+      await h.start(t,
+          widget: h.app(overrides: [
+            keyStatusProvider.overrideWith(() => _Status(
+                () async => KeyStatus.needsSetup,
+                again: () => again.future)),
+          ]));
+      await _call(t);
+      await _finishKeySetup(t);
+      h.goOn();
+      again.complete(null);
+      // Not on any frame.
+      for (var i = 0; i < 20; i++) {
+        await t.pump(const Duration(milliseconds: 16));
+        expect(find.text(keyCheckFailedMessage), findsNothing);
+      }
+      await _settle(t);
+      expect(h.results, [false]);
+      expect(find.byType(MicrophoneScreen), findsNothing);
+    });
+
+    testWidgets('during the microphone read: no microphone screen', (t) async {
+      final permission = Completer<MicPermission>();
+      final h = _Harness()
+        ..saysWhenGone = true
+        ..seen.seen = true;
+      await h.start(t,
+          widget: h.app(overrides: [
+            micPermissionProvider.overrideWithValue(() => permission.future),
+          ]));
+      await h.haveKeys();
+      await _call(t);
+      h.goOn();
+      permission.complete(MicPermission.notAsked);
+      await _settle(t);
+      expect(h.results, [false]);
+      expect(find.byType(MicrophoneScreen), findsNothing);
+    });
   });
 
   testWidgets('the microphone screen fits a small phone at 200% text',

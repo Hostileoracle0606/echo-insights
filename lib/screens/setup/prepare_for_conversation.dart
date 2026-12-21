@@ -4,59 +4,95 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../audio/voice_engine.dart' show MicPermission;
+import '../../crypto/lumen_crypto.dart' show KeyFailure, KeyManagementException;
 import '../../crypto_ui/key_gate.dart';
+import '../../providers/auth_provider.dart';
+import '../../providers/key_setup_provider.dart';
 import '../../providers/privacy_screen_provider.dart';
 import '../privacy/who_hears_you_screen.dart';
 import 'microphone_screen.dart';
 
+/// One run's answer, and whether anyone still wants it.
+class _Run {
+  _Run(this._stillWanted);
+
+  final bool Function() _stillWanted;
+  final done = Completer<bool>();
+
+  /// False for good once it has an answer; until then, false once the account
+  /// has changed or the person has gone on.
+  bool get wanted => !done.isCompleted && _stillWanted();
+
+  void end(bool ready) {
+    if (!done.isCompleted) done.complete(ready);
+  }
+}
+
 /// One run at a time, whoever asks.
 class _Guard {
-  bool busy = false;
+  _Run? run;
 }
 
 final _guardProvider = Provider<_Guard>((_) => _Guard());
 
 /// The one way to a conversation: "Who hears you", then this account's keys,
 /// then the microphone, each skipping itself once done. True when everything
-/// is in place; false when the person stopped, a check failed, or another call
-/// is already at it. A caller checks it is still mounted before starting.
+/// is in place; false when the person stopped, a check failed, nobody is
+/// signed in, the account changed on the way, or another call is already at
+/// it. A caller checks it is still mounted before starting.
+///
+/// [stillWanted] turns false once the person has gone to another screen: the
+/// run then shows and records nothing more, ends false, and does not stand in
+/// the way of the next call. Without it the run carries on.
 ///
 /// The steps run in an overlay entry of their own, so they carry on if the
 /// widget that asked is gone, and end (false) if the navigator goes.
-Future<bool> prepareForConversation(BuildContext context, WidgetRef ref) async {
+Future<bool> prepareForConversation(BuildContext context, WidgetRef ref,
+    {bool Function()? stillWanted}) async {
   if (!context.mounted) return false;
+  final container = ProviderScope.containerOf(context, listen: false);
+  String? signedIn() => container.read(authProvider).valueOrNull?.id;
+  final account = signedIn();
+  if (account == null) return false;
+  final run =
+      _Run(() => signedIn() == account && (stillWanted?.call() ?? true));
+  if (!run.wanted) return false;
   final guard = ref.read(_guardProvider);
-  if (guard.busy) return false;
+  final held = guard.run;
+  if (held != null) {
+    if (held.wanted) return false;
+    // Nobody wants it, and it is only waiting on something: it is over.
+    held.end(false);
+  }
   final overlay = Overlay.of(context, rootOverlay: true);
-  final done = Completer<bool>();
   // maintainState: a screen laid over it must not end the run.
   final entry = OverlayEntry(
     maintainState: true,
-    builder: (_) => _Steps(done: done),
+    builder: (_) => _Steps(run: run),
   );
-  guard.busy = true;
+  guard.run = run;
   try {
     overlay.insert(entry);
     // The overlay itself may go in the very frame that would have built the
     // entry: then nothing would ever answer.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!entry.mounted && !done.isCompleted) done.complete(false);
+      if (!entry.mounted) run.end(false);
     });
-    return await done.future;
+    return await run.done.future;
   } finally {
     entry
       ..remove()
       ..dispose();
-    guard.busy = false;
+    if (guard.run == run) guard.run = null;
   }
 }
 
 /// Draws nothing: it lends the steps a context and a ref that outlast the
 /// caller's.
 class _Steps extends ConsumerStatefulWidget {
-  const _Steps({required this.done});
+  const _Steps({required this.run});
 
-  final Completer<bool> done;
+  final _Run run;
 
   @override
   ConsumerState<_Steps> createState() => _StepsState();
@@ -73,26 +109,29 @@ class _StepsState extends ConsumerState<_Steps> {
   @override
   void dispose() {
     // A screen that goes with its navigator never answers.
-    if (!widget.done.isCompleted) widget.done.complete(false);
+    widget.run.end(false);
     super.dispose();
   }
 
+  /// Asked, with [mounted], after every wait and before anything is shown.
+  bool get _dropped => !widget.run.wanted;
+
   Future<void> _run() async {
     if (!mounted) return;
-    final done = widget.done;
+    final run = widget.run;
     try {
-      final ready = await _ready();
-      if (!done.isCompleted) done.complete(ready);
+      run.end(await _ready());
     } catch (error, stack) {
-      if (!done.isCompleted) done.completeError(error, stack);
+      if (!run.done.isCompleted) run.done.completeError(error, stack);
     }
   }
 
   Future<bool> _ready() async {
+    if (!mounted || _dropped) return false;
     // Once per account. Nothing is shown (and nothing waits) once it has been
     // seen, or when the profile read failed: privacy copy never blocks the mic.
     if (await shouldShowPrivacyScreen(ref)) {
-      if (!mounted) return false;
+      if (!mounted || _dropped) return false;
       // Recorded as soon as it is shown, so closing it still counts as seen.
       unawaited(ref.read(privacyScreenSeenProvider.notifier).markSeen());
       if (!await showWhoHearsYou(context,
@@ -103,17 +142,60 @@ class _StepsState extends ConsumerState<_Steps> {
     // MVP: no conversation (mic, Talk, Type, Lumen opening a notebook) until
     // this phone holds the account's keys. A failed check stops it: nothing
     // may be recorded without a key.
-    if (!mounted || !await ensureKeysReady(context, ref)) return false;
-    if (!mounted) return false;
+    if (!mounted || _dropped || !await _keys()) return false;
+    if (!mounted || _dropped) return false;
     final permission = await ref.read(micPermissionProvider)();
-    if (!mounted) return false;
+    if (!mounted || _dropped) return false;
     if (permission == MicPermission.granted) return true;
     final allowed = await Navigator.of(context).push<bool>(MaterialPageRoute(
       fullscreenDialog: true,
       builder: (_) =>
           MicrophoneScreen(refused: permission == MicPermission.refused),
     ));
-    return allowed ?? false;
+    return (allowed ?? false) && mounted && !_dropped;
+  }
+
+  /// [ensureKeysReady], showing nothing once the run is not wanted. The gate
+  /// puts up its screen, or its message, as soon as it has the key status, so
+  /// that is asked for here first, where the run can still be dropped.
+  Future<bool> _keys() async {
+    final known = await _askKeyStatus();
+    if (!mounted || _dropped) return false;
+    if (!known) {
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text(keyCheckFailedMessage)));
+      return false;
+    }
+    final ready = await ensureKeysReady(context, ref);
+    if (!mounted) return false;
+    if (!_dropped) return ready;
+    // The check it makes after a setup or a restore says so when it fails, and
+    // by then that may be over another screen.
+    ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
+    return false;
+  }
+
+  /// Asks as the gate does (key_gate.dart): again for a phone not yet unlocked
+  /// since restart. False when it cannot be made, or nobody is waiting.
+  Future<bool> _askKeyStatus() async {
+    for (var attempt = 0; attempt < 3 && mounted && !_dropped; attempt++) {
+      if (ref.read(keyStatusProvider).hasError) {
+        ref.invalidate(keyStatusProvider);
+      }
+      try {
+        await ref.read(keyStatusProvider.future);
+        return true;
+      } catch (error) {
+        if (!mounted || _dropped) return false;
+        ref.invalidate(keyStatusProvider);
+        final locked = error is KeyManagementException &&
+            error.failure == KeyFailure.deviceLocked;
+        if (!locked || attempt == 2) return false;
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+      }
+    }
+    return false;
   }
 
   @override
