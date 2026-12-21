@@ -233,6 +233,54 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('Start off the record opens the new notebook off the record',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(402, 874));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final service = _StallingSupabaseService()
+      ..resolve(_nb('new', 'New', Duration.zero, 0, live: true));
+    final router = GoRouter(
+      initialLocation: '/dashboard',
+      routes: [
+        GoRoute(
+          path: '/dashboard',
+          builder: (_, __) => const DashboardScreen(),
+        ),
+        GoRoute(
+          path: '/notebook/:id',
+          builder: (_, state) => Text(state.uri.toString()),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          notebooksProvider.overrideWith((ref) => <Notebook>[]),
+          supabaseServiceProvider.overrideWithValue(service),
+        ],
+        child: MaterialApp.router(
+          theme: LumenTheme.light(),
+          routerConfig: router,
+        ),
+      ),
+    );
+    for (var i = 0; i < 90; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await tester.tap(find.byKey(const Key('newOffTheRecordButton')));
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+
+    expect(
+      find.text('/notebook/new?start=true&offrecord=true'),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('the notebook menu deletes a session after a confirmation',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(402, 874));
