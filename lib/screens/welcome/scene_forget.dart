@@ -56,12 +56,19 @@ class _ForgetSceneState extends State<ForgetScene> {
     final facts = widget.state.story.facts;
     final removed = widget.state.removed;
     final told = _told;
+    final plainText = MediaQuery.textScalerOf(context).scale(10) <= 10;
     return ScenePage(
       top: [
         Rise(
           child: Padding(
             padding: const EdgeInsets.only(bottom: 10),
-            child: Text('It lets go when you ask.', style: introTitle(context)),
+            child: Text(
+              // A short phone fits it on one line, as in the prototype.
+              plainText && !short
+                  ? 'It lets go\nwhen you ask.'
+                  : 'It lets go when you ask.',
+              style: introTitle(context),
+            ),
           ),
         ),
         Rise(

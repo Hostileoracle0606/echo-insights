@@ -282,7 +282,7 @@ void main() {
         await tester.pumpAndSettle();
       }
       expect(scene(tester), 4);
-      expect(find.text('It lets go when you ask.'), findsOneWidget);
+      expect(find.text('It lets go\nwhen you ask.'), findsOneWidget);
       expect(find.text('Make it mine'), findsOneWidget);
       expect(opened, isEmpty);
       await tester.ensureVisible(find.byKey(_next));

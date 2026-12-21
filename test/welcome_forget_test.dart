@@ -115,7 +115,7 @@ void main() {
   testWidgets('shows the headline, the four memories and the switch',
       (tester) async {
     await mount(tester);
-    expect(find.text('It lets go when you ask.'), findsOneWidget);
+    expect(find.text('It lets go\nwhen you ask.'), findsOneWidget);
     expect(find.text('You decide what stays. Try removing something.'),
         findsOneWidget);
     for (var i = 0; i < 4; i++) {
@@ -129,6 +129,16 @@ void main() {
     expect(find.text('Make it mine'), findsOneWidget);
     expect(find.byKey(_next), findsOneWidget);
   });
+
+  for (final (name, size, scale) in [
+    ('a short phone', const Size(375, 667), 1.0),
+    ('large text', const Size(390, 844), 2.0),
+  ]) {
+    testWidgets('the headline wraps on its own on $name', (tester) async {
+      await mount(tester, size: size, textScale: scale, still: true);
+      expect(find.text('It lets go when you ask.'), findsOneWidget);
+    });
+  }
 
   group('removing', () {
     testWidgets('the cross asks, with Keep and Forget for a person',
@@ -340,7 +350,7 @@ void main() {
       await tester.tap(find.byKey(const Key('privacyClose')));
       await tester.pumpAndSettle();
       expect(find.byType(WhoHearsYouScreen), findsNothing);
-      expect(find.text('It lets go when you ask.'), findsOneWidget);
+      expect(find.text('It lets go\nwhen you ask.'), findsOneWidget);
       expect(kPrivacyScreenTouched, isEmpty);
     });
   });
