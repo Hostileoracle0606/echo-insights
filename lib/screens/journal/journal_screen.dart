@@ -16,7 +16,7 @@ import '../../providers/quiet_mode_provider.dart';
 import '../../providers/session_provider.dart';
 import '../../theme/lumen_colors.dart';
 import '../../theme/lumen_text.dart';
-import '../privacy/who_hears_you_screen.dart';
+import '../setup/prepare_for_conversation.dart';
 import 'composer.dart';
 import 'entity_note_sheet.dart';
 import 'graph_canvas.dart';
@@ -72,9 +72,6 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
     reverseCurve: Curves.easeInCubic,
   );
   bool _leaving = false;
-
-  // True while "Who hears you" is being decided or shown (see _privacyGate).
-  bool _gating = false;
 
   // The composer fills the pill while the user types; the mic stays paused
   // until its own mic button switches back to voice.
@@ -153,7 +150,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
       // as the mic: Lumen opening a new notebook, and Talk and Type. Closing
       // it opens the notebook without starting. Asked once however it comes.
       bool? gate;
-      Future<bool> firstTime() async => gate ??= await _privacyGate();
+      Future<bool> firstTime() async => gate ??= await _ready();
       final result = await notifier.enterNotebook(
         id,
         autoStart: autoStart,
@@ -212,30 +209,10 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
     showEntityNoteSheet(context, entityId);
   }
 
-  /// "Who hears you", once per account, then the key check, before a
-  /// conversation starts. True to go on. Nothing is shown (and nothing waits) once it has been seen, or
-  /// when the profile read failed: privacy copy never blocks the mic.
-  Future<bool> _privacyGate() async {
-    // A second tap while the first is still waiting on the read or showing
-    // the screen must not stack another one; it does nothing.
-    if (_gating) return false;
-    _gating = true;
-    try {
-      if (await shouldShowPrivacyScreen(ref)) {
-        if (!mounted) return false;
-        // Recorded as soon as it is shown, so closing it still counts as seen.
-        unawaited(ref.read(privacyScreenSeenProvider.notifier).markSeen());
-        if (!await showWhoHearsYou(context, firstTime: true)) return false;
-      }
-      // MVP: no conversation (mic, Talk, Type, Lumen opening a notebook)
-      // until this phone holds the account's keys. A failed check stops it:
-      // nothing may be recorded without a key.
-      if (!mounted) return false;
-      return await ensureKeysReady(context, ref);
-    } finally {
-      _gating = false;
-    }
-  }
+  /// Everything a conversation needs ([prepareForConversation]). True to go
+  /// on, and only while this screen is still here to start one.
+  Future<bool> _ready() async =>
+      await prepareForConversation(context, ref) && mounted;
 
   Future<void> _toggleMic(SessionStatus status) async {
     // The tap registers before any network work: a light tick now, and the
@@ -247,7 +224,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
     switch (status) {
       case SessionStatus.idle:
       case SessionStatus.error:
-        if (!await _privacyGate()) return;
+        if (!await _ready()) return;
         result = await notifier.startSession();
       case SessionStatus.live:
         await notifier.pauseMic();

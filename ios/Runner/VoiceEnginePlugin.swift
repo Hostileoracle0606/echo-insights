@@ -9,6 +9,7 @@ import Flutter
 ///
 /// Channels (Dart side: lib/audio/voice_engine.dart):
 ///   lumen/voice_engine      prepare · hasMicPermission · requestMicPermission
+///                           · micPermission (undetermined | denied | granted)
 ///                           · schedule {pcm, sampleRate} · stopPlayback
 ///                           · outputRoute (builtIn | headphones | bluetooth | other)
 ///   lumen/voice_engine/mic  16 kHz PCM16 mono chunks while listened to
@@ -41,6 +42,16 @@ final class VoiceEnginePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
     AVAudioSession.sharedInstance().recordPermission == .granted
   }
 
+  /// What the user has answered so far. Reading it neither asks nor touches
+  /// the audio session.
+  static var micPermissionState: String {
+    switch AVAudioSession.sharedInstance().recordPermission {
+    case .granted: return "granted"
+    case .denied: return "denied"
+    default: return "undetermined"
+    }
+  }
+
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     do {
       switch call.method {
@@ -49,6 +60,8 @@ final class VoiceEnginePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
         result(nil)
       case "hasMicPermission":
         result(Self.micPermissionGranted)
+      case "micPermission":
+        result(Self.micPermissionState)
       case "requestMicPermission":
         AVAudioSession.sharedInstance().requestRecordPermission { granted in
           DispatchQueue.main.async { result(granted) }

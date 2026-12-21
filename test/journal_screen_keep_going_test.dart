@@ -5,10 +5,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lumen/audio/voice_engine.dart' show MicPermission;
 import 'package:lumen/models/journal_state.dart';
 import 'package:lumen/providers/journal_provider.dart';
 import 'package:lumen/screens/journal/composer.dart';
 import 'package:lumen/screens/journal/journal_screen.dart';
+import 'package:lumen/screens/setup/microphone_screen.dart';
 import 'package:lumen/theme/lumen_theme.dart';
 
 class _QuietJournal extends JournalNotifier {
@@ -69,7 +71,11 @@ Future<_QuietJournal> _pump(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [journalProvider.overrideWith(() => journal)],
+      overrides: [
+        journalProvider.overrideWith(() => journal),
+        micPermissionProvider
+            .overrideWithValue(() async => MicPermission.granted),
+      ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: LumenTheme.light(),

@@ -9,6 +9,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lumen/audio/voice_engine.dart' show MicPermission;
 import 'package:go_router/go_router.dart';
 import 'package:lumen/logic/turn_state.dart';
 import 'package:lumen/models/journal_state.dart';
@@ -17,6 +18,7 @@ import 'package:lumen/providers/journal_provider.dart';
 import 'package:lumen/providers/session_provider.dart';
 import 'package:lumen/screens/journal/graph_canvas.dart';
 import 'package:lumen/screens/journal/journal_screen.dart';
+import 'package:lumen/screens/setup/microphone_screen.dart';
 import 'package:lumen/screens/journal/transcript_page.dart';
 import 'package:lumen/theme/lumen_theme.dart';
 
@@ -211,7 +213,11 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [journalProvider.overrideWith(() => journal)],
+        overrides: [
+          journalProvider.overrideWith(() => journal),
+          micPermissionProvider
+              .overrideWithValue(() async => MicPermission.granted),
+        ],
         child: MaterialApp.router(
           theme: LumenTheme.light(),
           routerConfig: router,

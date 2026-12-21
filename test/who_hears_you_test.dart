@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lumen/audio/voice_engine.dart' show MicPermission;
 import 'package:lumen/logic/turn_state.dart';
 import 'package:lumen/models/journal_state.dart';
 import 'package:lumen/privacy/draft_copy.dart';
@@ -15,6 +16,7 @@ import 'package:lumen/providers/privacy_screen_provider.dart';
 import 'package:lumen/screens/dashboard/privacy_sheet.dart';
 import 'package:lumen/screens/journal/journal_screen.dart';
 import 'package:lumen/screens/privacy/who_hears_you_screen.dart';
+import 'package:lumen/screens/setup/microphone_screen.dart';
 import 'package:lumen/theme/lumen_theme.dart';
 
 class _Journal extends JournalNotifier {
@@ -73,6 +75,10 @@ class _Seen extends PrivacyScreenSeen {
   }
 }
 
+/// The microphone already allowed: the gate's last step shows nothing.
+final _micAllowed = micPermissionProvider
+    .overrideWithValue(() async => MicPermission.granted);
+
 Future<void> _frames(WidgetTester tester, {int count = 30}) async {
   for (var i = 0; i < count; i++) {
     await tester.pump(const Duration(milliseconds: 16));
@@ -91,8 +97,9 @@ Future<void> _pumpScreen(WidgetTester tester, WhoHearsYouScreen screen) async {
 
 Future<(_Journal, _Seen)> _pumpJournal(
   WidgetTester tester,
-  Future<bool> Function() read,
-) async {
+  Future<bool> Function() read, {
+  Override? mic,
+}) async {
   final journal = _Journal();
   final seen = _Seen(read);
   tester.view
@@ -104,6 +111,7 @@ Future<(_Journal, _Seen)> _pumpJournal(
       overrides: [
         journalProvider.overrideWith(() => journal),
         privacyScreenSeenProvider.overrideWith(() => seen),
+        mic ?? _micAllowed,
       ],
       child: MaterialApp(
         theme: LumenTheme.light(),
@@ -410,6 +418,24 @@ void main() {
       expect(journal.starts, 1);
     });
 
+    testWidgets('a microphone not yet allowed is explained first, and putting '
+        'it off starts nothing', (t) async {
+      final (journal, _) = await _pumpJournal(
+        t,
+        () async => true,
+        mic: micPermissionProvider
+            .overrideWithValue(() async => MicPermission.notAsked),
+      );
+      await _tapMic(t);
+      expect(find.byType(MicrophoneScreen), findsOneWidget);
+      expect(journal.starts, 0);
+
+      await t.tap(find.text('Not now'));
+      await _frames(t);
+      expect(find.byType(MicrophoneScreen), findsNothing);
+      expect(journal.starts, 0);
+    });
+
     testWidgets('a failed profile read does not block the mic', (t) async {
       final (journal, seen) =
           await _pumpJournal(t, () async => throw StateError('offline'));
@@ -424,6 +450,7 @@ void main() {
       final never = Completer<bool>();
       final (journal, _) = await _pumpJournal(t, () => never.future);
       await t.tap(find.bySemanticsLabel('Microphone'));
+      await t.pump(); // the gate takes its first frame, then asks
       await t.pump(const Duration(seconds: 3));
       await _frames(t);
       expect(find.byType(WhoHearsYouScreen), findsNothing);
@@ -448,6 +475,7 @@ void main() {
           overrides: [
             journalProvider.overrideWith(() => journal),
             privacyScreenSeenProvider.overrideWith(() => _Seen(read)),
+            _micAllowed,
           ],
           child: MaterialApp(
             theme: LumenTheme.light(),
