@@ -220,10 +220,13 @@ class _Wordmark extends StatelessWidget {
     );
     final painter = TextPainter(text: name, textDirection: TextDirection.ltr)
       ..layout();
-    // The light hangs just off the baseline, a hair after the "n".
+    // A full stop sits on the line: the light's bottom rests on the baseline,
+    // a hair after the "n".
+    const dot = 19.0;
     final light = Offset(
       painter.width + 13.2,
-      painter.computeDistanceToActualBaseline(TextBaseline.alphabetic) + 3,
+      painter.computeDistanceToActualBaseline(TextBaseline.alphabetic) -
+          dot / 2,
     );
     // The space below belongs to the box so the whole target can be touched.
     final height = painter.height + 22;
@@ -251,7 +254,7 @@ class _Wordmark extends StatelessWidget {
                     child: Center(
                       child: LightAnchor(
                         scene: 0,
-                        size: 19,
+                        size: dot,
                         pulsing: true,
                         speaking: speaking,
                       ),

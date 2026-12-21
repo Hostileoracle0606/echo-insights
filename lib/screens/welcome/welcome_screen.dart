@@ -5,11 +5,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../audio/clip_player.dart';
+import '../../logic/intro_stories.dart';
 import '../../services/intro_seen_store.dart';
 import '../../theme/lumen_colors.dart';
 import 'light.dart';
 import 'scene_opening.dart';
 import 'scene_parts.dart';
+import 'scene_talk.dart';
 
 /// The first-run introduction: five scenes, one light. Nothing here touches
 /// the network, the microphone or stored content.
@@ -25,6 +27,9 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
 
   int _scene = 0;
 
+  /// What the person picked and said, shared by the scenes.
+  final _intro = IntroState();
+
   /// The scene fading out, if any.
   int? _leaving;
 
@@ -33,8 +38,16 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
   int _visit = 0;
   bool _left = false;
 
+  @override
+  void dispose() {
+    _intro.dispose();
+    super.dispose();
+  }
+
   void _go(int scene) {
     if (scene == _scene || _left) return;
+    // Coming back to the talk, it starts over.
+    if (scene == 1) _intro.resetTalk();
     final still = MediaQuery.disableAnimationsOf(context);
     setState(() {
       _leaving = still ? null : _scene;
@@ -58,14 +71,8 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
             onNext: () => _go(1),
             onHaveAccount: () => _exit('/auth/login'),
           ),
-        // Tasks 4 to 6 replace these.
-        1 => _Placeholder(
-            title: 'No blank page. Just say it.',
-            next: 'See what it kept',
-            light: const LightAnchor(
-                scene: 1, size: 68, look: LightLook.mic, pulsing: true),
-            onNext: () => _go(2),
-          ),
+        1 => TalkScene(state: _intro, onNext: () => _go(2)),
+        // Tasks 5 and 6 replace these.
         2 => _Placeholder(
             title: 'It remembers who and what matters.',
             next: 'Then what?',

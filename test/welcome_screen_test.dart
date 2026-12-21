@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -114,6 +115,14 @@ void main() {
       find.byWidgetPredicate((w) => w is LightAnchor && w.scene == scene));
   Matcher near(Offset o) => within(distance: 0.5, from: o);
 
+  /// A tap on the light in the talk plays it to the end.
+  Future<void> sayIt(WidgetTester tester) async {
+    await tester.ensureVisible(find.byKey(const Key('talkLight')));
+    await tester.tap(find.byKey(const Key('talkLight')));
+    await tester.pump(const Duration(seconds: 15));
+    await tester.pumpAndSettle();
+  }
+
   Future<void> tap(WidgetTester tester, Key key) async {
     await tester.tap(find.byKey(key));
     await tester.pump();
@@ -133,6 +142,26 @@ void main() {
       expect(find.bySemanticsLabel('Hear Lumen speak'), findsOneWidget);
       expect(clip, isEmpty, reason: 'sound only on a tap');
       semantics.dispose();
+    });
+
+    testWidgets('the light is the full stop: its bottom rests on the baseline',
+        (tester) async {
+      for (final size in const [Size(390, 844), Size(375, 667)]) {
+        await mount(tester, size: size, still: true);
+        await tester.pumpAndSettle();
+        final name = tester.renderObject<RenderParagraph>(
+            find.text('Lumen', findRichText: true));
+        final painter =
+            TextPainter(text: name.text, textDirection: TextDirection.ltr)
+              ..layout();
+        addTearDown(painter.dispose);
+        final baseline = name.localToGlobal(Offset.zero).dy +
+            painter.computeDistanceToActualBaseline(TextBaseline.alphabetic);
+        final stageTop = tester.getTopLeft(find.byType(LightStage)).dy;
+        final light = stage(tester).light;
+        expect(light.bottom + stageTop, closeTo(baseline, 1));
+        expect(light.width, 19);
+      }
     });
 
     testWidgets('the bar is not there: nothing to go back to or skip',
@@ -291,10 +320,30 @@ void main() {
         await tester.tap(find.byKey(_next));
         await tester.pumpAndSettle();
         expect(scene(tester), i);
+        if (i == 1) await sayIt(tester);
       }
       await tester.tap(find.byKey(_next));
       await tester.pumpAndSettle();
       expect(opened, [('/auth/start', true)]);
+    });
+  });
+
+  group('the talk', () {
+    testWidgets('going back to it starts over', (tester) async {
+      await mount(tester, still: true);
+      await tester.tap(find.byKey(_next));
+      await tester.pumpAndSettle();
+      await sayIt(tester);
+      expect(find.text('Mostly. What\'s the other part?'), findsOneWidget);
+      await tester.tap(find.byKey(_next));
+      await tester.pumpAndSettle();
+      expect(scene(tester), 2);
+      await tester.tap(find.byKey(_back));
+      await tester.pumpAndSettle();
+      expect(scene(tester), 1);
+      expect(find.text('Mostly. What\'s the other part?'), findsNothing);
+      expect(find.text('Hold to talk'), findsOneWidget);
+      expect(find.text('Someone I love is moving away'), findsOneWidget);
     });
   });
 
@@ -384,6 +433,8 @@ void main() {
           await tester.ensureVisible(find.byKey(_next));
           await tester.pumpAndSettle();
           expect(stage(tester).light.center, near(anchor(tester, i)));
+          if (i == 1) await sayIt(tester);
+          await tester.ensureVisible(find.byKey(_next));
           await tester.tap(find.byKey(_next));
           await tester.pumpAndSettle();
         }

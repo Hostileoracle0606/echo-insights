@@ -159,7 +159,10 @@ class LightStageState extends State<LightStage> with TickerProviderStateMixin {
       (_keys[scene]?.currentWidget as _Rest?)?.anchor;
 
   Offset? _restOf(int? scene) {
-    final box = _keys[scene]?.currentContext?.findRenderObject() as RenderBox?;
+    // An anchor taken out this frame is still registered until the frame
+    // ends, and `findRenderObject` refuses it; its box is already detached.
+    final box =
+        (_keys[scene]?.currentContext as Element?)?.renderObject as RenderBox?;
     final stage = context.findRenderObject() as RenderBox?;
     if (box == null || stage == null || !box.attached || !box.hasSize) {
       return null;

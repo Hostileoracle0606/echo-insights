@@ -216,7 +216,7 @@ class IntroButton extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => _Pressable(
+  Widget build(BuildContext context) => Pressable(
         onPressed: onPressed,
         child: Container(
           constraints: const BoxConstraints(minHeight: 58),
@@ -248,7 +248,7 @@ class IntroTextButton extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => _Pressable(
+  Widget build(BuildContext context) => Pressable(
         onPressed: onPressed,
         child: Container(
           constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
@@ -263,22 +263,31 @@ class IntroTextButton extends StatelessWidget {
 }
 
 /// Gives a little under the finger, as the prototype's buttons do.
-class _Pressable extends StatefulWidget {
-  const _Pressable({required this.onPressed, required this.child});
+class Pressable extends StatefulWidget {
+  const Pressable({
+    super.key,
+    required this.onPressed,
+    required this.child,
+    this.selected,
+  });
   final VoidCallback onPressed;
   final Widget child;
 
+  /// For a choice among several: whether this one is picked.
+  final bool? selected;
+
   @override
-  State<_Pressable> createState() => _PressableState();
+  State<Pressable> createState() => _PressableState();
 }
 
-class _PressableState extends State<_Pressable> {
+class _PressableState extends State<Pressable> {
   bool _down = false;
   void _press(bool down) => setState(() => _down = down);
 
   @override
   Widget build(BuildContext context) => Semantics(
         button: true,
+        selected: widget.selected,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: widget.onPressed,
