@@ -26,6 +26,7 @@
 do $$
 declare
   v_vec text;
+  v_prev text := current_user;  -- not RESET ROLE: see 20261219400000
 begin
   select n.nspname into v_vec
     from pg_extension e join pg_namespace n on n.oid = e.extnamespace
@@ -50,7 +51,7 @@ begin
   -- Default privileges (20261219400000) cover new tables; these were just
   -- created by mem0_app, so they have them. Stated again for clarity.
   grant select on mem0.memory_migrations, mem0.mem0_memories, mem0.mem0_memories_entities to mem0_ro;
-  reset role;
+  execute format('set local role %I', v_prev);
   begin
     execute format('revoke mem0_app from %I', current_user);
   exception when others then

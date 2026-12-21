@@ -41,6 +41,11 @@ end $$;
 -- By name, not CURRENT_USER: Supabase's role hooks crash the backend on a
 -- GRANT ... TO CURRENT_USER (seen on the local 17.6 image).
 do $$ begin execute format('grant mem0_app to %I with set true, inherit false', current_user); end $$;
+-- Remember the migration role: on hosted Supabase the CLI logs in as
+-- cli_login_postgres and runs migrations after SET ROLE postgres, so RESET ROLE
+-- would drop to the login role (no CREATEROLE, no ADMIN on mem0_app) and every
+-- statement after it would fail or create objects with the wrong owner.
+select set_config('lumen.migration_role', current_user, false);
 set role mem0_app;
 alter default privileges in schema mem0 grant select on tables to mem0_ro;
 -- Tables Mem0 already created (mem0_app owns them).
@@ -52,7 +57,7 @@ begin
     execute format('grant select on mem0.%I to mem0_ro', v_table);
   end loop;
 end $$;
-reset role;
+do $$ begin execute format('set role %I', current_setting('lumen.migration_role')); end $$;
 do $$
 begin
   begin
