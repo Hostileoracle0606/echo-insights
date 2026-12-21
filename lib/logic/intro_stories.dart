@@ -128,6 +128,10 @@ class IntroState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Brings everything removed back, without telling listeners: for a scene
+  /// that is going away and takes its changes with it.
+  void restore() => _removed.clear();
+
   void remove(int i) {
     if (_removed.add(i)) notifyListeners();
   }

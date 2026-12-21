@@ -317,6 +317,37 @@ void main() {
     });
   });
 
+  group('the continue button', () {
+    for (final (label, expected) in [
+      (null, 'Got it, start'),
+      ('Got it', 'Got it'),
+    ]) {
+      testWidgets('reads "$expected"', (t) async {
+        await t.pumpWidget(MaterialApp(
+          theme: LumenTheme.light(),
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => label == null
+                  ? showWhoHearsYou(context, firstTime: true)
+                  : showWhoHearsYou(context,
+                      firstTime: true, continueLabel: label),
+              child: const Text('open'),
+            ),
+          ),
+        ));
+        await t.tap(find.text('open'));
+        await t.pumpAndSettle();
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('privacyContinue')),
+            matching: find.text(expected),
+          ),
+          findsOneWidget,
+        );
+      });
+    }
+  });
+
   group('first mic tap', () {
     testWidgets('shows once, starts on continue, then never again', (t) async {
       final (journal, seen) = await _pumpJournal(t, () async => false);

@@ -271,6 +271,27 @@ void main() {
       expect(find.byType(LightAnchor), findsOneWidget);
     });
 
+    testWidgets('the last scene is Forget, and Make it mine goes to sign-up',
+        (tester) async {
+      await mount(tester, still: true);
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 4; i++) {
+        if (i == 1) await sayIt(tester);
+        await tester.ensureVisible(find.byKey(_next));
+        await tester.tap(find.byKey(_next));
+        await tester.pumpAndSettle();
+      }
+      expect(scene(tester), 4);
+      expect(find.text('It lets go when you ask.'), findsOneWidget);
+      expect(find.text('Make it mine'), findsOneWidget);
+      expect(opened, isEmpty);
+      await tester.ensureVisible(find.byKey(_next));
+      await tester.tap(find.byKey(_next));
+      await tester.pumpAndSettle();
+      expect(opened, [('/auth/start', true)]);
+      expect(store.writes, 1);
+    });
+
     testWidgets('the system back gesture returns to the scene before',
         (tester) async {
       await mount(tester);

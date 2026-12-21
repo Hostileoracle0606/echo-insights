@@ -33,6 +33,15 @@ void main() {
     expect(t.factText(0), introStories[0].facts[0].fact);
   });
 
+  test('restore brings everything removed back', () {
+    final s = IntroState()
+      ..remove(0)
+      ..remove(1);
+    s.restore();
+    expect(s.removed, isEmpty);
+    expect(s.factText(1), introStories[0].facts[1].fact);
+  });
+
   test('a removed name is matched whole, not inside other words', () {
     final s = IntroState()
       ..pick(1)

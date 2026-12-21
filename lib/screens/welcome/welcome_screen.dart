@@ -9,6 +9,7 @@ import '../../logic/intro_stories.dart';
 import '../../services/intro_seen_store.dart';
 import '../../theme/lumen_colors.dart';
 import 'light.dart';
+import 'scene_forget.dart';
 import 'scene_opening.dart';
 import 'scene_parts.dart';
 import 'scene_remember.dart';
@@ -76,13 +77,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
         1 => TalkScene(state: _intro, onNext: () => _go(2)),
         2 => RememberScene(state: _intro, onNext: () => _go(3)),
         3 => ReturnScene(state: _intro, onNext: () => _go(4)),
-        // Task 6 replaces this.
-        _ => _Placeholder(
-            title: 'It lets go when you ask.',
-            next: 'Make it mine',
-            light: const LightAnchor(scene: 4, size: 24),
-            onNext: () => _exit('/auth/start'),
-          ),
+        _ => ForgetScene(state: _intro, onNext: () => _exit('/auth/start')),
       };
 
   Widget _pane(int scene, int visit, {required bool showing}) => _ScenePane(
@@ -350,36 +345,4 @@ class _Chevron extends CustomPainter {
 
   @override
   bool shouldRepaint(_Chevron old) => color != old.color;
-}
-
-class _Placeholder extends StatelessWidget {
-  const _Placeholder({
-    required this.title,
-    required this.next,
-    required this.light,
-    required this.onNext,
-  });
-
-  final String title;
-  final String next;
-  final LightAnchor light;
-  final VoidCallback onNext;
-
-  @override
-  Widget build(BuildContext context) => ScenePage(
-        top: [Rise(child: Text(title, style: introTitle(context)))],
-        bottom: [
-          Center(
-            child: Padding(padding: const EdgeInsets.all(28), child: light),
-          ),
-          Rise(
-            order: 5,
-            child: IntroButton(
-              key: const Key('welcomeNext'),
-              label: next,
-              onPressed: onNext,
-            ),
-          ),
-        ],
-      );
 }
