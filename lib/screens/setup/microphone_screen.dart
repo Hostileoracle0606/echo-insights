@@ -2,10 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../audio/voice_engine.dart';
-import '../../providers/journal_provider.dart';
 import '../../security/app_lock.dart' show AppLockStatus;
 import '../../security/app_lock_provider.dart';
 import '../welcome/light.dart';
@@ -18,9 +16,12 @@ final micPermissionProvider = Provider<Future<MicPermission> Function()>(
 /// Says what the microphone is for before iOS asks, or, once [refused], where
 /// to turn it on. Pops with true when the microphone may be used.
 class MicrophoneScreen extends ConsumerStatefulWidget {
-  const MicrophoneScreen({super.key, required this.refused});
+  const MicrophoneScreen({super.key, required this.refused, this.onBackToHome});
 
   final bool refused;
+
+  /// Run by Back to home once this screen has closed.
+  final Future<void> Function()? onBackToHome;
 
   @override
   ConsumerState<MicrophoneScreen> createState() => _MicrophoneScreenState();
@@ -98,23 +99,12 @@ class _MicrophoneScreenState extends ConsumerState<MicrophoneScreen>
     Navigator.of(context).pop(allowed);
   }
 
-  // The journal's own way home: the notebook is left first, so it loads afresh
-  // next time. Closed before that, as a notebook still opening waits on this
-  // screen. Outside a notebook there is nothing to leave.
+  // Closed before the caller leaves: a notebook still opening waits on this
+  // screen, and leaving it waits on the opening.
   Future<void> _home() async {
     if (!_current) return;
-    final router = GoRouter.maybeOf(context);
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    final journal = ref.read(journalProvider.notifier);
     _close(false);
-    final left = await journal.leaveNotebookForCard();
-    if (left.succeeded) {
-      router?.go('/dashboard');
-      return;
-    }
-    messenger?.showSnackBar(SnackBar(
-      content: Text(left.message ?? 'The notebook transition failed.'),
-    ));
+    await widget.onBackToHome?.call();
   }
 
   @override

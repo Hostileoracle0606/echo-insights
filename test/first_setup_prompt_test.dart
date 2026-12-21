@@ -70,6 +70,7 @@ class _Notebooks extends SupabaseService {
 
   final stored = <Notebook>[];
   int created = 0;
+  int listed = 0;
 
   /// While set, the list is still on its way.
   Completer<void>? listGate;
@@ -81,6 +82,7 @@ class _Notebooks extends SupabaseService {
 
   @override
   Future<List<Notebook>> listNotebooks() async {
+    listed += 1;
     await listGate?.future;
     if (listFails) throw StateError('offline');
     return [...stored];
@@ -507,6 +509,46 @@ void main() {
     await _end(t);
   });
 
+  // Straight from one account to another, with no signed-out home between.
+  testWidgets(
+      'a direct switch from an account with notebooks: the new one is judged '
+      'by its own list, and guided', (t) async {
+    final h = _Harness()..notebooks.stored.add(_notebook('old'));
+    await h.start(t);
+    _expectNoSetup();
+
+    h.notebooks.stored.clear();
+    h.signedIn = _user(_otherUserId);
+    await h.emit(t, h.signedIn);
+    expect(find.byType(WhoHearsYouScreen), findsOneWidget);
+    expect(find.text('Lisbon trip', skipOffstage: false), findsNothing);
+    await _end(t);
+  });
+
+  testWidgets('a direct switch to an account with notebooks: no setup for it',
+      (t) async {
+    final h = _Harness()..seen.seen = true;
+    await h.start(t);
+    await _tap(t, find.byKey(const Key('explainBack')));
+
+    h.notebooks.stored.add(_notebook('theirs'));
+    h.signedIn = _user(_otherUserId);
+    await h.emit(t, h.signedIn);
+    _expectNoSetup();
+    expect(find.text('Lisbon trip'), findsOneWidget);
+    await _end(t);
+  });
+
+  testWidgets('a second sign-in event for the same account reads no list again',
+      (t) async {
+    final h = _Harness()..notebooks.stored.add(_notebook('old'));
+    await h.start(t);
+    final listed = h.notebooks.listed;
+    await h.emit(t, _user(fakeUserId, meta: {'name': 'Ada'}));
+    expect(h.notebooks.listed, listed);
+    await _end(t);
+  });
+
   testWidgets(
       'New notebook tapped before setup shows: one notebook, and '
       'the conversation gate takes over', (t) async {
@@ -546,6 +588,10 @@ void main() {
       expect(h.location, '/dashboard');
       expect(find.text(_cantCreate),
           h.notebooks.listFails ? findsOneWidget : findsNothing);
+      if (!h.notebooks.listFails) {
+        expect(find.text('Lisbon trip'), findsOneWidget,
+            reason: 'home no longer says there are none');
+      }
       await _end(t);
     });
   }

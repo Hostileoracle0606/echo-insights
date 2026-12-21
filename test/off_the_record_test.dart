@@ -1782,6 +1782,63 @@ void main() {
     // The token refresh is a timer of its own.
     h.credentials.stop();
   });
+
+  // The screen Lumen's opening waits on: closed first, then left. The other
+  // way round each waits for the other.
+  testWidgets(
+      'Back to home while a new notebook is still opening reaches home, with '
+      'no session and the microphone never started', (t) async {
+    h = _Harness(overrides: [
+      ...signedInWithKeys,
+      privacyScreenSeenProvider.overrideWith(_AlreadySeen.new),
+      micPermissionProvider
+          .overrideWithValue(() async => MicPermission.refused),
+    ]);
+    t.view
+      ..physicalSize = const Size(402, 874)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final router = GoRouter(
+      initialLocation: '/notebook/$_notebookId',
+      routes: [
+        GoRoute(
+          path: '/notebook/:id',
+          builder: (_, state) =>
+              JournalScreen(notebookId: state.pathParameters['id']),
+        ),
+        GoRoute(
+            path: '/dashboard',
+            builder: (_, __) => const Scaffold(body: Text('home'))),
+      ],
+    );
+    addTearDown(router.dispose);
+    // The graph ticks forever: step frames.
+    Future<void> frames() async {
+      for (var i = 0; i < 60; i++) {
+        await t.pump(const Duration(milliseconds: 16));
+      }
+    }
+
+    await t.pumpWidget(UncontrolledProviderScope(
+      container: h.container,
+      child: MaterialApp.router(
+        theme: LumenTheme.light(),
+        routerConfig: router,
+      ),
+    ));
+    await frames();
+    expect(find.byType(MicrophoneScreen), findsOneWidget,
+        reason: 'raised by the opening, with no tap');
+
+    await t.tap(find.text('Back to home'));
+    await frames();
+    expect(find.text('home'), findsOneWidget);
+    expect(h.sockets, isEmpty, reason: 'no session');
+    expect(h.mic.starts, 0);
+    await t.pumpWidget(const SizedBox());
+    // The token refresh is a timer of its own.
+    h.credentials.stop();
+  });
 }
 
 class _AlreadySeen extends PrivacyScreenSeen {

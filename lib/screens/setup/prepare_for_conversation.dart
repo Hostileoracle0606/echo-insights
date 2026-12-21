@@ -9,6 +9,9 @@ import '../../crypto_ui/key_gate.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/key_setup_provider.dart';
 import '../../providers/privacy_screen_provider.dart';
+import '../../security/app_lock.dart' show AppLockStatus;
+import '../../security/app_lock_provider.dart';
+import '../../services/key_setup_service.dart' show KeyStatus;
 import '../privacy/who_hears_you_screen.dart';
 import 'microphone_screen.dart';
 
@@ -39,16 +42,21 @@ final _guardProvider = Provider<_Guard>((_) => _Guard());
 /// then the microphone, each skipping itself once done. True when everything
 /// is in place; false when the person stopped, a check failed, nobody is
 /// signed in, the account changed on the way, or another call is already at
-/// it. A caller checks it is still mounted before starting.
+/// it. A caller checks it is still mounted before starting. It is never true
+/// while the app lock is shut: it waits for the lock to be lifted.
 ///
 /// [stillWanted] turns false once the person has gone to another screen: the
 /// run then shows and records nothing more, ends false, and does not stand in
 /// the way of the next call. Without it the run carries on.
 ///
+/// [onBackToHome] takes the caller home, for the microphone screen's Back to
+/// home; a caller that is already there gives none.
+///
 /// The steps run in an overlay entry of their own, so they carry on if the
 /// widget that asked is gone, and end (false) if the navigator goes.
 Future<bool> prepareForConversation(BuildContext context, WidgetRef ref,
-    {bool Function()? stillWanted}) async {
+    {bool Function()? stillWanted,
+    Future<void> Function()? onBackToHome}) async {
   if (!context.mounted) return false;
   final container = ProviderScope.containerOf(context, listen: false);
   String? signedIn() => container.read(authProvider).valueOrNull?.id;
@@ -68,7 +76,7 @@ Future<bool> prepareForConversation(BuildContext context, WidgetRef ref,
   // maintainState: a screen laid over it must not end the run.
   final entry = OverlayEntry(
     maintainState: true,
-    builder: (_) => _Steps(run: run),
+    builder: (_) => _Steps(run: run, onBackToHome: onBackToHome),
   );
   guard.run = run;
   try {
@@ -90,9 +98,10 @@ Future<bool> prepareForConversation(BuildContext context, WidgetRef ref,
 /// Draws nothing: it lends the steps a context and a ref that outlast the
 /// caller's.
 class _Steps extends ConsumerStatefulWidget {
-  const _Steps({required this.run});
+  const _Steps({required this.run, required this.onBackToHome});
 
   final _Run run;
+  final Future<void> Function()? onBackToHome;
 
   @override
   ConsumerState<_Steps> createState() => _StepsState();
@@ -146,56 +155,79 @@ class _StepsState extends ConsumerState<_Steps> {
     if (!mounted || _dropped) return false;
     final permission = await ref.read(micPermissionProvider)();
     if (!mounted || _dropped) return false;
-    if (permission == MicPermission.granted) return true;
-    final allowed = await Navigator.of(context).push<bool>(MaterialPageRoute(
-      fullscreenDialog: true,
-      builder: (_) =>
-          MicrophoneScreen(refused: permission == MicPermission.refused),
-    ));
-    return (allowed ?? false) && mounted && !_dropped;
+    if (permission != MicPermission.granted) {
+      final allowed = await Navigator.of(context).push<bool>(MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => MicrophoneScreen(
+          refused: permission == MicPermission.refused,
+          onBackToHome: widget.onBackToHome,
+        ),
+      ));
+      if (allowed != true || !mounted) return false;
+    }
+    // The lock may have shut during any of the waits above.
+    await _lockLifted();
+    return mounted && !_dropped;
+  }
+
+  /// Done once the app lock is open, at once if it already is.
+  Future<void> _lockLifted() async {
+    final lifted = Completer<void>();
+    final watch = ref.listenManual(
+      appLockProvider.select((lock) => lock.status),
+      (_, status) {
+        if (status == AppLockStatus.unlocked && !lifted.isCompleted) {
+          lifted.complete();
+        }
+      },
+      fireImmediately: true,
+    );
+    await lifted.future;
+    watch.close();
   }
 
   /// [ensureKeysReady], showing nothing once the run is not wanted. The gate
   /// puts up its screen, or its message, as soon as it has the key status, so
   /// that is asked for here first, where the run can still be dropped.
   Future<bool> _keys() async {
-    final known = await _askKeyStatus();
+    final status = await _askKeyStatus();
     if (!mounted || _dropped) return false;
-    if (!known) {
+    if (status == null) {
       ScaffoldMessenger.maybeOf(context)
         ?..hideCurrentSnackBar()
         ..showSnackBar(const SnackBar(content: Text(keyCheckFailedMessage)));
       return false;
     }
+    // The gate has nothing to show, so nothing of its own to clear.
+    if (status == KeyStatus.ready) return true;
     final ready = await ensureKeysReady(context, ref);
     if (!mounted) return false;
     if (!_dropped) return ready;
     // The check it makes after a setup or a restore says so when it fails, and
     // by then that may be over another screen.
-    ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
+    if (!ready) ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
     return false;
   }
 
   /// Asks as the gate does (key_gate.dart): again for a phone not yet unlocked
-  /// since restart. False when it cannot be made, or nobody is waiting.
-  Future<bool> _askKeyStatus() async {
+  /// since restart. Null when it cannot be made, or nobody is waiting.
+  Future<KeyStatus?> _askKeyStatus() async {
     for (var attempt = 0; attempt < 3 && mounted && !_dropped; attempt++) {
       if (ref.read(keyStatusProvider).hasError) {
         ref.invalidate(keyStatusProvider);
       }
       try {
-        await ref.read(keyStatusProvider.future);
-        return true;
+        return await ref.read(keyStatusProvider.future);
       } catch (error) {
-        if (!mounted || _dropped) return false;
+        if (!mounted || _dropped) return null;
         ref.invalidate(keyStatusProvider);
         final locked = error is KeyManagementException &&
             error.failure == KeyFailure.deviceLocked;
-        if (!locked || attempt == 2) return false;
+        if (!locked || attempt == 2) return null;
         await Future<void>.delayed(const Duration(milliseconds: 400));
       }
     }
-    return false;
+    return null;
   }
 
   @override

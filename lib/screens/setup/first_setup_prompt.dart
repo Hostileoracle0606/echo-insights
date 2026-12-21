@@ -61,8 +61,12 @@ class _FirstSetupPromptState extends ConsumerState<FirstSetupPrompt> {
       if (!ref.read(creatingNotebookProvider)) showCantCreateNotebook(context);
       return;
     }
+    if (now.isNotEmpty) {
+      // Home is still saying there are none.
+      ref.invalidate(notebooksProvider);
+      return;
+    }
     // One asked for meanwhile is refused by [openNewNotebook] itself.
-    if (now.isNotEmpty) return;
     await openNewNotebook(context, ref);
   }
 

@@ -213,7 +213,8 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
   /// on, and only while this screen is still here to start one.
   Future<bool> _ready() async =>
       await prepareForConversation(context, ref,
-          stillWanted: () => mounted && !_leaving) &&
+          stillWanted: () => mounted && !_leaving,
+          onBackToHome: () => _leave(toDashboard: true)) &&
       mounted;
 
   Future<void> _toggleMic(SessionStatus status) async {
@@ -284,8 +285,8 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
   }
 
   /// Leaving lands on the conversation's closing card (LM-16); the
-  /// dashboard is one tap from there.
-  Future<void> _leaveToCard() async {
+  /// dashboard is one tap from there. [toDashboard] goes straight to it.
+  Future<void> _leave({bool toDashboard = false}) async {
     if (_leaving) return;
     setState(() => _leaving = true);
     // Returns once the live transport is closed; the last writes and the
@@ -303,7 +304,8 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
         return;
       }
       final id = widget.notebookId;
-      context.go(id == null ? '/dashboard' : '/notebook/$id/card');
+      context
+          .go(toDashboard || id == null ? '/dashboard' : '/notebook/$id/card');
       return;
     }
     setState(() => _leaving = false);
@@ -522,7 +524,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
                     entityCount: state.entities.length,
                     relationCount: relationCount,
                     onMenuTap: () => _scaffoldKey.currentState?.openDrawer(),
-                    onHomeTap: _leaving ? null : _leaveToCard,
+                    onHomeTap: _leaving ? null : _leave,
                     muted: muted,
                     onMuteTap: () =>
                         ref.read(journalProvider.notifier).toggleMute(),

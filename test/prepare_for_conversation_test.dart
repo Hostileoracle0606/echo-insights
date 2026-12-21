@@ -7,14 +7,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:go_router/go_router.dart';
 import 'package:lumen/audio/voice_engine.dart' show MicPermission;
 import 'package:lumen/crypto/lumen_crypto.dart';
 import 'package:lumen/crypto_ui/key_gate.dart';
 import 'package:lumen/crypto_ui/recovery_setup_screen.dart';
-import 'package:lumen/models/journal_state.dart';
 import 'package:lumen/providers/auth_provider.dart';
-import 'package:lumen/providers/journal_provider.dart';
 import 'package:lumen/providers/key_manager_provider.dart';
 import 'package:lumen/providers/key_setup_provider.dart';
 import 'package:lumen/providers/privacy_screen_provider.dart';
@@ -111,16 +108,6 @@ class _Status extends KeyStatusNotifier {
   }
 }
 
-/// A notebook whose last changes are still on their way.
-class _StuckJournal extends JournalNotifier {
-  @override
-  JournalState build() => JournalState.empty();
-
-  @override
-  Future<NotebookTransitionResult> leaveNotebookForCard() async =>
-      const NotebookTransitionResult.failure('Still saving.');
-}
-
 class _Pushes extends NavigatorObserver {
   int count = 0;
 
@@ -157,6 +144,9 @@ class _Harness {
 
   /// Set, the caller says when the person has gone on: [goOn].
   bool saysWhenGone = false;
+
+  /// A test's own answer to "is this run still wanted".
+  bool Function()? stillWanted;
   int _screen = 0;
 
   /// The person goes to another screen; a later call is made from there.
@@ -177,8 +167,8 @@ class _Harness {
                       final from = _screen;
                       try {
                         results.add(await prepareForConversation(context, ref,
-                            stillWanted:
-                                saysWhenGone ? () => from == _screen : null));
+                            stillWanted: stillWanted ??
+                                (saysWhenGone ? () => from == _screen : null)));
                         endedFrom.add(from);
                       } catch (error) {
                         errors.add(error);
@@ -220,16 +210,6 @@ class _Harness {
           builder: _still,
           navigatorObservers: [pushes],
           home: _caller,
-        ),
-        overrides,
-      );
-
-  Widget routed(GoRouter router, [List<Override> overrides = const []]) =>
-      _scope(
-        MaterialApp.router(
-          theme: LumenTheme.light(),
-          builder: _still,
-          routerConfig: router,
         ),
         overrides,
       );
@@ -276,6 +256,29 @@ Future<void> _tap(WidgetTester t, Finder finder) async {
 }
 
 Future<void> _call(WidgetTester t) => _tap(t, find.byKey(const Key('go')));
+
+/// Away past the grace period and back, with Face ID cancelled: the app lock
+/// is shut. Needs a gated harness with the lock on.
+Future<void> _comeBackLocked(WidgetTester t, _Harness h) async {
+  h.authenticator.passes = false;
+  for (final state in [
+    AppLifecycleState.inactive,
+    AppLifecycleState.hidden,
+    AppLifecycleState.paused,
+  ]) {
+    t.binding.handleAppLifecycleStateChanged(state);
+  }
+  h.clock = h.clock.add(const Duration(minutes: 10));
+  for (final state in [
+    AppLifecycleState.hidden,
+    AppLifecycleState.inactive,
+    AppLifecycleState.resumed,
+  ]) {
+    t.binding.handleAppLifecycleStateChanged(state);
+  }
+  await _settle(t);
+  expect(find.byKey(const Key('lockScreen')), findsOneWidget);
+}
 
 /// Writes the words down and types back the ones asked for.
 Future<void> _finishKeySetup(WidgetTester t) async {
@@ -437,51 +440,6 @@ void main() {
     await _tap(t, find.text('Back to home'));
     expect(h.results, [false]);
     expect(h.mic.asked, 0);
-  });
-
-  testWidgets('Back to home goes home from a notebook', (t) async {
-    final h = _Harness()
-      ..seen.seen = true
-      ..mic.permission = 'denied';
-    final router = GoRouter(initialLocation: '/notebook/nb-1', routes: [
-      GoRoute(
-          path: '/dashboard',
-          builder: (_, __) => const Scaffold(body: Text('home'))),
-      GoRoute(path: '/notebook/:id', builder: (_, __) => h._caller),
-    ]);
-    addTearDown(router.dispose);
-    await h.start(t, widget: h.routed(router));
-    await h.haveKeys();
-    await _call(t);
-    await _tap(t, find.text('Back to home'));
-    expect(find.text('home'), findsOneWidget);
-    expect(find.byType(MicrophoneScreen), findsNothing);
-    expect(h.results, [false]);
-  });
-
-  testWidgets(
-      'Back to home when the notebook cannot be left: it stays, and says '
-      'why', (t) async {
-    final h = _Harness()
-      ..seen.seen = true
-      ..mic.permission = 'denied';
-    final router = GoRouter(initialLocation: '/notebook/nb-1', routes: [
-      GoRoute(
-          path: '/dashboard',
-          builder: (_, __) => const Scaffold(body: Text('home'))),
-      GoRoute(path: '/notebook/:id', builder: (_, __) => h._caller),
-    ]);
-    addTearDown(router.dispose);
-    await h.start(t,
-        widget: h
-            .routed(router, [journalProvider.overrideWith(_StuckJournal.new)]));
-    await h.haveKeys();
-    await _call(t);
-    await _tap(t, find.text('Back to home'));
-    expect(find.text('home'), findsNothing);
-    expect(find.text('Still saving.'), findsOneWidget);
-    expect(find.byType(MicrophoneScreen), findsNothing);
-    expect(h.results, [false]);
   });
 
   testWidgets('Turn on the microphone answered no: how to turn it on',
@@ -693,17 +651,8 @@ void main() {
     expect(find.text(_inSettings), findsOneWidget);
 
     // Away past the grace period, allowed in Settings, and Face ID cancelled.
-    h.authenticator.passes = false;
     h.mic.permission = 'granted';
-    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-    h.clock = h.clock.add(const Duration(minutes: 10));
-    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await _settle(t);
-    expect(find.byKey(const Key('lockScreen')), findsOneWidget);
+    await _comeBackLocked(t, h);
     expect(h.results, isEmpty, reason: 'no conversation behind the lock');
     expect(find.byType(MicrophoneScreen, skipOffstage: false), findsOneWidget);
 
@@ -712,6 +661,38 @@ void main() {
     expect(h.results, [true]);
     expect(find.byType(MicrophoneScreen), findsNothing);
   });
+
+  for (final (meanwhile, ready) in [
+    ('the same account', true),
+    ('another account', false),
+  ]) {
+    testWidgets(
+        'microphone allowed and the key status answers behind the app lock, '
+        '$meanwhile: nothing until the lock is lifted, then $ready', (t) async {
+      final status = Completer<KeyStatus>();
+      final h = _Harness()
+        ..seen.seen = true
+        ..gated = true
+        ..mic.permission = 'granted';
+      h.lockStore.values[lockEnabledKey] = true;
+      await h.start(t,
+          widget: h.app(overrides: [
+            keyStatusProvider.overrideWith(() => _Status(() => status.future)),
+          ]));
+      await _settle(t);
+      await _call(t);
+      await _comeBackLocked(t, h);
+
+      status.complete(KeyStatus.ready);
+      await _settle(t);
+      expect(h.results, isEmpty, reason: 'no conversation behind the lock');
+
+      if (!ready) await h.switchTo(t, _user(_otherUserId));
+      h.authenticator.passes = true;
+      await _tap(t, find.byKey(const Key('unlockButton')));
+      expect(h.results, [ready]);
+    });
+  }
 
   group('gone to another screen', () {
     testWidgets('during the privacy read: nothing shows or is recorded',
@@ -834,6 +815,35 @@ void main() {
       await _settle(t);
       expect(h.results, [false]);
       expect(find.byType(MicrophoneScreen), findsNothing);
+    });
+
+    testWidgets(
+        'as the key gate answers with nothing to show: what the new screen '
+        'says stays', (t) async {
+      final status = Completer<KeyStatus>();
+      var answered = false;
+      var gone = false;
+      final h = _Harness()
+        ..seen.seen = true
+        ..stillWanted = () {
+          final wanted = !gone;
+          // Gone just after the last look before the gate.
+          if (answered) scheduleMicrotask(() => gone = true);
+          return wanted;
+        };
+      await h.start(t,
+          widget: h.app(overrides: [
+            keyStatusProvider.overrideWith(() => _Status(() => status.future)),
+          ]));
+      await _call(t);
+      ScaffoldMessenger.of(t.element(find.byKey(const Key('go'))))
+          .showSnackBar(const SnackBar(content: Text('From the new screen')));
+      await t.pumpAndSettle();
+      answered = true;
+      status.complete(KeyStatus.ready);
+      await _settle(t);
+      expect(h.results, [false]);
+      expect(find.text('From the new screen'), findsOneWidget);
     });
 
     testWidgets('during the microphone read: no microphone screen', (t) async {
