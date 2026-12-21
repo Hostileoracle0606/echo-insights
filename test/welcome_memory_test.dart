@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lumen/logic/intro_stories.dart';
 import 'package:lumen/screens/welcome/light.dart';
 import 'package:lumen/screens/welcome/scene_remember.dart';
+import 'package:lumen/screens/welcome/scene_parts.dart';
 import 'package:lumen/screens/welcome/scene_return.dart';
 import 'package:lumen/theme/lumen_theme.dart';
 
@@ -384,6 +385,39 @@ void main() {
       handle.dispose();
     });
 
+    testWidgets('the outgoing fact leaves the semantics tree at once',
+        (tester) async {
+      await mount(tester, 2);
+      await settle(tester);
+      final handle = tester.ensureSemantics();
+      expect(tester.getSemantics(find.byKey(_fact)).label,
+          contains('Moving to Brooklyn'));
+      final finger = await tester.startGesture(nodeRect(tester, 1).center);
+      await tester.pump(const Duration(milliseconds: 16));
+      final label = tester.getSemantics(find.byKey(_fact)).label;
+      expect(label, contains('Where Maya is going.'));
+      expect(label, isNot(contains('Moving to Brooklyn')));
+      await finger.up();
+      handle.dispose();
+    });
+
+    testWidgets('the card does not jump in height when the old fact goes',
+        (tester) async {
+      await mount(tester, 2, size: const Size(375, 667), textScale: 2);
+      await settle(tester);
+      double height() => tester.getRect(find.byKey(_fact)).height;
+      final before = height();
+      final finger = await tester.startGesture(nodeRect(tester, 1).center);
+      await tester.pump(const Duration(milliseconds: 16));
+      final first = height();
+      expect(first, isNot(before), reason: 'a two-line fact became one line');
+      for (var ms = 0; ms < 600; ms += 20) {
+        await tester.pump(const Duration(milliseconds: 20));
+        expect(height(), first, reason: 'at $ms ms');
+      }
+      await finger.up();
+    });
+
     testWidgets('Then what? moves on', (tester) async {
       await mount(tester, 2);
       await settle(tester, 500);
@@ -485,6 +519,35 @@ void main() {
       expect(slow, isNotEmpty);
       expect((fastMs - slowMs).abs(), lessThanOrEqualTo(40),
           reason: '8 ms frames: $fastMs ms, 16 ms frames: $slowMs ms');
+    });
+
+    testWidgets(
+        'a short opening stays at the card\'s left edge, in the fade too',
+        (tester) async {
+      state.pick(2);
+      await mount(tester, 3);
+      await settle(tester, 1500);
+      final labelLeft = tester.getTopLeft(find.byType(WhoLabel)).dx;
+      void expectLeft(String when) {
+        for (final e in tester.elementList(find.byKey(_line))) {
+          expect((e.renderObject! as RenderBox).localToGlobal(Offset.zero).dx,
+              labelLeft,
+              reason: when);
+        }
+      }
+
+      expectLeft('at rest');
+      final y = tester.getRect(skyBox).center.dy;
+      final finger = await tester.startGesture(Offset(xAt(tester, 0), y));
+      await finger.moveTo(Offset(xAt(tester, 1), y));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byKey(_line), findsNWidgets(2), reason: 'cross-fading');
+      expectLeft('during the fade');
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.byKey(_line), findsOneWidget);
+      expectLeft('after');
+      await finger.up();
+      await settle(tester, 1000);
     });
 
     testWidgets('each new stop makes one selection haptic', (tester) async {

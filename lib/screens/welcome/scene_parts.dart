@@ -240,12 +240,27 @@ class SwapIn extends StatelessWidget {
           : const Duration(milliseconds: 450),
       switchInCurve: introEase,
       switchOutCurve: Curves.linear,
+      // The card is as tall as what is arriving, from the first frame; what
+      // is leaving lies over it, silent, and takes no touches.
       layoutBuilder: (shown, earlier) => Stack(
-        alignment: Alignment.topCenter,
-        children: [...earlier, if (shown != null) shown],
+        alignment: Alignment.topLeft,
+        clipBehavior: Clip.hardEdge,
+        children: [
+          for (final c in earlier)
+            Positioned(
+              key: c.key,
+              left: 0,
+              right: 0,
+              top: 0,
+              child: ExcludeSemantics(child: IgnorePointer(child: c)),
+            ),
+          if (shown != null) SizedBox(width: double.infinity, child: shown),
+        ],
       ),
       transitionBuilder: (child, animation) => FadeTransition(
         opacity: animation,
+        // What arrives is read from the first frame, though still clear.
+        alwaysIncludeSemantics: true,
         child: child.key == current
             ? AnimatedBuilder(
                 animation: animation,
