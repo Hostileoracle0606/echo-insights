@@ -13,6 +13,7 @@ import 'providers/supabase_provider.dart';
 import 'providers/voice_services_provider.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/signup_screen.dart';
+import 'screens/auth/start_screen.dart';
 import 'screens/card/closing_card_screen.dart';
 import 'screens/dashboard/dashboard_screen.dart';
 import 'screens/journal/journal_screen.dart';
@@ -37,8 +38,7 @@ String? authRedirect({
 
 final List<RouteBase> appRoutes = [
   GoRoute(path: '/welcome', builder: (_, __) => const WelcomeScreen()),
-  // Task 7 replaces this with the account-start screen.
-  GoRoute(path: '/auth/start', builder: (_, __) => const SignupScreen()),
+  GoRoute(path: '/auth/start', builder: (_, __) => const StartScreen()),
   GoRoute(path: '/auth/login', builder: (_, __) => const LoginScreen()),
   GoRoute(path: '/auth/signup', builder: (_, __) => const SignupScreen()),
   GoRoute(path: '/dashboard', builder: (_, __) => const DashboardScreen()),

@@ -1,0 +1,365 @@
+// The account screens: the start screen after the introduction, and sign-in
+// and sign-up in the same look.
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:lumen/app.dart';
+import 'package:lumen/providers/login_notice_provider.dart';
+import 'package:lumen/providers/opening_prep_provider.dart';
+import 'package:lumen/providers/supabase_provider.dart';
+import 'package:lumen/screens/auth/start_screen.dart';
+import 'package:lumen/screens/welcome/light.dart';
+import 'package:lumen/services/account_auth_service.dart';
+import 'package:lumen/services/session_brief_service.dart';
+import 'package:lumen/services/supabase_service.dart';
+import 'package:lumen/theme/lumen_theme.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthResponse;
+
+import 'support/fake_auth_gateway.dart';
+import 'support/pseudonyms.dart';
+import 'support/test_sealer.dart';
+
+class _Accounts implements SupabaseService {
+  bool needsConfirmation = true;
+  Object? error;
+  Completer<void>? gate;
+  final signUps = <(String, String)>[];
+
+  @override
+  Future<bool> signUpWithEmail(String email, String password) async {
+    signUps.add((email, password));
+    await gate?.future;
+    if (error != null) throw error!;
+    return needsConfirmation;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+const _apple = Key('appleSignInButton');
+
+void main() {
+  setUpAll(() async {
+    for (final family in ['Inter', 'Fraunces']) {
+      final bytes = File('assets/fonts/$family.ttf').readAsBytesSync();
+      await (FontLoader(family)
+            ..addFont(Future.value(ByteData.sublistView(bytes))))
+          .load();
+    }
+  });
+
+  late _Accounts accounts;
+  late OpeningPrep prep;
+  late int appleSheets;
+  late Completer<AppleCredential?> appleSheet;
+  late FakeAuthGateway gateway;
+  late ProviderContainer container;
+
+  setUp(() {
+    accounts = _Accounts();
+    appleSheets = 0;
+    appleSheet = Completer();
+    gateway = FakeAuthGateway();
+    prep = OpeningPrep(
+      SessionBriefService(
+        baseUrl: 'http://localhost',
+        accessTokenProvider: () async => null,
+        rpc: (fn, [params]) async => null,
+        inputs: FixedInputs(),
+        sealer: TestSealer.unused(),
+        pseudonyms: testPseudonyms(),
+      ),
+    );
+    container = ProviderContainer(overrides: [
+      supabaseServiceProvider.overrideWithValue(accounts),
+      openingPrepProvider.overrideWithValue(prep),
+      accountAuthServiceProvider.overrideWithValue(AccountAuthService(
+        gateway,
+        appleCredential: (_) {
+          appleSheets++;
+          return appleSheet.future;
+        },
+      )),
+    ]);
+    addTearDown(container.dispose);
+  });
+
+  /// The app's own routes, signed out, at [location].
+  Future<GoRouter> mount(
+    WidgetTester tester,
+    String location, {
+    Size size = const Size(390, 844),
+    double textScale = 1,
+    bool still = false,
+  }) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = size;
+    addTearDown(tester.view.reset);
+    final router = GoRouter(initialLocation: location, routes: appRoutes);
+    addTearDown(router.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp.router(
+        theme: LumenTheme.light(),
+        routerConfig: router,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(textScale),
+            disableAnimations: still,
+          ),
+          child: child!,
+        ),
+      ),
+    ));
+    await _settle(tester);
+    return router;
+  }
+
+  String at(GoRouter router) =>
+      router.routerDelegate.currentConfiguration.uri.path;
+
+  group('start', () {
+    testWidgets('offers Apple, email and sign-in, and no Google',
+        (tester) async {
+      await mount(tester, '/auth/start');
+
+      expect(find.byType(StartScreen), findsOneWidget);
+      expect(find.bySemanticsLabel('Your turn.'), findsOneWidget);
+      expect(find.text('Nothing from the introduction was saved.'),
+          findsOneWidget);
+      expect(find.byKey(_apple), findsOneWidget);
+      expect(find.text('Use my email'), findsOneWidget);
+      expect(find.text('I already have an account'), findsOneWidget);
+      expect(find.textContaining('Google'), findsNothing);
+      expect(find.text('or'), findsNothing);
+      for (final target in [
+        find.byKey(_apple),
+        find.byKey(const Key('startUseEmail')),
+        find.byKey(const Key('startHaveAccount')),
+      ]) {
+        expect(tester.getSize(target).height, greaterThanOrEqualTo(44));
+      }
+    });
+
+    testWidgets('Use my email goes to sign-up, without the introduction line',
+        (tester) async {
+      final router = await mount(tester, '/auth/start');
+
+      await tester.tap(find.text('Use my email'));
+      await _settle(tester);
+
+      expect(at(router), '/auth/signup');
+      expect(find.textContaining('introduction'), findsNothing);
+    });
+
+    testWidgets('I already have an account goes to login', (tester) async {
+      final router = await mount(tester, '/auth/start');
+
+      await tester.tap(find.text('I already have an account'));
+      await _settle(tester);
+
+      expect(at(router), '/auth/login');
+      expect(find.textContaining('introduction'), findsNothing);
+    });
+
+    testWidgets('two quick taps on Apple\'s button start one sign-in',
+        (tester) async {
+      await mount(tester, '/auth/start');
+
+      await tester.tap(find.byKey(_apple));
+      await tester.tap(find.byKey(_apple));
+      await tester.pump();
+
+      expect(appleSheets, 1);
+      appleSheet.complete(null);
+      await _settle(tester);
+    });
+
+    testWidgets(
+        'a new Apple account is marked even if the screen is gone first',
+        (tester) async {
+      appleSheet = Completer(); // in the test's zone, so pump completes it
+      final now = DateTime.now().toUtc();
+      gateway.response =
+          AuthResponse(user: fakeUser(created: now, lastSignIn: now));
+      await mount(tester, '/auth/start');
+      await tester.tap(find.byKey(_apple));
+
+      await tester.pumpWidget(const SizedBox());
+      appleSheet.complete(const AppleCredential(identityToken: 'token'));
+      await tester.pump();
+
+      expect(prep.knownNewAccount, isTrue);
+    });
+
+    testWidgets('the light is the full stop, resting on the baseline',
+        (tester) async {
+      for (final scale in [1.0, 2.0]) {
+        await mount(tester, '/auth/start', textScale: scale, still: true);
+
+        final light = tester
+            .state<LightStageState>(find.byType(LightStage))
+            .light
+            .shift(tester.getTopLeft(find.byType(LightStage)));
+        if (scale == 1) {
+          final title = tester.renderObject<RenderParagraph>(find
+              .descendant(
+                  of: find.byKey(const Key('startTitle')),
+                  matching: find.byType(RichText))
+              .first);
+          final words = TextPainter(
+              text: TextSpan(text: 'Your turn', style: title.text.style),
+              textDirection: TextDirection.ltr)
+            ..layout();
+          addTearDown(words.dispose);
+          final baseline = title.localToGlobal(Offset.zero).dy +
+              words.computeDistanceToActualBaseline(TextBaseline.alphabetic);
+          expect(light.bottom, closeTo(baseline, 1));
+        }
+        expect(light.width, moreOrLessEquals(14 * scale));
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('under reduced motion nothing moves', (tester) async {
+      await mount(tester, '/auth/start', still: true);
+
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    });
+  });
+
+  group('login', () {
+    testWidgets('a waiting notice still shows', (tester) async {
+      container.listen(loginNoticeProvider, (_, __) {});
+      container.read(loginNoticeProvider.notifier).show(deletedNotice);
+      await mount(tester, '/auth/login');
+
+      expect(find.byKey(const Key('loginNotice')), findsOneWidget);
+      expect(find.text(deletedNotice), findsOneWidget);
+    });
+  });
+
+  group('signup', () {
+    Future<void> fill(WidgetTester tester) async {
+      await tester.enterText(
+          find.widgetWithText(TextField, 'Email'), ' ada@example.com ');
+      await tester.enterText(
+          find.widgetWithText(TextField, 'Password'), 'test-pass-1');
+      await tester.enterText(
+          find.widgetWithText(TextField, 'Confirm password'), 'test-pass-1');
+    }
+
+    Future<void> submit(WidgetTester tester) async {
+      final button = find.byKey(const Key('signupSubmit'));
+      await tester.ensureVisible(button);
+      await tester.pump();
+      await tester.tap(button);
+      await tester.pump();
+    }
+
+    testWidgets('with no session back, asks to check the email',
+        (tester) async {
+      final router = await mount(tester, '/auth/signup');
+
+      await fill(tester);
+      await submit(tester);
+      await _settle(tester);
+
+      expect(accounts.signUps, [('ada@example.com', 'test-pass-1')]);
+      expect(prep.knownNewAccount, isTrue);
+      expect(find.text('Check your email, then sign in'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+      expect(find.byKey(_apple), findsNothing);
+
+      await tester.tap(find.text('Sign in'));
+      await _settle(tester);
+      expect(at(router), '/auth/login');
+    });
+
+    testWidgets('with a session back, never asks to check the email',
+        (tester) async {
+      accounts.needsConfirmation = false;
+      await mount(tester, '/auth/signup');
+
+      await fill(tester);
+      await submit(tester);
+      await _settle(tester);
+
+      expect(prep.knownNewAccount, isTrue);
+      expect(find.text('Check your email, then sign in'), findsNothing);
+    });
+
+    testWidgets('an error keeps the form and what was typed', (tester) async {
+      accounts.error = StateError('that address is taken');
+      await mount(tester, '/auth/signup');
+
+      await fill(tester);
+      await submit(tester);
+      await _settle(tester);
+
+      expect(find.textContaining('that address is taken'), findsOneWidget);
+      expect(find.text(' ada@example.com '), findsOneWidget);
+      expect(prep.knownNewAccount, isFalse);
+      expect(find.text('Check your email, then sign in'), findsNothing);
+    });
+
+    testWidgets('a sign-up already running is not sent again', (tester) async {
+      accounts.gate = Completer();
+      await mount(tester, '/auth/signup');
+
+      await fill(tester);
+      await submit(tester);
+      await tester.tap(find.byKey(const Key('signupSubmit')));
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+
+      expect(accounts.signUps, hasLength(1));
+      accounts.gate!.complete();
+      await _settle(tester);
+    });
+
+    testWidgets('the account is marked new even if the screen is gone first',
+        (tester) async {
+      accounts
+        ..needsConfirmation = false
+        ..gate = Completer();
+      await mount(tester, '/auth/signup');
+      await fill(tester);
+      await submit(tester);
+
+      // Signing in rebuilds the router, which takes this screen away.
+      await tester.pumpWidget(const SizedBox());
+      accounts.gate!.complete();
+      await tester.pump();
+
+      expect(prep.knownNewAccount, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets('nothing overflows on a small phone or at twice the text size',
+      (tester) async {
+    for (final location in ['/auth/start', '/auth/login', '/auth/signup']) {
+      for (final scale in [1.0, 2.0]) {
+        await mount(tester, location,
+            size: const Size(375, 667), textScale: scale);
+        expect(tester.takeException(), isNull, reason: '$location x$scale');
+        await tester.pumpWidget(const SizedBox());
+      }
+    }
+  });
+}
+
+/// The light on the start screen rings for ever, so time is stepped.
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 3; i++) {
+    await tester.pump(const Duration(seconds: 1));
+  }
+}

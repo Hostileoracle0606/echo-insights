@@ -15,12 +15,16 @@ class SocialSignInButtons extends ConsumerStatefulWidget {
   const SocialSignInButtons({
     super.key,
     required this.signup,
+    this.divider = true,
     bool? passkeys,
   }) : _passkeys = passkeys;
 
   /// Signup says "Sign up with Apple"; login says "Sign in with Apple".
   final bool signup;
   final bool? _passkeys;
+
+  /// The "or" rule under the buttons, for screens with a form below.
+  final bool divider;
 
   @override
   ConsumerState<SocialSignInButtons> createState() =>
@@ -40,10 +44,12 @@ class _SocialSignInButtonsState extends ConsumerState<SocialSignInButtons> {
       _busy = true;
       _error = null;
     });
+    // Read now: signing in can take this widget away before the call ends.
+    final prep = ref.read(openingPrepProvider);
     try {
       final outcome = await action(ref.read(accountAuthServiceProvider));
       if (outcome == SignInOutcome.newAccount) {
-        ref.read(openingPrepProvider).markNewAccount();
+        prep.markNewAccount();
       }
     } on AccountAuthException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -67,21 +73,25 @@ class _SocialSignInButtonsState extends ConsumerState<SocialSignInButtons> {
         // at least as prominent as the other options, 44pt or taller.
         Opacity(
           opacity: _busy ? 0.5 : 1,
-          child: SignInWithAppleButton(
-            key: const Key('appleSignInButton'),
-            text: widget.signup ? 'Sign up with Apple' : 'Sign in with Apple',
-            style: dark
-                ? SignInWithAppleButtonStyle.white
-                : SignInWithAppleButtonStyle.black,
-            height: 48,
-            borderRadius: const BorderRadius.all(Radius.circular(8)),
-            onPressed: () {
-              if (_busy) return;
-              _run(
-                (s) => s.signInWithApple(),
-                'Could not sign in with Apple. Try again.',
-              );
-            },
+          // Apple sizes its label from the button's height; scaled again by
+          // the text setting it would not fit.
+          child: MediaQuery.withNoTextScaling(
+            child: SignInWithAppleButton(
+              key: const Key('appleSignInButton'),
+              text: widget.signup ? 'Sign up with Apple' : 'Sign in with Apple',
+              style: dark
+                  ? SignInWithAppleButtonStyle.white
+                  : SignInWithAppleButtonStyle.black,
+              height: 56,
+              borderRadius: const BorderRadius.all(Radius.circular(28)),
+              onPressed: () {
+                if (_busy) return;
+                _run(
+                  (s) => s.signInWithApple(),
+                  'Could not sign in with Apple. Try again.',
+                );
+              },
+            ),
           ),
         ),
         if (showPasskey) ...[
@@ -97,7 +107,7 @@ class _SocialSignInButtonsState extends ConsumerState<SocialSignInButtons> {
                     ),
             icon: const Icon(Icons.key_outlined),
             label: const Text('Sign in with a passkey'),
-            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 56)),
           ),
         ],
         if (_error != null) ...[
@@ -108,18 +118,20 @@ class _SocialSignInButtonsState extends ConsumerState<SocialSignInButtons> {
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
         ],
-        const SizedBox(height: 16),
-        Row(
-          children: [
-            const Expanded(child: Divider()),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Text('or', style: Theme.of(context).textTheme.bodySmall),
-            ),
-            const Expanded(child: Divider()),
-          ],
-        ),
-        const SizedBox(height: 16),
+        if (widget.divider) ...[
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              const Expanded(child: Divider()),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Text('or', style: Theme.of(context).textTheme.bodySmall),
+              ),
+              const Expanded(child: Divider()),
+            ],
+          ),
+          const SizedBox(height: 16),
+        ],
       ],
     );
   }

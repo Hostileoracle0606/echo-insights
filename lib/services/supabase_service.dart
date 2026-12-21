@@ -15,8 +15,13 @@ class SupabaseService {
   Future<void> signInWithEmail(String email, String password) =>
       _client.auth.signInWithPassword(email: email, password: password);
 
-  Future<void> signUpWithEmail(String email, String password) =>
-      _client.auth.signUp(email: email, password: password);
+  /// True when the account still needs its email confirmed: no session came
+  /// back, so the person is not signed in yet.
+  Future<bool> signUpWithEmail(String email, String password) async {
+    final response =
+        await _client.auth.signUp(email: email, password: password);
+    return response.session == null;
+  }
 
   Future<void> signOut() => _client.auth.signOut();
 

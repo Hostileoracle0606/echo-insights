@@ -385,14 +385,22 @@ class SpokenWords extends StatelessWidget {
 
 /// The scene's one dark button.
 class IntroButton extends StatelessWidget {
-  const IntroButton({super.key, required this.label, required this.onPressed});
+  const IntroButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.busy = false,
+  });
 
   final String label;
   final VoidCallback onPressed;
 
+  /// Its work is under way: a spinner for the label, and taps do nothing.
+  final bool busy;
+
   @override
   Widget build(BuildContext context) => Pressable(
-        onPressed: onPressed,
+        onPressed: busy ? () {} : onPressed,
         child: Container(
           constraints: const BoxConstraints(minHeight: 58),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
@@ -401,12 +409,22 @@ class IntroButton extends StatelessWidget {
             color: context.lumenColors.ink,
             borderRadius: BorderRadius.circular(29),
           ),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: introText(context,
-                color: context.lumenColors.paper, weight: FontWeight.w500),
-          ),
+          child: busy
+              ? SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: context.lumenColors.paper,
+                    semanticsLabel: '$label, working',
+                  ),
+                )
+              : Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: introText(context,
+                      color: context.lumenColors.paper,
+                      weight: FontWeight.w500),
+                ),
         ),
       );
 }
