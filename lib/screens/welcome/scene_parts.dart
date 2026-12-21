@@ -223,27 +223,41 @@ class ShadowCard extends StatelessWidget {
   }
 }
 
-/// A change swaps in with a fade and a rise of 8 pt, as the prototype's
-/// `swap`. Give it a new [key] for each thing shown.
+/// A change cross-fades: the new thing rises 8 pt into place as the old one
+/// fades out, so the card is never empty. Give each thing shown its own [id].
 class SwapIn extends StatelessWidget {
-  const SwapIn({super.key, required this.child});
+  const SwapIn({super.key, required this.id, required this.child});
 
+  final Object id;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: 1),
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 450),
-        curve: introEase,
-        builder: (_, v, child) => Opacity(
-          opacity: v,
-          child:
-              Transform.translate(offset: Offset(0, 8 * (1 - v)), child: child),
-        ),
-        child: child,
-      );
+  Widget build(BuildContext context) {
+    final current = ValueKey(id);
+    return AnimatedSwitcher(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 450),
+      switchInCurve: introEase,
+      switchOutCurve: Curves.linear,
+      layoutBuilder: (shown, earlier) => Stack(
+        alignment: Alignment.topCenter,
+        children: [...earlier, if (shown != null) shown],
+      ),
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: child.key == current
+            ? AnimatedBuilder(
+                animation: animation,
+                builder: (_, c) => Transform.translate(
+                    offset: Offset(0, 8 * (1 - animation.value)), child: c),
+                child: child,
+              )
+            : child,
+      ),
+      child: KeyedSubtree(key: current, child: child),
+    );
+  }
 }
 
 /// Hands a scene's entrance to the [Rise]s in it.

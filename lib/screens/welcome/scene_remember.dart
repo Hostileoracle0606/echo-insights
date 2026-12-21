@@ -77,6 +77,9 @@ class _RememberSceneState extends State<RememberScene>
       steps++;
     }
     if (_owed >= _MapModel.frame) _owed = 0;
+    // What is drawn lies between the last two steps, so a 120 Hz screen
+    // moves on every frame, not on every other one.
+    _map.alpha = _owed / _MapModel.frame;
     _map.changed();
     if (appeared) setState(() {});
   }
@@ -147,7 +150,7 @@ class _RememberSceneState extends State<RememberScene>
                     minHeight: short ? 92 : 106,
                     padding: const EdgeInsets.fromLTRB(17, 15, 17, 16),
                     child: SwapIn(
-                      key: ValueKey(_selected),
+                      id: _selected,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -209,6 +212,9 @@ class _MapModel extends ChangeNotifier {
   _MapModel(this.count)
       : x = List.filled(count, 0),
         y = List.filled(count, 0),
+        px = List.filled(count, 0),
+        py = List.filled(count, 0),
+        moves = List.generate(count, (_) => []),
         vx = List.filled(count, 0),
         vy = List.filled(count, 0),
         w = List.filled(count, 100),
@@ -232,6 +238,17 @@ class _MapModel extends ChangeNotifier {
 
   final int count;
   final List<double> x, y, vx, vy, w, h;
+
+  /// Where each node was a step ago; [alpha] of the way from there to
+  /// [x], [y] is what is drawn.
+  final List<double> px, py;
+  double alpha = 1;
+
+  /// Recent finger movements of each node: time in ms, and how far.
+  final List<List<(double, Offset)>> moves;
+
+  double drawX(int i) => px[i] + (x[i] - px[i]) * alpha;
+  double drawY(int i) => py[i] + (y[i] - py[i]) * alpha;
   final List<bool> go;
   final List<bool> drag;
 
@@ -294,8 +311,8 @@ class _MapModel extends ChangeNotifier {
     final r = rests();
     for (var i = 0; i < count; i++) {
       if (drag[i]) continue;
-      x[i] = r[i].dx;
-      y[i] = r[i].dy;
+      x[i] = px[i] = r[i].dx;
+      y[i] = py[i] = r[i].dy;
       vx[i] = vy[i] = 0;
     }
   }
@@ -312,8 +329,8 @@ class _MapModel extends ChangeNotifier {
     if (first) {
       final c = core;
       for (var i = 0; i < count; i++) {
-        x[i] = c.dx;
-        y[i] = c.dy;
+        x[i] = px[i] = c.dx;
+        y[i] = py[i] = c.dy;
       }
       if (still) snapHome();
     }
@@ -331,6 +348,8 @@ class _MapModel extends ChangeNotifier {
     _time = ms;
     final r = rests();
     for (var i = 0; i < count; i++) {
+      px[i] = x[i];
+      py[i] = y[i];
       if (drag[i] || !go[i]) continue;
       final fx = r[i].dx + math.sin(_time / 1500 + i * 1.7) * 4;
       final fy = r[i].dy + math.cos(_time / 1800 + i * 1.7) * 4;
@@ -342,17 +361,33 @@ class _MapModel extends ChangeNotifier {
     }
   }
 
-  void dragBy(int i, Offset d) {
+  /// How long of the finger's movement counts as its speed on letting go.
+  static const _flick = 50.0;
+
+  void dragBy(int i, Offset d, double ms) {
     final p = _clamped(i, Offset(x[i] + d.dx, y[i] + d.dy));
-    x[i] = p.dx;
-    y[i] = p.dy;
-    vx[i] = d.dx;
-    vy[i] = d.dy;
+    x[i] = px[i] = p.dx;
+    y[i] = py[i] = p.dy;
+    moves[i]
+      ..removeWhere((m) => m.$1 < ms - _flick)
+      ..add((ms, d));
     changed();
   }
 
-  void release(int i) {
+  /// Let go at [ms]: the node carries on at the speed of the last 50 ms of
+  /// movement, none if the finger had rested.
+  void release(int i, double ms) {
     drag[i] = false;
+    var dx = 0.0, dy = 0.0;
+    for (final (t, d) in moves[i]) {
+      if (t >= ms - _flick) {
+        dx += d.dx;
+        dy += d.dy;
+      }
+    }
+    moves[i].clear();
+    vx[i] = dx * frame / _flick;
+    vy[i] = dy * frame / _flick;
     if (still) {
       snapHome();
       changed();
@@ -472,8 +507,8 @@ class _NodeLayout extends MultiChildLayoutDelegate {
     for (var i = 0; i < model.count; i++) {
       positionChild(
         i,
-        Offset(
-            model.x[i] - sizes[i].width / 2, model.y[i] - sizes[i].height / 2),
+        Offset(model.drawX(i) - sizes[i].width / 2,
+            model.drawY(i) - sizes[i].height / 2),
       );
     }
   }
@@ -494,7 +529,7 @@ class _Wires extends CustomPainter {
       ..color = const Color(0xFFC9BEB0)
       ..strokeWidth = 1.3;
     for (var i = 0; i < model.count; i++) {
-      canvas.drawLine(core, Offset(model.x[i], model.y[i]), paint);
+      canvas.drawLine(core, Offset(model.drawX(i), model.drawY(i)), paint);
     }
   }
 
@@ -563,17 +598,17 @@ class _Node extends StatelessWidget {
               },
               onPointerMove: (e) {
                 if (e.pointer != model.finger[index]) return;
-                model.dragBy(index, e.delta);
+                model.dragBy(index, e.delta, e.timeStamp.inMicroseconds / 1000);
               },
               onPointerUp: (e) {
                 if (e.pointer != model.finger[index]) return;
                 model.finger[index] = null;
-                model.release(index);
+                model.release(index, e.timeStamp.inMicroseconds / 1000);
               },
               onPointerCancel: (e) {
                 if (e.pointer != model.finger[index]) return;
                 model.finger[index] = null;
-                model.release(index);
+                model.release(index, e.timeStamp.inMicroseconds / 1000);
               },
               child: AnimatedContainer(
                 duration:

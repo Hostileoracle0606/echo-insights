@@ -35,6 +35,11 @@ class _ReturnSceneState extends State<ReturnScene>
 
   /// How far along, 0 to 100, as the prototype's range.
   double _v = 0;
+
+  /// While easing, what is drawn lies [_alpha] of the way from the step
+  /// before to the latest one, so a 120 Hz screen moves on every frame.
+  double _prev = 0;
+  double _alpha = 1;
   double _to = 0;
   int _stop = 0;
   int? _finger;
@@ -67,8 +72,10 @@ class _ReturnSceneState extends State<ReturnScene>
 
   static double _valueOf(int stop) => stop * 100 / _last;
 
-  void _setV(double v) {
+  void _setV(double v, {double? from, double alpha = 1}) {
     _v = v.clamp(0.0, 100.0);
+    _prev = from ?? _v;
+    _alpha = alpha;
     final stop = (_v / 100 * _last).round();
     if (stop != _stop) {
       _stop = stop;
@@ -101,17 +108,23 @@ class _ReturnSceneState extends State<ReturnScene>
     _owed += ms - _lastMs;
     _lastMs = ms;
     var v = _v;
+    var before = _prev;
     var steps = 0;
     // The prototype closes 22% of the gap each frame at 60 Hz.
     while (_owed >= 1000 / 60 && steps < 6) {
+      before = v;
       v += (_to - v) * .22;
       if ((_to - v).abs() < .4) v = _to;
       _owed -= 1000 / 60;
       steps++;
     }
     if (_owed >= 1000 / 60) _owed = 0;
-    _setV(v);
-    if (v == _to) _ticker.stop();
+    if (v == _to) {
+      _setV(v);
+      _ticker.stop();
+    } else {
+      _setV(v, from: before, alpha: _owed / (1000 / 60));
+    }
   }
 
   void _down(PointerDownEvent e) {
@@ -216,7 +229,7 @@ class _ReturnSceneState extends State<ReturnScene>
                       child: LayoutBuilder(
                         builder: (context, box) {
                           _skyWidth = box.maxWidth;
-                          final f = _v / 100;
+                          final f = (_prev + (_v - _prev) * _alpha) / 100;
                           final sun = arcAt(f, box.maxWidth, skyHeight);
                           return ClipRect(
                             child: Stack(
@@ -295,7 +308,7 @@ class _ReturnSceneState extends State<ReturnScene>
                     bottom: 10,
                   ),
                   SwapIn(
-                    key: ValueKey(_stop),
+                    id: _stop,
                     child: Text(
                       story.openings[_stop],
                       key: const Key('openingLine'),

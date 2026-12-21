@@ -274,6 +274,116 @@ void main() {
       expect(tester.binding.transientCallbackCount, 0);
     });
 
+    testWidgets('on a 120 Hz screen every frame moves a node springing back',
+        (tester) async {
+      await mount(tester, 2);
+      await settle(tester);
+      final home = nodeRect(tester, 0).center;
+      final finger = await tester.startGesture(home);
+      await finger.moveBy(const Offset(70, 40));
+      await tester.pump(const Duration(milliseconds: 8));
+      await finger.up();
+      var last = nodeRect(tester, 0).center;
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(const Duration(milliseconds: 8));
+        final now = nodeRect(tester, 0).center;
+        // The first step after letting go takes up to 17 ms to come.
+        if (i >= 3) expect(now, isNot(last), reason: 'frame $i');
+        last = now;
+      }
+    });
+
+    testWidgets('a finger that rested before lifting does not fling the node',
+        (tester) async {
+      await mount(tester, 2);
+      await settle(tester);
+      final home = nodeRect(tester, 0).center;
+      final finger = await tester.startGesture(home);
+      var t = 0;
+      for (var i = 0; i < 6; i++) {
+        t += 16;
+        await finger.moveBy(const Offset(12, 8),
+            timeStamp: Duration(milliseconds: t));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      // Rests for 200 ms, then lifts.
+      await tester.pump(const Duration(milliseconds: 200));
+      t += 200;
+      final letGo = nodeRect(tester, 0).center;
+      await finger.up(timeStamp: Duration(milliseconds: t));
+      var farthest = 0.0;
+      for (var i = 0; i < 90; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final c = nodeRect(tester, 0).center;
+        // Distance out from home along the way it was pulled.
+        farthest = [farthest, (c - home).distance - (letGo - home).distance]
+            .reduce((a, b) => a > b ? a : b);
+      }
+      expect(farthest, lessThan(1.0));
+    });
+
+    testWidgets('a quick flick still carries on a little', (tester) async {
+      await mount(tester, 2);
+      await settle(tester);
+      final home = nodeRect(tester, 0).center;
+      final finger = await tester.startGesture(home);
+      var t = 0;
+      for (var i = 0; i < 4; i++) {
+        t += 16;
+        await finger.moveBy(const Offset(14, 0),
+            timeStamp: Duration(milliseconds: t));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      final letGo = nodeRect(tester, 0).center;
+      await finger.up(timeStamp: Duration(milliseconds: t));
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(nodeRect(tester, 0).center.dx, greaterThan(letGo.dx));
+    });
+
+    testWidgets('touching a node selects it at once; the card is never blank',
+        (tester) async {
+      await mount(tester, 2);
+      await settle(tester);
+      final handle = tester.ensureSemantics();
+      final finger = await tester.startGesture(nodeRect(tester, 1).center);
+      await tester.pump(); // the very next frame, no time passed
+      expect(
+          tester
+              .getSemantics(find.byKey(_node(1)))
+              .flagsCollection
+              .isSelected
+              .toBoolOrNull(),
+          isTrue);
+      expect(
+          tester
+              .getSemantics(find.byKey(_node(0)))
+              .flagsCollection
+              .isSelected
+              .toBoolOrNull(),
+          isFalse);
+      double visible() => tester
+          .widgetList<FadeTransition>(find.descendant(
+              of: find.byKey(_fact), matching: find.byType(FadeTransition)))
+          .map((f) => f.opacity.value)
+          .reduce((a, b) => a > b ? a : b);
+      expect(visible(), greaterThanOrEqualTo(.5));
+      for (var ms = 0; ms < 450; ms += 30) {
+        await tester.pump(const Duration(milliseconds: 30));
+        expect(visible(), greaterThanOrEqualTo(.5), reason: 'at $ms ms');
+      }
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(
+          find.descendant(of: find.byKey(_fact), matching: find.text('Maya')),
+          findsNothing);
+      expect(
+          find.descendant(
+              of: find.byKey(_fact), matching: find.text('Brooklyn')),
+          findsOneWidget);
+      await finger.up();
+      handle.dispose();
+    });
+
     testWidgets('Then what? moves on', (tester) async {
       await mount(tester, 2);
       await settle(tester, 500);
@@ -292,7 +402,7 @@ void main() {
     }
 
     String line(WidgetTester tester) =>
-        tester.widget<Text>(find.byKey(_line)).data!;
+        tester.widget<Text>(find.byKey(_line).last).data!;
 
     testWidgets('starts today, with the reply as the opening', (tester) async {
       await mount(tester, 3);
@@ -341,6 +451,40 @@ void main() {
       }
       await finger.up();
       await settle(tester, 2000);
+    });
+
+    testWidgets('on a 120 Hz screen every frame moves the light settling',
+        (tester) async {
+      Future<(List<double>, int)> run(int frame) async {
+        await mount(tester, 3);
+        await settle(tester, 1000);
+        final stage = tester.state<LightStageState>(find.byType(LightStage));
+        final y = tester.getRect(skyBox).center.dy;
+        final target = xAt(tester, 1 / 3);
+        final finger = await tester.startGesture(Offset(xAt(tester, 0), y));
+        await finger.moveTo(Offset(xAt(tester, .45), y));
+        await tester.pump(Duration(milliseconds: frame));
+        await finger.up();
+        final xs = <double>[];
+        var ms = 0;
+        while (ms < 3000) {
+          await tester.pump(Duration(milliseconds: frame));
+          ms += frame;
+          xs.add(stage.light.center.dx);
+          if ((xs.last - target).abs() < .5) break;
+        }
+        return (xs, ms);
+      }
+
+      final (fast, fastMs) = await run(8);
+      // After the ticker's first frame, no frame stands still.
+      for (var i = 3; i < fast.length; i++) {
+        expect(fast[i], isNot(fast[i - 1]), reason: 'frame $i');
+      }
+      final (slow, slowMs) = await run(16);
+      expect(slow, isNotEmpty);
+      expect((fastMs - slowMs).abs(), lessThanOrEqualTo(40),
+          reason: '8 ms frames: $fastMs ms, 16 ms frames: $slowMs ms');
     });
 
     testWidgets('each new stop makes one selection haptic', (tester) async {
