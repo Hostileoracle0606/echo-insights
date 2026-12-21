@@ -9,6 +9,7 @@ import 'env.dart';
 import 'providers/deletion_resume.dart';
 import 'logic/timing_marks.dart';
 import 'security/fresh_install.dart';
+import 'services/intro_seen_store.dart';
 import 'services/markdown_export.dart';
 import 'services/shared_log.dart';
 
@@ -40,7 +41,10 @@ Future<void> main() async {
   unawaited(SharedLog.instance.sweep().catchError((Object _) {}));
 
   // The app's providers, shared with the launch work below.
-  final container = ProviderContainer();
+  final introSeen = await IntroSeen.load(FileIntroSeenStore());
+  final container = ProviderContainer(overrides: [
+    introSeenProvider.overrideWithValue(introSeen),
+  ]);
   // A deletion whose "queued" answer never arrived is resent; the phone is
   // wiped only once the server answers (or the session is already gone).
   if (Env.supabaseUrl.isNotEmpty && Env.supabaseAnonKey.isNotEmpty) {

@@ -1,29 +1,43 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'env.dart';
 import 'providers/auth_provider.dart';
 import 'providers/key_setup_provider.dart';
+import 'providers/login_notice_provider.dart';
+import 'providers/supabase_provider.dart';
 import 'providers/voice_services_provider.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/signup_screen.dart';
 import 'screens/card/closing_card_screen.dart';
 import 'screens/dashboard/dashboard_screen.dart';
 import 'screens/journal/journal_screen.dart';
+import 'screens/welcome/welcome_screen.dart';
 import 'security/app_lock_gate.dart';
+import 'services/intro_seen_store.dart';
 import 'theme/lumen_theme.dart';
 
 String? authRedirect({
   required bool isLoggedIn,
   required String location,
+  bool introSeen = true,
+  bool hasLoginNotice = false,
 }) {
   final isAuthRoute = location.startsWith('/auth');
-  if (!isLoggedIn && !isAuthRoute) return '/auth/login';
-  if (isLoggedIn && isAuthRoute) return '/dashboard';
-  return null;
+  final isWelcome = location == '/welcome';
+  if (isLoggedIn) return isAuthRoute || isWelcome ? '/dashboard' : null;
+  if (isAuthRoute || isWelcome) return null;
+  // A waiting notice (a deleted account) is for the login screen.
+  return introSeen || hasLoginNotice ? '/auth/login' : '/welcome';
 }
 
 final List<RouteBase> appRoutes = [
+  GoRoute(path: '/welcome', builder: (_, __) => const WelcomeScreen()),
+  // Task 7 replaces this with the account-start screen.
+  GoRoute(path: '/auth/start', builder: (_, __) => const SignupScreen()),
   GoRoute(path: '/auth/login', builder: (_, __) => const LoginScreen()),
   GoRoute(path: '/auth/signup', builder: (_, __) => const SignupScreen()),
   GoRoute(path: '/dashboard', builder: (_, __) => const DashboardScreen()),
@@ -48,17 +62,40 @@ final List<RouteBase> appRoutes = [
   ),
 ];
 
+/// The route table; a provider so a test can swap in light screens.
+final appRoutesProvider = Provider<List<RouteBase>>((_) => appRoutes);
+
+/// The router is rebuilt only when the signed-in user's id changes. Auth
+/// also reports token refreshes and metadata updates for the same user (a new
+/// Apple account gets one right after sign-in); rebuilding on those threw
+/// away every pushed screen. While auth is still loading, the session Supabase
+/// restored from disk stands in, so the first redirect already knows.
 final routerProvider = Provider<GoRouter>((ref) {
-  final auth = ref.watch(authProvider);
+  final routes = ref.watch(appRoutesProvider);
+  final userId = ref.watch(authProvider.select(
+    (a) => a.isLoading ? _restoredUserId(ref) : a.valueOrNull?.id,
+  ));
   return GoRouter(
     initialLocation: '/dashboard',
     redirect: (context, state) => authRedirect(
-      isLoggedIn: auth.valueOrNull != null,
+      isLoggedIn: userId != null,
       location: state.matchedLocation,
+      introSeen: ref.read(introSeenProvider).value,
+      hasLoginNotice: ref.read(loginNoticeProvider) != null,
     ),
-    routes: appRoutes,
+    routes: routes,
   );
 });
+
+String? _restoredUserId(Ref ref) {
+  try {
+    // Tests, and builds without Supabase, have no client to ask.
+    if (Env.supabaseUrl.isEmpty || Env.supabaseAnonKey.isEmpty) return null;
+    return ref.read(supabaseServiceProvider).currentUser?.id;
+  } catch (_) {
+    return null;
+  }
+}
 
 class LumenApp extends ConsumerWidget {
   const LumenApp({super.key});
@@ -66,6 +103,12 @@ class LumenApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
+    // A signed-in person has been through the introduction.
+    ref.listen(authProvider, (_, next) {
+      if (next.valueOrNull != null) {
+        unawaited(ref.read(introSeenProvider).mark());
+      }
+    });
     // Locks the keys and clears the notebook key cache on sign-out or when the
     // account changes.
     ref.watch(keyLifecycleProvider);
