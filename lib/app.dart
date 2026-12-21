@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show User;
 
 import 'env.dart';
 import 'providers/auth_provider.dart';
@@ -72,8 +73,9 @@ final appRoutesProvider = Provider<List<RouteBase>>((_) => appRoutes);
 /// restored from disk stands in, so the first redirect already knows.
 final routerProvider = Provider<GoRouter>((ref) {
   final routes = ref.watch(appRoutesProvider);
+  final restoredId = ref.read(restoredUserIdProvider);
   final userId = ref.watch(authProvider.select(
-    (a) => a.isLoading ? _restoredUserId(ref) : a.valueOrNull?.id,
+    (a) => a.isLoading ? restoredId : a.valueOrNull?.id,
   ));
   return GoRouter(
     initialLocation: '/dashboard',
@@ -87,15 +89,23 @@ final routerProvider = Provider<GoRouter>((ref) {
   );
 });
 
-String? _restoredUserId(Ref ref) {
-  try {
-    // Tests, and builds without Supabase, have no client to ask.
-    if (Env.supabaseUrl.isEmpty || Env.supabaseAnonKey.isEmpty) return null;
-    return ref.read(supabaseServiceProvider).currentUser?.id;
-  } catch (_) {
-    return null;
+/// The id of the session Supabase restored from disk, or null: none, or
+/// Supabase not configured (tests, tools). A provider so tests can inject it.
+final restoredUserIdProvider = Provider<String?>((ref) {
+  if (Env.supabaseUrl.isEmpty || Env.supabaseAnonKey.isEmpty) return null;
+  return ref.read(supabaseServiceProvider).currentUser?.id;
+});
+
+/// Marks the introduction seen once auth reports a signed-in user, including
+/// one already reported before this provider was first read.
+final introSeenMarkerProvider = Provider<void>((ref) {
+  void check(User? user) {
+    if (user != null) unawaited(ref.read(introSeenProvider).mark());
   }
-}
+
+  check(ref.read(authProvider).valueOrNull);
+  ref.listen(authProvider, (_, next) => check(next.valueOrNull));
+});
 
 class LumenApp extends ConsumerWidget {
   const LumenApp({super.key});
@@ -104,11 +114,7 @@ class LumenApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
     // A signed-in person has been through the introduction.
-    ref.listen(authProvider, (_, next) {
-      if (next.valueOrNull != null) {
-        unawaited(ref.read(introSeenProvider).mark());
-      }
-    });
+    ref.watch(introSeenMarkerProvider);
     // Locks the keys and clears the notebook key cache on sign-out or when the
     // account changes.
     ref.watch(keyLifecycleProvider);

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lumen/app.dart';
 import 'package:lumen/providers/auth_provider.dart';
+import 'package:lumen/services/intro_seen_store.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 User _user(String id, {Map<String, dynamic>? meta}) => User(
@@ -85,6 +86,7 @@ void main() {
       events = StreamController<User?>();
       container = ProviderContainer(overrides: [
         authProvider.overrideWith((ref) => events.stream),
+        restoredUserIdProvider.overrideWithValue(null),
         appRoutesProvider.overrideWithValue([
           for (final path in ['/dashboard', '/notebook/:id'])
             GoRoute(path: path, builder: (_, __) => Text(path)),
@@ -143,5 +145,72 @@ void main() {
       await emit(tester, null);
       expect(container.read(routerProvider), isNot(same(router)));
     });
+
+    testWidgets(
+        'while auth loads, the restored session decides: dashboard, '
+        'and its data event does not rebuild the router', (tester) async {
+      container.dispose();
+      container = ProviderContainer(overrides: [
+        authProvider.overrideWith((ref) => events.stream),
+        restoredUserIdProvider.overrideWithValue('u1'),
+        introSeenProvider.overrideWithValue(IntroSeen(_FakeStore())),
+        appRoutesProvider.overrideWithValue([
+          for (final path in ['/dashboard', '/welcome', '/auth/login'])
+            GoRoute(path: path, builder: (_, __) => Text(path)),
+        ]),
+      ]);
+      await mount(tester);
+      final router = container.read(routerProvider);
+      expect(find.text('/dashboard'), findsOneWidget);
+
+      await emit(tester, _user('u1'));
+
+      expect(container.read(routerProvider), same(router));
+      expect(find.text('/dashboard'), findsOneWidget);
+    });
   });
+
+  group('introSeenMarkerProvider', () {
+    test('a signed-in user writes the marker, a null event does not', () async {
+      final events = StreamController<User?>();
+      addTearDown(events.close);
+      final store = _FakeStore();
+      final container = ProviderContainer(overrides: [
+        authProvider.overrideWith((ref) => events.stream),
+        introSeenProvider.overrideWithValue(IntroSeen(store)),
+      ]);
+      addTearDown(container.dispose);
+      container.read(introSeenMarkerProvider);
+
+      events.add(null);
+      await Future<void>.delayed(Duration.zero);
+      expect(store.writes, 0);
+
+      events.add(_user('u1'));
+      await Future<void>.delayed(Duration.zero);
+      expect(store.writes, 1);
+    });
+
+    test('a user already present when it is first read is marked', () async {
+      final store = _FakeStore();
+      final container = ProviderContainer(overrides: [
+        authProvider.overrideWith((ref) => Stream.value(_user('u1'))),
+        introSeenProvider.overrideWithValue(IntroSeen(store)),
+      ]);
+      addTearDown(container.dispose);
+      await container.read(authProvider.future);
+
+      container.read(introSeenMarkerProvider);
+
+      expect(store.writes, 1);
+    });
+  });
+}
+
+class _FakeStore implements IntroSeenStore {
+  int writes = 0;
+  @override
+  Future<bool> read() async => false;
+  @override
+  Future<void> write() async => writes++;
 }
