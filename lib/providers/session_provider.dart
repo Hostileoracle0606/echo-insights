@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../logic/turn_state.dart' show ConversationTurn;
+import '../logic/opening_choice.dart';
+import '../logic/turn_state.dart' show ConversationTurn, Speaker;
 import '../models/recall_activity.dart';
 import '../models/upsert_activity.dart';
 import 'journal_provider.dart';
@@ -97,4 +98,18 @@ final offTheRecordProvider = Provider<bool>((ref) {
 final hasSavedTurnsProvider = Provider<bool>((ref) {
   ref.watch(journalProvider);
   return ref.watch(journalProvider.notifier).hasSavedTurns;
+});
+
+/// The starters of a first conversation: Lumen has introduced itself, the
+/// floor is the person's, and they have said nothing yet.
+final firstStartersVisibleProvider = Provider<bool>((ref) {
+  ref.watch(journalProvider);
+  final opening = ref.watch(journalProvider.notifier).openingChoice;
+  return opening == OpeningChoice.intro &&
+      ref.watch(sessionStatusProvider) == SessionStatus.live &&
+      !ref.watch(openingInProgressProvider) &&
+      ref.watch(liveUserTextProvider).isEmpty &&
+      !ref
+          .watch(transcriptRowsProvider)
+          .any((row) => row.turn.role == Speaker.user);
 });

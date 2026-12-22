@@ -461,6 +461,10 @@ class JournalNotifier extends Notifier<JournalState> {
       _activeNotebookId == notebookId &&
       sessionIsLive(_status, extracting: _extracting);
   String get lastTranscript => _lastTranscript;
+
+  /// The opening chosen for this session; null when it continues a
+  /// conversation.
+  OpeningChoice? get openingChoice => _openingChoice;
   String get liveUserText => _liveUserText;
   String get liveAgentText => _liveAgentText;
 

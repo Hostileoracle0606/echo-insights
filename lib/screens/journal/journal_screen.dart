@@ -19,6 +19,7 @@ import '../../theme/lumen_text.dart';
 import '../setup/prepare_for_conversation.dart';
 import 'composer.dart';
 import 'entity_note_sheet.dart';
+import 'first_starters.dart';
 import 'graph_canvas.dart';
 import 'graph_drawer.dart';
 import 'journal_top_bar.dart';
@@ -255,6 +256,10 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
   Future<void> _closeComposer() async {
     unawaited(HapticFeedback.lightImpact());
     setState(() => _composing = false);
+    await _resumeVoice();
+  }
+
+  Future<void> _resumeVoice() async {
     final result = await ref.read(journalProvider.notifier).resumeMic();
     if (mounted && !result.succeeded) _showTransitionError(result);
   }
@@ -262,6 +267,17 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
   bool _sendTyped(String text) {
     final sent = ref.read(journalProvider.notifier).sendTypedTurn(text);
     if (sent) unawaited(HapticFeedback.lightImpact());
+    return sent;
+  }
+
+  /// A first-conversation starter: typed for the person, with the mic paused
+  /// as the composer pauses it. One that cannot go gives the mic back.
+  bool _sendStarter(String text) {
+    // A second tap before the screen redraws: something has been said.
+    if (!ref.read(firstStartersVisibleProvider)) return false;
+    unawaited(ref.read(journalProvider.notifier).pauseMic());
+    final sent = _sendTyped(text);
+    if (!sent) unawaited(_resumeVoice());
     return sent;
   }
 
@@ -462,6 +478,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
     final joining = ref.watch(joiningPhaseProvider);
     final offTheRecord = ref.watch(offTheRecordProvider);
     final earlierSaved = ref.watch(hasSavedTurnsProvider);
+    final starters = ref.watch(firstStartersVisibleProvider);
     final turns =
         ref.watch(transcriptRowsProvider).map(_toTurn).toList(growable: false);
     final terms = _termsFor(state.entities);
@@ -509,6 +526,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
                 entrance: _page,
                 liveSpeaker: liveSpeaker,
                 lumenMulling: awaitingReply,
+                footer: starters ? FirstStarters(onSend: _sendStarter) : null,
                 topInset: insets.top + 68 + (offTheRecord ? 64 : 0),
                 // Dock (~108) + its lift + a breath.
                 bottomInset: dockBottom + 108 + 8,
