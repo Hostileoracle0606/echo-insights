@@ -1,6 +1,7 @@
 // LM-50, off the record: end to end through the real JournalNotifier and
 // GeminiLiveClient. Only the socket, the microphone, the speaker, the token
 // source and the backends are fakes, and every backend write is counted.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -25,6 +26,7 @@ import 'package:lumen/models/session_brief.dart';
 import 'package:lumen/models/session_card.dart';
 import 'package:lumen/providers/auth_provider.dart';
 import 'package:lumen/providers/journal_provider.dart';
+import 'package:lumen/providers/leaving_notebooks_provider.dart';
 import 'package:lumen/providers/privacy_screen_provider.dart';
 import 'package:lumen/providers/opening_prep_provider.dart';
 import 'package:lumen/providers/session_provider.dart';
@@ -335,8 +337,14 @@ class _EndingNotebooks implements SupabaseService {
   final deleted = <String>[];
   Object? deleteFails;
 
+  /// While set, ending a notebook waits on it.
+  Completer<void>? holdEnd;
+
   @override
-  Future<void> endNotebook(String notebookId) async => ended.add(notebookId);
+  Future<void> endNotebook(String notebookId) async {
+    await holdEnd?.future;
+    ended.add(notebookId);
+  }
 
   @override
   Future<bool> deleteEmptyNotebook(String notebookId) async {
@@ -1384,6 +1392,56 @@ void main() {
       [for (final row in h.journal.transcriptRows) row.turn.text],
       contains(contains('something private.')),
     );
+  });
+
+  test('an empty off-the-record visit left for the card says nothing was saved',
+      () async {
+    final notebooks = _EndingNotebooks();
+    h = _Harness(supabase: notebooks);
+    await openFreshOffTheRecord(h);
+    userSaysAndLumenReplies(h, 'I told nobody about Atlas.', 'Go on.');
+    await _settle();
+
+    final left = await h.journal.leaveNotebookForCard();
+
+    expect(left.succeeded, isTrue);
+    expect(left.nothingSaved, isTrue);
+    // Over by now: no card screen follows to watch the rest of the leave.
+    expect(notebooks.deleted, [_notebookId]);
+    expect(h.journal.status, SessionStatus.idle);
+    expect(h.container.read(leavingNotebooksProvider).pending(_notebookId),
+        isNull);
+    _expectNoWrites(h);
+  });
+
+  test(
+      'a visit that saved something before going off the record does not wait '
+      'for the leave to finish', () async {
+    final notebooks = _EndingNotebooks()..holdEnd = Completer<void>();
+    h = _Harness(
+      state: JournalState.empty().copyWith(entries: [_entry('Earlier.')]),
+      supabase: notebooks,
+    );
+    await h.journal.enterNotebook(_notebookId);
+    await h.startLive();
+    expect(h.journal.sendTypedTurn('Saved before the switch.'), isTrue);
+    await _waitForCommits(h, 1);
+    h.journal.setOffTheRecord(true);
+
+    NotebookTransitionResult? left;
+    unawaited(h.journal.leaveNotebookForCard().then((result) => left = result));
+    await _settle();
+
+    expect(left?.succeeded, isTrue, reason: 'the card shows at once');
+    expect(left?.nothingSaved, isFalse);
+    expect(notebooks.ended, isEmpty, reason: 'still being ended');
+    final pending =
+        h.container.read(leavingNotebooksProvider).pending(_notebookId);
+    expect(pending, isNotNull);
+
+    notebooks.holdEnd!.complete();
+    await pending;
+    expect(notebooks.ended, [_notebookId]);
   });
 
   test('a failed delete does not stop leaving', () async {

@@ -3518,7 +3518,9 @@ class JournalNotifier extends Notifier<JournalState> {
   /// closed, so the card can show at once. Draining the last writes, marking
   /// the notebook ended and asking for its final card finish in the
   /// background, tracked in [leavingNotebooksProvider]; a failure there is a
-  /// [LeaveIncomplete] the card screen shows and can retry.
+  /// [LeaveIncomplete] the card screen shows and can retry. A visit that has
+  /// saved nothing off the record returns when the leave is over instead, so
+  /// the result can say there is no card (`nothingSaved`).
   Future<NotebookTransitionResult> leaveNotebookForCard() {
     final transportClosed = Completer<NotebookTransitionResult>();
     final finished = Completer<void>();
@@ -3552,7 +3554,8 @@ class JournalNotifier extends Notifier<JournalState> {
   /// Stops realtime input, drains notebook-scoped writes, and then releases
   /// the active notebook identity. Callers may navigate only after success.
   /// [onTransportClosed] runs once the live input is closed, before the
-  /// drain.
+  /// drain; not at all while an off-the-record visit has nothing saved, as
+  /// only the finished leave can tell whether it kept anything.
   Future<NotebookTransitionResult> leaveNotebook({
     void Function(String notebookId)? onTransportClosed,
   }) {
@@ -3592,7 +3595,11 @@ class JournalNotifier extends Notifier<JournalState> {
     if (notebookId != null) ref.read(cardDrafterProvider).stop(notebookId);
     await _closeLiveTransportUnlocked();
     _dispatchTurn(const SessionEnded());
-    if (notebookId != null) onTransportClosed?.call(notebookId);
+    // Turns are only added from here on, so a visit that has saved something
+    // by now is not "nothing saved" after the drain either.
+    if (notebookId != null && !offRecordOnly()) {
+      onTransportClosed?.call(notebookId);
+    }
 
     // Set only once the notebook is really over (ended_at saved).
     String? closedNotebookId;
