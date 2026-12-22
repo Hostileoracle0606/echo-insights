@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lumen/screens/welcome/light.dart';
+import 'package:lumen/screens/welcome/scene_opening.dart';
 import 'package:lumen/screens/welcome/scene_remember.dart';
 import 'package:lumen/screens/welcome/scene_return.dart';
 import 'package:lumen/screens/welcome/welcome_screen.dart';
@@ -462,6 +463,98 @@ void main() {
       await finger.up();
       await tester.pumpAndSettle();
       expect(tester.binding.transientCallbackCount, 0);
+    });
+  });
+
+  group('the light and a scrolled scene', () {
+    const phone = Size(375, 667);
+    const statusBar = 47.0;
+    const barBottom = statusBar + 44;
+
+    /// What the light's own layer puts on the screen.
+    Future<ByteData> lightLayer(WidgetTester tester) async {
+      final layer = tester.renderObject<RenderRepaintBoundary>(find
+          .ancestor(
+            of: find.byWidgetPredicate((w) =>
+                w is CustomPaint &&
+                '${w.painter.runtimeType}' == '_LightPainter'),
+            matching: find.byType(RepaintBoundary),
+          )
+          .first);
+      return (await tester.runAsync(() async {
+        final image = await layer.toImage();
+        final pixels = await image.toByteData();
+        image.dispose();
+        return pixels!;
+      }))!;
+    }
+
+    int alpha(ByteData pixels, double x, double y) =>
+        pixels.getUint8((y.round() * phone.width.round() + x.round()) * 4 + 3);
+
+    bool paintedAbove(ByteData pixels, double y) {
+      for (var i = 0; i < y * phone.width; i++) {
+        if (pixels.getUint8(i * 4 + 3) != 0) return true;
+      }
+      return false;
+    }
+
+    Future<void> open(WidgetTester tester) async {
+      await mount(tester,
+          size: phone,
+          textScale: 2,
+          still: true,
+          padding: const FakeViewPadding(top: statusBar));
+      await tester.pumpAndSettle();
+    }
+
+    /// Scrolls [scene] until the light's centre is [y] down the screen.
+    Future<void> scrollLightTo(
+        WidgetTester tester, Type page, int scene, double y) async {
+      final position = tester
+          .state<ScrollableState>(find.descendant(
+              of: find.byType(page), matching: find.byType(Scrollable)))
+          .position;
+      position.jumpTo(position.pixels + anchor(tester, scene).dy - y);
+      await tester.pump();
+      expect(anchor(tester, scene).dy, closeTo(y, 1),
+          reason: 'the page scrolls that far');
+    }
+
+    testWidgets('it goes under the bar with its scene, not over it',
+        (tester) async {
+      await open(tester);
+      for (final next in [_next, null, _next, _next]) {
+        if (next == null) {
+          await sayIt(tester);
+          continue;
+        }
+        await tester.ensureVisible(find.byKey(next));
+        await tester.pump();
+        await tap(tester, next);
+      }
+      expect(scene(tester), 3);
+
+      // The sun half over the edge: what is above it is cut off.
+      await scrollLightTo(tester, ReturnScene, 3, barBottom);
+      final half = await lightLayer(tester);
+      final x = anchor(tester, 3).dx;
+      expect(alpha(half, x, barBottom + 5), isNot(0));
+      expect(paintedAbove(half, barBottom), isFalse);
+
+      await scrollLightTo(tester, ReturnScene, 3, 30);
+      expect(paintedAbove(await lightLayer(tester), barBottom), isFalse);
+    });
+
+    testWidgets('the opening has no bar: it is cut off at the status bar',
+        (tester) async {
+      await open(tester);
+
+      await scrollLightTo(tester, OpeningScene, 0, statusBar);
+
+      final pixels = await lightLayer(tester);
+      expect(alpha(pixels, anchor(tester, 0).dx, statusBar + 5), isNot(0));
+      expect(paintedAbove(pixels, statusBar), isFalse);
     });
   });
 

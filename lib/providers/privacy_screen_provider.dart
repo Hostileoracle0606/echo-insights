@@ -47,8 +47,11 @@ final privacyScreenSeenProvider =
 /// timeout means no.
 Future<bool> shouldShowPrivacyScreen(WidgetRef ref) async {
   final current = ref.read(privacyScreenSeenProvider);
-  if (current.hasValue) return !current.requireValue;
-  if (current.hasError) return false;
+  // While it reloads for another account it still holds the last one's answer.
+  if (!current.isLoading) {
+    if (current.hasValue) return !current.requireValue;
+    if (current.hasError) return false;
+  }
   try {
     final seen = await ref
         .read(privacyScreenSeenProvider.future)

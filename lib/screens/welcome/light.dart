@@ -85,9 +85,18 @@ class _LightScope extends InheritedWidget {
 /// active [scene]. When the scene changes it glides from wherever it is to
 /// the new anchor; under reduced motion it jumps and never pulses.
 class LightStage extends StatefulWidget {
-  const LightStage({super.key, required this.scene, required this.child});
+  const LightStage({
+    super.key,
+    required this.scene,
+    this.clipTop = 0,
+    required this.child,
+  });
 
   final int scene;
+
+  /// Where the scene's scroll viewport starts: nothing of the light is painted
+  /// above it, so it goes out of sight with what it rests on.
+  final double clipTop;
   final Widget child;
 
   @override
@@ -231,7 +240,7 @@ class LightStageState extends State<LightStage> with TickerProviderStateMixin {
   @visibleForTesting
   Offset get painted => _center;
 
-  void _paint(Canvas canvas) {
+  void _paint(Canvas canvas, Size size) {
     if (_scene == null) return;
     // Layout is done, so this reads where the anchor is in this very frame.
     final c = _center = _currentCenter;
@@ -240,6 +249,7 @@ class LightStageState extends State<LightStage> with TickerProviderStateMixin {
     if (r <= 0) return;
     final colors = context.lumenColors;
     final paint = Paint();
+    canvas.clipRect(Rect.fromLTRB(0, widget.clipTop, size.width, size.height));
 
     if (s.sun > 0) {
       canvas.drawCircle(
@@ -332,7 +342,8 @@ class LightStageState extends State<LightStage> with TickerProviderStateMixin {
                 Positioned.fill(
                   child: IgnorePointer(
                     child: RepaintBoundary(
-                      child: CustomPaint(painter: _LightPainter(this)),
+                      child: CustomPaint(
+                          painter: _LightPainter(this, widget.clipTop)),
                     ),
                   ),
                 ),
@@ -350,14 +361,16 @@ class _Poke extends ChangeNotifier {
 }
 
 class _LightPainter extends CustomPainter {
-  _LightPainter(this.stage) : super(repaint: stage._repaint);
+  _LightPainter(this.stage, this.clipTop) : super(repaint: stage._repaint);
   final LightStageState stage;
+  final double clipTop;
 
   @override
-  void paint(Canvas canvas, Size size) => stage._paint(canvas);
+  void paint(Canvas canvas, Size size) => stage._paint(canvas, size);
 
   @override
-  bool shouldRepaint(_LightPainter old) => stage != old.stage;
+  bool shouldRepaint(_LightPainter old) =>
+      stage != old.stage || clipTop != old.clipTop;
 }
 
 /// Everything about the light but its place. [halo], [sun] and [mic] go from

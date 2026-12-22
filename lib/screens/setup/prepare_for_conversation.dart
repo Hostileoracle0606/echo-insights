@@ -42,8 +42,9 @@ final _guardProvider = Provider<_Guard>((_) => _Guard());
 /// then the microphone, each skipping itself once done. True when everything
 /// is in place; false when the person stopped, a check failed, nobody is
 /// signed in, the account changed on the way, or another call is already at
-/// it. A caller checks it is still mounted before starting. It is never true
-/// while the app lock is shut: it waits for the lock to be lifted.
+/// it. A caller checks it is still mounted before starting. It begins only
+/// once the app lock is open and its shield down, and waits for that again
+/// before it answers true.
 ///
 /// [stillWanted] turns false once the person has gone to another screen: the
 /// run then shows and records nothing more, ends false, and does not stand in
@@ -137,6 +138,10 @@ class _StepsState extends ConsumerState<_Steps> {
 
   Future<bool> _ready() async {
     if (!mounted || _dropped) return false;
+    // Home asks by itself at launch, maybe behind the lock, where nothing may
+    // be shown or recorded as seen.
+    await _lockLifted();
+    if (!mounted || _dropped) return false;
     // Once per account. Nothing is shown (and nothing waits) once it has been
     // seen, or when the profile read failed: privacy copy never blocks the mic.
     if (await shouldShowPrivacyScreen(ref)) {
@@ -165,20 +170,20 @@ class _StepsState extends ConsumerState<_Steps> {
       ));
       if (allowed != true || !mounted) return false;
     }
-    // The lock may have shut during any of the waits above.
+    // The lock or its shield may have closed during any of the waits above.
     await _lockLifted();
     return mounted && !_dropped;
   }
 
-  /// Done once the app lock is open, at once if it already is.
+  /// Done once the app lock is open and its shield down (the app is in front),
+  /// at once if so already.
   Future<void> _lockLifted() async {
     final lifted = Completer<void>();
     final watch = ref.listenManual(
-      appLockProvider.select((lock) => lock.status),
-      (_, status) {
-        if (status == AppLockStatus.unlocked && !lifted.isCompleted) {
-          lifted.complete();
-        }
+      appLockProvider.select(
+          (lock) => lock.status == AppLockStatus.unlocked && !lock.shielded),
+      (_, open) {
+        if (open && !lifted.isCompleted) lifted.complete();
       },
       fireImmediately: true,
     );
@@ -198,8 +203,6 @@ class _StepsState extends ConsumerState<_Steps> {
         ..showSnackBar(const SnackBar(content: Text(keyCheckFailedMessage)));
       return false;
     }
-    // The gate has nothing to show, so nothing of its own to clear.
-    if (status == KeyStatus.ready) return true;
     final ready = await ensureKeysReady(context, ref);
     if (!mounted) return false;
     if (!_dropped) return ready;

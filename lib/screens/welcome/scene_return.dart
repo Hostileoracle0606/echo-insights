@@ -76,7 +76,7 @@ class _ReturnSceneState extends State<ReturnScene>
     _v = v.clamp(0.0, 100.0);
     _prev = from ?? _v;
     _alpha = alpha;
-    final stop = (_v / 100 * _last).round();
+    final stop = IntroState.stopFor(_v / 100);
     if (stop != _stop) {
       _stop = stop;
       unawaited(HapticFeedback.selectionClick());
@@ -141,7 +141,7 @@ class _ReturnSceneState extends State<ReturnScene>
   void _lift(PointerEvent e) {
     if (e.pointer != _finger) return;
     _finger = null;
-    _settleOn((_v / 100 * _last).round());
+    _settleOn(IntroState.stopFor(_v / 100));
   }
 
   /// Screen-reader steps between stops.

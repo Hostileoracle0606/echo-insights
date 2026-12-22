@@ -5,9 +5,25 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lumen/app.dart';
+import 'package:lumen/audio/audio_output.dart';
+import 'package:lumen/audio/pcm_player.dart';
+import 'package:lumen/crypto/lumen_crypto.dart';
 import 'package:lumen/providers/auth_provider.dart';
+import 'package:lumen/providers/journal_provider.dart'
+    show turnJournalServiceProvider;
+import 'package:lumen/providers/opening_prep_provider.dart';
+import 'package:lumen/providers/voice_services_provider.dart';
+import 'package:lumen/providers/key_manager_provider.dart';
+import 'package:lumen/providers/login_notice_provider.dart';
+import 'package:lumen/providers/supabase_provider.dart';
+import 'package:lumen/security/app_lock_provider.dart';
 import 'package:lumen/services/intro_seen_store.dart';
+import 'package:lumen/services/notebook_runtime_service.dart';
+import 'package:lumen/services/turn_journal_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'app_lock_test.dart' show FakeAuthenticator, MemoryStore;
+import 'support/fake_key_backend.dart';
 
 User _user(String id, {Map<String, dynamic>? meta}) => User(
       id: id,
@@ -170,6 +186,108 @@ void main() {
     });
   });
 
+  group('the introduction, through the real router', () {
+    late StreamController<User?> events;
+
+    setUp(() => events = StreamController<User?>());
+    tearDown(() => events.close());
+
+    final routes = [
+      for (final path in ['/dashboard', '/welcome', '/auth/login'])
+        GoRoute(path: path, builder: (_, __) => Text(path)),
+    ];
+
+    /// A launch: auth has not answered yet.
+    Future<ProviderContainer> launch(
+      WidgetTester tester, {
+      required bool seen,
+      String? restored,
+      String? notice,
+    }) async {
+      final container = ProviderContainer(overrides: [
+        authProvider.overrideWith((ref) => events.stream),
+        restoredUserIdProvider.overrideWithValue(restored),
+        introSeenProvider
+            .overrideWithValue(IntroSeen(_FakeStore(), seen: seen)),
+        appRoutesProvider.overrideWithValue(routes),
+      ]);
+      addTearDown(container.dispose);
+      if (notice != null) {
+        container.read(loginNoticeProvider.notifier).show(notice);
+      }
+      await tester.pumpWidget(UncontrolledProviderScope(
+          container: container,
+          child: Consumer(
+              builder: (_, ref, __) => MaterialApp.router(
+                  routerConfig: ref.watch(routerProvider)))));
+      await tester.pumpAndSettle();
+      return container;
+    }
+
+    for (final (name, seen, notice, lands) in [
+      ('a new install', false, null, '/welcome'),
+      ('one that has seen it', true, null, '/auth/login'),
+      ('a deletion notice waiting', false, deletedNotice, '/auth/login'),
+    ]) {
+      testWidgets('signed out, $name: $lands', (tester) async {
+        await launch(tester, seen: seen, notice: notice);
+        events.add(null);
+        await tester.pumpAndSettle();
+        expect(find.text(lands), findsOneWidget);
+      });
+    }
+
+    testWidgets('a returning signed-in person never sees it', (tester) async {
+      await launch(tester, seen: false, restored: 'u1');
+      expect(find.text('/dashboard'), findsOneWidget, reason: 'still loading');
+      expect(find.text('/welcome'), findsNothing);
+
+      events.add(_user('u1'));
+      await tester.pumpAndSettle();
+      expect(find.text('/dashboard'), findsOneWidget);
+    });
+
+    testWidgets(
+        'the app marks a signed-in person, so signing out goes to login',
+        (tester) async {
+      final store = _FakeStore();
+      // The app's own root, with only what reaches outside it replaced.
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          authProvider.overrideWith((ref) => events.stream),
+          restoredUserIdProvider.overrideWithValue(null),
+          introSeenProvider.overrideWithValue(IntroSeen(store)),
+          appRoutesProvider.overrideWithValue(routes),
+          supabaseClientProvider.overrideWithValue(FakeKeyBackend().client),
+          keyManagerProvider.overrideWithValue(FakeKeyManager()),
+          privacyPreferenceStoreProvider.overrideWithValue(MemoryStore()),
+          lockAuthenticatorProvider.overrideWithValue(FakeAuthenticator()),
+          // What a sign-in warms up: the journal never finishes, so nothing
+          // that follows it runs.
+          turnJournalServiceProvider.overrideWithValue(_ColdJournal()),
+          openingPrepProvider.overrideWithValue(_ColdOpening()),
+          audioOutputProvider.overrideWithValue(_NoAudio()),
+          notebookRuntimeServiceProvider.overrideWithValue(_NoRuntime()),
+        ],
+        child: const LumenApp(),
+      ));
+      await tester.pumpAndSettle();
+      events.add(null);
+      await tester.pumpAndSettle();
+      expect(find.text('/welcome'), findsOneWidget);
+      expect(store.writes, 0);
+
+      events.add(_user('u1'));
+      await tester.pumpAndSettle();
+      expect(find.text('/dashboard'), findsOneWidget);
+      expect(store.writes, 1);
+
+      events.add(null);
+      await tester.pumpAndSettle();
+      expect(find.text('/auth/login'), findsOneWidget);
+    });
+  });
+
   group('introSeenMarkerProvider', () {
     test('a signed-in user writes the marker, a null event does not', () async {
       final events = StreamController<User?>();
@@ -205,6 +323,41 @@ void main() {
       expect(store.writes, 1);
     });
   });
+}
+
+class _ColdJournal implements TurnJournalService {
+  @override
+  Future<void> warmUp() => Completer<void>().future;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _ColdOpening implements OpeningPrep {
+  @override
+  Future<void> refresh() async {}
+  @override
+  void clear() {}
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _NoRuntime implements NotebookRuntimeService {
+  @override
+  bool get isConfigured => false;
+  @override
+  Future<LiveSessionOutcome> startUserLiveSession() =>
+      Completer<LiveSessionOutcome>().future;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _NoAudio implements AudioOutput {
+  @override
+  Future<PcmPlayer?> start() async => null;
+  @override
+  Future<void> stop() async {}
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _FakeStore implements IntroSeenStore {

@@ -15,8 +15,8 @@ const firstStarters = [
 class FirstStarters extends StatelessWidget {
   const FirstStarters({super.key, required this.onSend});
 
-  /// Sends the sentence; returns whether it was accepted.
-  final bool Function(String text) onSend;
+  /// Says the sentence for the person.
+  final ValueChanged<String> onSend;
 
   @override
   Widget build(BuildContext context) {

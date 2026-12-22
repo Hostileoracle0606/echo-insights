@@ -208,7 +208,7 @@ void main() {
       await ask(tester, 1);
       await tester.tap(inRow(1, find.text('Remove')));
       await settle(tester);
-      expect(find.text('Brooklyn is removed. Lumen will stop using it.'),
+      expect(find.text('Brooklyn is removed. Lumen will stop using this.'),
           findsOneWidget);
       expect(inRow(0, find.text(state.story.facts[0].fact)), findsOneWidget);
     });
@@ -222,7 +222,7 @@ void main() {
       await tester.tap(inRow(2, find.text('Remove')));
       await settle(tester);
       expect(find.textContaining('Brooklyn is removed'), findsNothing);
-      expect(find.text('Packing is removed. Lumen will stop using it.'),
+      expect(find.text('Packing is removed. Lumen will stop using this.'),
           findsOneWidget);
     });
 
@@ -268,7 +268,7 @@ void main() {
       expect(anchor(tester).look, LightLook.hollow);
       expect(
           find.text("Lumen won't save what you say while this is on. "
-              'Your voice still goes to Google so it can answer.'),
+              'Your voice still goes to Google so Lumen can answer.'),
           findsOneWidget);
       expect(find.text('Lumen is keeping what matters.'), findsNothing);
       // The thumb moved 24 to the right, and the light is on it.
@@ -291,7 +291,7 @@ void main() {
             label: 'Off the record',
             hint: on
                 ? "Lumen won't save what you say while this is on. "
-                    'Your voice still goes to Google so it can answer.'
+                    'Your voice still goes to Google so Lumen can answer.'
                 : 'Lumen is keeping what matters.',
             hasToggledState: true,
             isToggled: on,

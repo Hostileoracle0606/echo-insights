@@ -83,7 +83,7 @@ Today `_privacyGate` in `journal_screen.dart` runs "Who hears you" and then the 
 Three starters appear under Lumen's greeting in the first-ever conversation: "Something from today", "Someone I keep thinking about", "I don't know where to start".
 
 - They show only when the opening was the introduction clip, the session is live, **the greeting has finished**, and the person has said nothing yet.
-- Tapping one pauses the microphone, as the composer does, and sends the sentence as a typed turn. If it cannot be sent, the starters stay and the usual message shows.
+- Tapping one pauses the microphone, as the composer does, and sends the sentence as a typed turn once the pause has taken effect. Then the microphone comes back and Lumen goes on listening. If the sentence cannot be sent, the starters stay, the microphone comes back and a short message says it could not be sent.
 - They go once anything is said, typed or sent.
 - If the app could not tell at sign-in that the account is new, there are no starters. That is acceptable.
 

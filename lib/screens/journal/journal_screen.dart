@@ -270,16 +270,30 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
     return sent;
   }
 
+  /// A starter is waiting for the mic to pause.
+  bool _sendingStarter = false;
+
   /// A first-conversation starter: typed for the person, with the mic paused
-  /// as the composer pauses it. Nothing is left to type, so the mic comes
-  /// straight back, sent or not, and Lumen goes on listening.
-  bool _sendStarter(String text) {
-    // A second tap before the screen redraws: something has been said.
-    if (!ref.read(firstStartersVisibleProvider)) return false;
-    unawaited(ref.read(journalProvider.notifier).pauseMic());
-    final sent = _sendTyped(text);
-    unawaited(_resumeVoice());
-    return sent;
+  /// as the composer pauses it, and sent once the pause has taken effect, so
+  /// Gemini hears the audio end first. Nothing is left to type, so the mic
+  /// comes straight back, sent or not, and Lumen goes on listening.
+  Future<void> _sendStarter(String text) async {
+    if (_sendingStarter || !ref.read(firstStartersVisibleProvider)) return;
+    _sendingStarter = true;
+    final notebook = widget.notebookId;
+    try {
+      await ref.read(journalProvider.notifier).pauseMic();
+      // Gone, or leaving: nothing is said for them.
+      if (!mounted || _leaving || widget.notebookId != notebook) return;
+      if (!_sendTyped(text)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('That could not be sent. Try again.')),
+        );
+      }
+      await _resumeVoice();
+    } finally {
+      _sendingStarter = false;
+    }
   }
 
   void _setView(JournalView view) {

@@ -2,11 +2,13 @@
 // real JournalNotifier and GeminiLiveClient, with only the socket, microphone,
 // speaker and token source faked) and what a tap does (through the real
 // JournalScreen).
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:lumen/audio/audio_output.dart';
 import 'package:lumen/audio/pcm_capture.dart';
 import 'package:lumen/audio/pcm_player.dart';
@@ -36,12 +38,21 @@ import 'support/fake_live_socket.dart';
 const _notebookId = '8e03b8f4-4f20-4df3-8398-d854adc32b14';
 
 class _Mic implements MicCapture {
+  bool recording = false;
+
+  /// While set, stopping (and so the pause) has not finished.
+  Completer<void>? stopping;
+
   @override
   Future<bool> hasPermission() async => true;
   @override
-  Future<void> start(void Function(Uint8List pcm16) onChunk) async {}
+  Future<void> start(void Function(Uint8List pcm16) onChunk) async =>
+      recording = true;
   @override
-  Future<void> stop() async {}
+  Future<void> stop() async {
+    await stopping?.future;
+    recording = false;
+  }
 }
 
 /// A speaker that works, or one that cannot start (so the greeting is over
@@ -126,7 +137,7 @@ class _Harness {
       audioOutputProvider.overrideWithValue(AudioOutput(
         createPlayer: () => PcmPlayer(backend: _Speaker(works: speakerWorks)),
       )),
-      micCaptureFactoryProvider.overrideWithValue(_Mic.new),
+      micCaptureFactoryProvider.overrideWithValue(() => mic),
       liveClientFactoryProvider.overrideWithValue(
         ({required String sessionToken, required String model}) =>
             GeminiLiveClient(
@@ -145,6 +156,7 @@ class _Harness {
   }
 
   final briefs = _Briefs();
+  final mic = _Mic();
   late final ProviderContainer container;
   late final LiveCredentials credentials;
   FakeLiveSocket? socket;
@@ -152,6 +164,13 @@ class _Harness {
   JournalNotifier get journal => container.read(journalProvider.notifier);
   OpeningPrep get prep => container.read(openingPrepProvider);
   bool get visible => container.read(firstStartersVisibleProvider);
+
+  /// What has reached Gemini as realtime input since [from] messages were
+  /// sent, by kind, in order.
+  List<String> realtimeSince(int from) => [
+        for (final message in socket!.sent.skip(from))
+          if (message['realtime_input'] case final Map input) input.keys.single,
+      ];
 
   /// Opens a new notebook and plays the server's setup ack.
   Future<void> open({bool offTheRecord = false}) async {
@@ -199,6 +218,11 @@ class _ScreenJournal extends JournalNotifier {
   List<TranscriptRow> get transcriptRows =>
       [for (final turn in said) (turn: turn, pending: false)];
 
+  void go(SessionStatus next) {
+    current = next;
+    state = state.copyWith();
+  }
+
   @override
   Future<void> pauseMic() async {
     calls.add('pause');
@@ -233,13 +257,53 @@ class _ScreenJournal extends JournalNotifier {
   }
 }
 
+/// Lets the real client and its socket run, then draws.
+Future<void> _run(WidgetTester tester) async {
+  for (var i = 0; i < 2; i++) {
+    await tester
+        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump(const Duration(milliseconds: 500));
+  }
+}
+
+/// The real JournalScreen over the real notifier and Gemini client, in a live
+/// first conversation whose greeting is over.
+Future<_Harness> _pumpLive(WidgetTester tester) async {
+  late _Harness h;
+  await tester.runAsync(() async {
+    h = _Harness();
+    h.prep.markNewAccount();
+    await h.open();
+  });
+  addTearDown(h.dispose);
+  tester.view
+    ..physicalSize = const Size(390, 844)
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final router = GoRouter(routes: [
+    GoRoute(path: '/', builder: (_, __) => const JournalScreen()),
+    GoRoute(
+        path: '/dashboard',
+        builder: (_, __) => const Scaffold(body: Text('home'))),
+  ]);
+  addTearDown(router.dispose);
+  await tester.pumpWidget(UncontrolledProviderScope(
+    container: h.container,
+    child: MaterialApp.router(theme: LumenTheme.light(), routerConfig: router),
+  ));
+  await _run(tester);
+  return h;
+}
+
 Future<_ScreenJournal> _pumpScreen(
   WidgetTester tester, {
   bool accepts = true,
   Size size = const Size(390, 844),
   double textScale = 1,
+  bool still = false,
+  SessionStatus status = SessionStatus.live,
 }) async {
-  final journal = _ScreenJournal(accepts: accepts);
+  final journal = _ScreenJournal(accepts: accepts)..current = status;
   tester.view
     ..physicalSize = size
     ..devicePixelRatio = 1;
@@ -249,8 +313,10 @@ Future<_ScreenJournal> _pumpScreen(
     child: MaterialApp(
       theme: LumenTheme.light(),
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context)
-            .copyWith(textScaler: TextScaler.linear(textScale)),
+        data: MediaQuery.of(context).copyWith(
+          textScaler: TextScaler.linear(textScale),
+          disableAnimations: still,
+        ),
         child: child!,
       ),
       home: const JournalScreen(),
@@ -392,6 +458,67 @@ void main() {
       expect(find.byType(FirstStarters), findsNothing);
     });
 
+    testWidgets(
+        'the sentence reaches Gemini only after the end of the audio, once, '
+        'and the mic comes back', (tester) async {
+      final h = await _pumpLive(tester);
+      h.mic.stopping = Completer();
+      final before = h.socket!.sent.length;
+
+      // Twice before the screen can redraw.
+      await tester.tap(find.text('Something from today'));
+      await tester.tap(find.text('Something from today'), warnIfMissed: false);
+      await _run(tester);
+
+      expect(h.realtimeSince(before), ['audio_stream_end'],
+          reason: 'the pause has not finished');
+
+      h.mic.stopping!.complete();
+      await _run(tester);
+
+      expect(h.realtimeSince(before), ['audio_stream_end', 'text']);
+      expect(h.journal.status, SessionStatus.live);
+      expect(h.mic.recording, isTrue);
+      expect(find.byType(FirstStarters), findsNothing);
+      expect(find.textContaining('could not be sent'), findsNothing);
+    });
+
+    testWidgets('leaving before the pause has finished sends nothing',
+        (tester) async {
+      final h = await _pumpLive(tester);
+      h.mic.stopping = Completer();
+      final before = h.socket!.sent.length;
+      await tester.tap(find.text('Something from today'));
+      await _run(tester);
+
+      await tester.tap(find.bySemanticsLabel('Your notebooks'));
+      await tester.pump();
+      h.mic.stopping!.complete();
+      await _run(tester);
+
+      expect(h.realtimeSince(before), isNot(contains('text')));
+      expect(find.textContaining('could not be sent'), findsNothing);
+    });
+
+    testWidgets('under reduced motion they are there at once', (tester) async {
+      final journal =
+          await _pumpScreen(tester, still: true, status: SessionStatus.paused);
+      expect(find.byType(FirstStarters), findsNothing);
+
+      journal.go(SessionStatus.live);
+      await tester.pump();
+
+      final starters = find.byType(FirstStarters);
+      final atOnce = tester.getRect(starters);
+      final faded = tester
+          .widgetList<Opacity>(
+              find.ancestor(of: starters, matching: find.byType(Opacity)))
+          .where((o) => o.opacity < 1);
+      expect(faded, isEmpty);
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.getRect(starters), atOnce);
+    });
+
     testWidgets('a sentence that cannot be sent leaves them there',
         (tester) async {
       final journal = await _pumpScreen(tester, accepts: false);
@@ -402,6 +529,7 @@ void main() {
       expect(journal.calls, ['pause', 'send Something from today', 'resume']);
       expect(journal.current, SessionStatus.live);
       expect(find.byType(FirstStarters), findsOneWidget);
+      expect(find.text('That could not be sent. Try again.'), findsOneWidget);
     });
 
     testWidgets('each is a button with a 44 pt target', (tester) async {
@@ -420,6 +548,8 @@ void main() {
     testWidgets('all reachable on a small phone at 200% text', (tester) async {
       final errors = <FlutterErrorDetails>[];
       final report = FlutterError.onError;
+      // Put back even if the screen throws on the way up.
+      addTearDown(() => FlutterError.onError = report);
       FlutterError.onError = errors.add;
       await _pumpScreen(tester, size: const Size(375, 667), textScale: 2);
       FlutterError.onError = report;

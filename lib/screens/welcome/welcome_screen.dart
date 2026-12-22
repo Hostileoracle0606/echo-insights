@@ -101,6 +101,10 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
       child: Scaffold(
         body: LightStage(
           scene: _scene,
+          // Each scene's page starts here: the opening has no bar.
+          clipTop: _scene == 0
+              ? MediaQuery.paddingOf(context).top
+              : introBarBottom(context),
           child: Stack(
             fit: StackFit.expand,
             children: [

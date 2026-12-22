@@ -126,7 +126,7 @@ class _ForgetSceneState extends State<ForgetScene> {
                           TextSpan(
                               text: told.person
                                   ? " Lumen won't bring them up again."
-                                  : ' Lumen will stop using it.'),
+                                  : ' Lumen will stop using this.'),
                         ],
                       ),
                       style: introText(context, size: 14),
@@ -431,7 +431,7 @@ class _OffTheRecord extends StatelessWidget {
     final still = MediaQuery.disableAnimationsOf(context);
     final line = on
         ? "Lumen won't save what you say while this is on. "
-            'Your voice still goes to Google so it can answer.'
+            'Your voice still goes to Google so Lumen can answer.'
         : 'Lumen is keeping what matters.';
     return Semantics(
       toggled: on,

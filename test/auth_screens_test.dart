@@ -30,6 +30,14 @@ class _Accounts implements SupabaseService {
   Object? error;
   Completer<void>? gate;
   final signUps = <(String, String)>[];
+  final signIns = <(String, String)>[];
+
+  @override
+  Future<void> signInWithEmail(String email, String password) async {
+    signIns.add((email, password));
+    await gate?.future;
+    if (error != null) throw error!;
+  }
 
   @override
   Future<bool> signUpWithEmail(String email, String password) async {
@@ -243,6 +251,75 @@ void main() {
 
       expect(find.byKey(const Key('loginNotice')), findsOneWidget);
       expect(find.text(deletedNotice), findsOneWidget);
+    });
+
+    const button = Key('loginSubmit');
+
+    Future<void> submit(WidgetTester tester) async {
+      await tester.ensureVisible(find.byKey(button));
+      await tester.pump();
+      await tester.tap(find.byKey(button));
+      await tester.pump();
+    }
+
+    Future<void> fillAndSubmit(WidgetTester tester) async {
+      await tester.enterText(
+          find.widgetWithText(TextField, 'Email'), ' ada@example.com ');
+      await tester.enterText(
+          find.widgetWithText(TextField, 'Password'), 'test-pass-1');
+      await submit(tester);
+    }
+
+    testWidgets('Sign in sends the address, trimmed, and the password',
+        (tester) async {
+      await mount(tester, '/auth/login');
+
+      await fillAndSubmit(tester);
+      await _settle(tester);
+
+      expect(accounts.signIns, [('ada@example.com', 'test-pass-1')]);
+      expect(find.textContaining('Bad state'), findsNothing);
+    });
+
+    testWidgets('a failed sign-in says so and can be tried again',
+        (tester) async {
+      accounts.error = StateError('wrong password');
+      await mount(tester, '/auth/login');
+
+      await fillAndSubmit(tester);
+      await _settle(tester);
+
+      expect(find.textContaining('wrong password'), findsOneWidget);
+      expect(find.text(' ada@example.com '), findsOneWidget);
+
+      accounts.error = null;
+      await submit(tester);
+      await _settle(tester);
+
+      expect(accounts.signIns, hasLength(2));
+      expect(find.textContaining('wrong password'), findsNothing);
+    });
+
+    testWidgets('while signing in it is busy, and nothing is sent twice',
+        (tester) async {
+      accounts.gate = Completer();
+      await mount(tester, '/auth/login');
+
+      await fillAndSubmit(tester);
+
+      final spinner = find.descendant(
+          of: find.byKey(button),
+          matching: find.byType(CircularProgressIndicator));
+      expect(spinner, findsOneWidget);
+
+      await tester.tap(find.byKey(button));
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(accounts.signIns, hasLength(1));
+
+      accounts.gate!.complete();
+      await _settle(tester);
+      expect(spinner, findsNothing);
     });
   });
 

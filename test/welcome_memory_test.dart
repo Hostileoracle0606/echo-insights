@@ -448,6 +448,11 @@ void main() {
         expect(find.text(s), findsOneWidget);
       }
       expect(find.text('And if I want it gone?'), findsOneWidget);
+      // One of the design's promises, awaiting the owner's approval.
+      expect(
+          find.text('When you open a new conversation, Lumen can pick up where '
+              'you left off. It never messages you in between.'),
+          findsOneWidget);
       expect(haptics, isEmpty);
     });
 

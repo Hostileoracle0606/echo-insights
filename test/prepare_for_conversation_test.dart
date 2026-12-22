@@ -43,8 +43,17 @@ class _Seen extends PrivacyScreenSeen {
   /// While set, the profile read is still on its way.
   Completer<bool>? read;
 
+  /// While set, the answer is the signed-in account's own (a missing one: the
+  /// read fails), read again for each account as the real notifier does.
+  Map<String, bool>? byAccount;
+
   @override
-  Future<bool> build() async => read?.future ?? seen;
+  Future<bool> build() async {
+    final answers = byAccount;
+    if (answers == null) return read?.future ?? seen;
+    final account = ref.watch(authProvider).valueOrNull?.id;
+    return answers[account] ?? (throw StateError('profile read failed'));
+  }
 
   @override
   Future<void> markSeen() async {
@@ -280,6 +289,29 @@ Future<void> _comeBackLocked(WidgetTester t, _Harness h) async {
   expect(find.byKey(const Key('lockScreen')), findsOneWidget);
 }
 
+/// Launches behind the app lock, with Face ID cancelled: it stays shut until
+/// [_unlock]. Needs a gated harness.
+Future<void> _launchLocked(WidgetTester t, _Harness h) async {
+  h.lockStore.values[lockEnabledKey] = true;
+  h.authenticator.passes = false;
+  await h.start(t);
+  await _settle(t);
+  expect(find.byKey(const Key('lockScreen')), findsOneWidget);
+}
+
+/// Asks as the home screen does, by itself: behind the lock no tap arrives.
+Future<void> _callBehindLock(WidgetTester t) async {
+  t
+      .widget<TextButton>(find.byKey(const Key('go'), skipOffstage: false))
+      .onPressed!();
+  await _settle(t);
+}
+
+Future<void> _unlock(WidgetTester t, _Harness h) async {
+  h.authenticator.passes = true;
+  await _tap(t, find.byKey(const Key('unlockButton')));
+}
+
 /// Writes the words down and types back the ones asked for.
 Future<void> _finishKeySetup(WidgetTester t) async {
   await _tap(t, find.byKey(const Key('explainContinue')));
@@ -328,6 +360,10 @@ void main() {
     await _finishKeySetup(t);
     expect(find.byType(RecoverySetupScreen), findsNothing);
     expect(find.text(_listens), findsOneWidget);
+    expect(
+        find.text('Only during a conversation, and you can pause the '
+            'microphone at any time.'),
+        findsOneWidget);
     expect(h.mic.asked, 0, reason: 'the screen explains before it asks');
     expect(h.results, isEmpty);
 
@@ -691,6 +727,115 @@ void main() {
       h.authenticator.passes = true;
       await _tap(t, find.byKey(const Key('unlockButton')));
       expect(h.results, [ready]);
+    });
+  }
+
+  testWidgets(
+      'behind the app lock, who hears you is neither shown nor recorded until '
+      'it is lifted', (t) async {
+    final h = _Harness()..gated = true;
+    await _launchLocked(t, h);
+    await _callBehindLock(t);
+    expect(find.byType(WhoHearsYouScreen, skipOffstage: false), findsNothing);
+    expect(h.seen.marked, 0);
+    expect(h.results, isEmpty);
+
+    await _unlock(t, h);
+    expect(find.byType(WhoHearsYouScreen), findsOneWidget);
+    expect(h.seen.marked, 1);
+  });
+
+  testWidgets('another account by the time the lock is lifted: nothing shows',
+      (t) async {
+    final h = _Harness()..gated = true;
+    await _launchLocked(t, h);
+    await _callBehindLock(t);
+    await h.switchTo(t, _user(_otherUserId));
+    await _unlock(t, h);
+    expect(h.results, [false]);
+    expect(find.byType(WhoHearsYouScreen), findsNothing);
+    expect(h.seen.marked, 0);
+  });
+
+  testWidgets(
+      'screens gone while waiting for the lock: the run is over, and the next '
+      'call works', (t) async {
+    final h = _Harness()..gated = true;
+    await _launchLocked(t, h);
+    await _callBehindLock(t);
+    expect(h.results, isEmpty);
+
+    await t.pumpWidget(h.app(key: const ValueKey('second')));
+    await _settle(t);
+    expect(h.results, [false]);
+    expect(h.errors, isEmpty);
+
+    await _unlock(t, h);
+    await _call(t);
+    expect(find.byType(WhoHearsYouScreen), findsOneWidget);
+  });
+
+  testWidgets(
+      'the key status answers with the app in the background: nothing goes on '
+      'until it is back', (t) async {
+    final status = Completer<KeyStatus>();
+    final h = _Harness()
+      ..seen.seen = true
+      ..gated = true
+      ..mic.permission = 'granted';
+    h.lockStore.values[lockEnabledKey] = true;
+    await h.start(t,
+        widget: h.app(overrides: [
+          keyStatusProvider.overrideWith(() => _Status(() => status.future)),
+        ]));
+    await _settle(t);
+    await _call(t);
+
+    // Gone for a moment, too short to lock: only the shield is up.
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      t.binding.handleAppLifecycleStateChanged(state);
+    }
+    status.complete(KeyStatus.ready);
+    await _settle(t);
+    expect(h.results, isEmpty, reason: 'no conversation in the background');
+
+    for (final state in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      t.binding.handleAppLifecycleStateChanged(state);
+    }
+    await _settle(t);
+    expect(find.byKey(const Key('lockScreen')), findsNothing);
+    expect(h.results, [true]);
+  });
+
+  for (final (first, answer) in [
+    ('had seen it', true),
+    ('could not be read', null),
+  ]) {
+    testWidgets(
+        'a second account in the same launch, after one that $first: who hears '
+        'you comes before the key step', (t) async {
+      final h = _Harness()
+        ..mic.permission = 'granted'
+        ..seen.byAccount = {
+          if (answer != null) fakeUserId: answer,
+          _otherUserId: false,
+        };
+      await h.start(t);
+      await _call(t);
+      await _tap(t, find.byKey(const Key('explainBack')));
+
+      await h.switchTo(t, _user(_otherUserId));
+      await _call(t);
+      expect(find.byType(WhoHearsYouScreen), findsOneWidget);
+      expect(find.byType(RecoverySetupScreen), findsNothing);
     });
   }
 
