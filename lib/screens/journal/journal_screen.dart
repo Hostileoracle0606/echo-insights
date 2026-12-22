@@ -271,13 +271,14 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
   }
 
   /// A first-conversation starter: typed for the person, with the mic paused
-  /// as the composer pauses it. One that cannot go gives the mic back.
+  /// as the composer pauses it. Nothing is left to type, so the mic comes
+  /// straight back, sent or not, and Lumen goes on listening.
   bool _sendStarter(String text) {
     // A second tap before the screen redraws: something has been said.
     if (!ref.read(firstStartersVisibleProvider)) return false;
     unawaited(ref.read(journalProvider.notifier).pauseMic());
     final sent = _sendTyped(text);
-    if (!sent) unawaited(_resumeVoice());
+    unawaited(_resumeVoice());
     return sent;
   }
 

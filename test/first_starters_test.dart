@@ -373,7 +373,7 @@ void main() {
   });
 
   group('on the journal screen', () {
-    testWidgets('a tap pauses the mic and sends that sentence, once',
+    testWidgets('a tap sends that sentence once and gives the mic back',
         (tester) async {
       final journal = await _pumpScreen(tester);
       for (final starter in firstStarters) {
@@ -386,7 +386,9 @@ void main() {
           warnIfMissed: false);
       await tester.pump(const Duration(seconds: 1));
 
-      expect(journal.calls, ['pause', "send I don't know where to start"]);
+      expect(journal.calls,
+          ['pause', "send I don't know where to start", 'resume']);
+      expect(journal.current, SessionStatus.live);
       expect(find.byType(FirstStarters), findsNothing);
     });
 
