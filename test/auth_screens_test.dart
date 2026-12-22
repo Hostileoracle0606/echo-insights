@@ -18,8 +18,14 @@ import 'package:lumen/screens/welcome/light.dart';
 import 'package:lumen/services/account_auth_service.dart';
 import 'package:lumen/services/session_brief_service.dart';
 import 'package:lumen/services/supabase_service.dart';
+import 'package:lumen/theme/lumen_colors.dart';
 import 'package:lumen/theme/lumen_theme.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show AuthResponse;
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show
+        AuthApiException,
+        AuthResponse,
+        AuthRetryableFetchException,
+        AuthUnknownException;
 
 import 'support/fake_auth_gateway.dart';
 import 'support/pseudonyms.dart';
@@ -145,6 +151,8 @@ void main() {
       expect(find.byKey(_apple), findsOneWidget);
       expect(find.text('Use my email'), findsOneWidget);
       expect(find.text('I already have an account'), findsOneWidget);
+      // Apple's button also signs returning people in.
+      expect(find.text('Continue with Apple'), findsOneWidget);
       expect(find.textContaining('Google'), findsNothing);
       expect(find.text('or'), findsNothing);
       for (final target in [
@@ -236,6 +244,21 @@ void main() {
       }
     });
 
+    testWidgets('scrolled, the light stays below the status bar',
+        (tester) async {
+      tester.view.padding = const FakeViewPadding(top: 20);
+      await mount(tester, '/auth/start',
+          size: const Size(375, 667), textScale: 2, still: true);
+
+      expect(
+          find.byWidgetPredicate((w) =>
+              w is CustomPaint &&
+              '${w.painter.runtimeType}' == '_LightPainter'),
+          paints
+            ..clipRect(rect: const Rect.fromLTRB(0, 20, 375, 667))
+            ..circle(color: LumenColors.light.amber));
+    });
+
     testWidgets('under reduced motion nothing moves', (tester) async {
       await mount(tester, '/auth/start', still: true);
 
@@ -283,13 +306,15 @@ void main() {
 
     testWidgets('a failed sign-in says so and can be tried again',
         (tester) async {
-      accounts.error = StateError('wrong password');
+      accounts.error = const AuthApiException('Invalid login credentials',
+          statusCode: '400', code: 'invalid_credentials');
       await mount(tester, '/auth/login');
 
       await fillAndSubmit(tester);
       await _settle(tester);
 
-      expect(find.textContaining('wrong password'), findsOneWidget);
+      expect(find.text('Invalid login credentials'), findsOneWidget);
+      expect(find.textContaining('statusCode'), findsNothing);
       expect(find.text(' ada@example.com '), findsOneWidget);
 
       accounts.error = null;
@@ -297,8 +322,43 @@ void main() {
       await _settle(tester);
 
       expect(accounts.signIns, hasLength(2));
-      expect(find.textContaining('wrong password'), findsNothing);
+      expect(find.text('Invalid login credentials'), findsNothing);
     });
+
+    // What is not written for a person to read never reaches them.
+    for (final (what, error, shown) in <(String, Object, String)>[
+      (
+        'no connection',
+        AuthRetryableFetchException(
+            message: 'ClientException, uri=https://ref.supabase.co/auth'),
+        "Couldn't reach Lumen. Check your connection and try again.",
+      ),
+      (
+        'an answer that makes no sense',
+        AuthUnknownException(
+            message: 'Received an empty response with status code 500',
+            originalError: 'body'),
+        'Could not sign in. Try again.',
+      ),
+      (
+        'anything else',
+        StateError('token abc'),
+        'Could not sign in. Try again.',
+      ),
+    ]) {
+      testWidgets('$what: a plain message', (tester) async {
+        accounts.error = error;
+        await mount(tester, '/auth/login');
+
+        await fillAndSubmit(tester);
+        await _settle(tester);
+
+        expect(find.text(shown), findsOneWidget);
+        expect(find.textContaining('Exception'), findsNothing);
+        expect(find.textContaining('supabase'), findsNothing);
+        expect(find.textContaining('token abc'), findsNothing);
+      });
+    }
 
     testWidgets('while signing in it is busy, and nothing is sent twice',
         (tester) async {
@@ -312,6 +372,15 @@ void main() {
           matching: find.byType(CircularProgressIndicator));
       expect(spinner, findsOneWidget);
 
+      final handle = tester.ensureSemantics();
+      expect(
+          tester.getSemantics(find.byKey(button)),
+          matchesSemantics(
+            label: 'Sign in, working',
+            isButton: true,
+            hasEnabledState: true,
+          ));
+      handle.dispose();
       await tester.tap(find.byKey(button));
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pump();
@@ -374,17 +443,32 @@ void main() {
     });
 
     testWidgets('an error keeps the form and what was typed', (tester) async {
-      accounts.error = StateError('that address is taken');
+      accounts.error =
+          const AuthApiException('User already registered', statusCode: '422');
       await mount(tester, '/auth/signup');
 
       await fill(tester);
       await submit(tester);
       await _settle(tester);
 
-      expect(find.textContaining('that address is taken'), findsOneWidget);
+      expect(find.text('User already registered'), findsOneWidget);
       expect(find.text(' ada@example.com '), findsOneWidget);
       expect(prep.knownNewAccount, isFalse);
       expect(find.text('Check your email, then sign in'), findsNothing);
+    });
+
+    testWidgets('an unexpected failure says only that it failed',
+        (tester) async {
+      accounts.error = StateError('token abc');
+      await mount(tester, '/auth/signup');
+
+      await fill(tester);
+      await submit(tester);
+      await _settle(tester);
+
+      expect(find.text('Could not create your account. Try again.'),
+          findsOneWidget);
+      expect(find.textContaining('token abc'), findsNothing);
     });
 
     testWidgets('a sign-up already running is not sent again', (tester) async {

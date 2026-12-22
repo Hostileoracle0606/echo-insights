@@ -16,11 +16,15 @@ class SocialSignInButtons extends ConsumerStatefulWidget {
     super.key,
     required this.signup,
     this.divider = true,
+    this.appleLabel,
     bool? passkeys,
   }) : _passkeys = passkeys;
 
   /// Signup says "Sign up with Apple"; login says "Sign in with Apple".
   final bool signup;
+
+  /// Said instead, on a screen that serves new and returning people alike.
+  final String? appleLabel;
   final bool? _passkeys;
 
   /// The "or" rule under the buttons, for screens with a form below.
@@ -78,7 +82,8 @@ class _SocialSignInButtonsState extends ConsumerState<SocialSignInButtons> {
           child: MediaQuery.withNoTextScaling(
             child: SignInWithAppleButton(
               key: const Key('appleSignInButton'),
-              text: widget.signup ? 'Sign up with Apple' : 'Sign in with Apple',
+              text: widget.appleLabel ??
+                  (widget.signup ? 'Sign up with Apple' : 'Sign in with Apple'),
               style: dark
                   ? SignInWithAppleButtonStyle.white
                   : SignInWithAppleButtonStyle.black,

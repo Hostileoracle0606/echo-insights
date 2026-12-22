@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
 import '../../logic/intro_stories.dart';
@@ -38,6 +39,22 @@ class _ForgetSceneState extends State<ForgetScene> {
     widget.state.restore();
     super.dispose();
   }
+
+  /// The cross goes as the question comes, so VoiceOver is told what changed.
+  void _ask(int i) {
+    setState(() => _asking = i);
+    final fact = widget.state.story.facts[i];
+    _announce('${fact.name}. ${_consequence(fact.type == EntityType.person)}');
+  }
+
+  void _toggleOff() {
+    setState(() => _off = !_off);
+    // iOS speaks a switch as on or off and drops its value.
+    _announce(_offLine(_off));
+  }
+
+  void _announce(String message) => unawaited(SemanticsService.sendAnnouncement(
+      View.of(context), message, Directionality.of(context)));
 
   void _forget(int i) {
     unawaited(HapticFeedback.lightImpact());
@@ -78,10 +95,17 @@ class _ForgetSceneState extends State<ForgetScene> {
         ),
         Rise(
           order: 2,
-          child: Container(
+          child: AnimatedContainer(
             key: const Key('keepList'),
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 500),
+            curve: introEase,
             margin: EdgeInsets.only(top: short ? 13 : 20),
-            padding: const EdgeInsets.fromLTRB(16, 5, 5, 5),
+            // With every row gone, the padding would be left as a grey bar.
+            padding: removed.length == facts.length
+                ? EdgeInsets.zero
+                : const EdgeInsets.fromLTRB(16, 5, 5, 5),
             decoration: BoxDecoration(
               color: colors.muted,
               borderRadius: BorderRadius.circular(18),
@@ -97,7 +121,7 @@ class _ForgetSceneState extends State<ForgetScene> {
                     person: fact.type == EntityType.person,
                     gone: removed.contains(i),
                     asking: _asking == i,
-                    onAsk: () => setState(() => _asking = i),
+                    onAsk: () => _ask(i),
                     onKeep: () => setState(() => _asking = null),
                     onForget: () => _forget(i),
                   ),
@@ -138,7 +162,7 @@ class _ForgetSceneState extends State<ForgetScene> {
           order: 3,
           child: _OffTheRecord(
             on: _off,
-            onToggle: () => setState(() => _off = !_off),
+            onToggle: _toggleOff,
           ),
         ),
         Rise(
@@ -175,6 +199,10 @@ class _ForgetSceneState extends State<ForgetScene> {
   }
 }
 
+/// What removing a memory does.
+String _consequence(bool person) =>
+    person ? "Lumen won't bring them up again." : 'Lumen will stop using this.';
+
 /// One memory: its colour, name and fact, then the cross; asked, Keep and
 /// Forget (Remove for things). A removed row folds away and blurs out.
 class _KeepRow extends StatelessWidget {
@@ -207,11 +235,7 @@ class _KeepRow extends StatelessWidget {
     final short = isShortPhone(context);
     final still = MediaQuery.disableAnimationsOf(context);
     final big = MediaQuery.textScalerOf(context).scale(10) > 13;
-    final line = asking
-        ? (person
-            ? "Lumen won't bring them up again."
-            : 'Lumen will stop using this.')
-        : fact;
+    final line = asking ? _consequence(person) : fact;
 
     final text = Semantics(
       label: '$name. $line',
@@ -245,6 +269,7 @@ class _KeepRow extends StatelessWidget {
             button: true,
             label: 'Remove $name',
             excludeSemantics: true,
+            onTap: onAsk,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: onAsk,
@@ -417,6 +442,12 @@ class _Cross extends CustomPainter {
   bool shouldRepaint(_Cross old) => color != old.color;
 }
 
+/// What Off the record is doing.
+String _offLine(bool on) => on
+    ? "Lumen won't save what you say while this is on. "
+        'Your voice still goes to Google so Lumen can answer.'
+    : 'Lumen is keeping what matters.';
+
 /// The switch. Its thumb is the light, which turns hollow when it is on.
 class _OffTheRecord extends StatelessWidget {
   const _OffTheRecord({required this.on, required this.onToggle});
@@ -429,14 +460,12 @@ class _OffTheRecord extends StatelessWidget {
     final colors = context.lumenColors;
     final short = isShortPhone(context);
     final still = MediaQuery.disableAnimationsOf(context);
-    final line = on
-        ? "Lumen won't save what you say while this is on. "
-            'Your voice still goes to Google so Lumen can answer.'
-        : 'Lumen is keeping what matters.';
+    final line = _offLine(on);
     return Semantics(
+      enabled: true,
       toggled: on,
       label: 'Off the record',
-      hint: line,
+      value: line,
       excludeSemantics: true,
       onTap: onToggle,
       child: GestureDetector(

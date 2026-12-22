@@ -10,6 +10,21 @@ const _files = [
   'lib/screens/privacy/who_hears_you_screen.dart',
   'src/routes/security.tsx',
   'src/routes/privacy.tsx',
+  // The first run: the introduction, the account screens, setup and the key.
+  'lib/logic/intro_stories.dart',
+  'lib/screens/welcome/welcome_screen.dart',
+  'lib/screens/welcome/scene_opening.dart',
+  'lib/screens/welcome/scene_talk.dart',
+  'lib/screens/welcome/scene_remember.dart',
+  'lib/screens/welcome/scene_return.dart',
+  'lib/screens/welcome/scene_forget.dart',
+  'lib/screens/auth/start_screen.dart',
+  'lib/screens/auth/signup_screen.dart',
+  'lib/screens/auth/login_screen.dart',
+  'lib/screens/setup/key_explanation.dart',
+  'lib/screens/setup/microphone_screen.dart',
+  'lib/screens/journal/first_starters.dart',
+  'lib/crypto_ui/recovery_copy.dart',
 ];
 
 const _banned = [
@@ -24,10 +39,14 @@ const _banned = [
 void main() {
   for (final path in _files) {
     test('$path has no banned phrase', () {
-      // Normalise curly quotes so "can’t read" can't slip past.
-      final text = File(
-        path,
-      ).readAsStringSync().toLowerCase().replaceAll('’', "'");
+      // Normalise curly and escaped quotes, and join a sentence written over
+      // two Dart strings, so "can’t read" can't slip past.
+      final text = File(path)
+          .readAsStringSync()
+          .toLowerCase()
+          .replaceAll('’', "'")
+          .replaceAll(r"\'", "'")
+          .replaceAll(RegExp(r"""['"]\s*\n\s*['"]"""), '');
       for (final phrase in _banned) {
         final offending =
             text.split('\n').where((l) => l.contains(phrase)).toList();

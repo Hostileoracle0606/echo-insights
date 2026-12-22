@@ -6,6 +6,7 @@ import '../../providers/login_notice_provider.dart';
 import '../../providers/supabase_provider.dart';
 import '../../theme/lumen_colors.dart';
 import '../welcome/scene_parts.dart';
+import 'auth_error.dart';
 import 'social_sign_in.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -38,7 +39,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       final service = ref.read(supabaseServiceProvider);
       await service.signInWithEmail(_email.text.trim(), _password.text);
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) {
+        setState(() =>
+            _error = authErrorMessage(error, 'Could not sign in. Try again.'));
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }

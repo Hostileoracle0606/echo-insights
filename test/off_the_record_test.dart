@@ -337,6 +337,9 @@ class _EndingNotebooks implements SupabaseService {
   final deleted = <String>[];
   Object? deleteFails;
 
+  /// While set, the removal waits on it.
+  Completer<bool>? holdDelete;
+
   /// While set, ending a notebook waits on it.
   Completer<void>? holdEnd;
 
@@ -349,6 +352,7 @@ class _EndingNotebooks implements SupabaseService {
   @override
   Future<bool> deleteEmptyNotebook(String notebookId) async {
     deleted.add(notebookId);
+    if (holdDelete != null) return holdDelete!.future;
     final failure = deleteFails;
     if (failure != null) throw failure;
     return true;
@@ -1451,6 +1455,22 @@ void main() {
 
     final left = await h.journal.leaveNotebook();
 
+    expect(left.succeeded, isTrue);
+    expect(left.nothingSaved, isTrue);
+    expect(notebooks.deleted, [_notebookId]);
+  });
+
+  test('a delete that never answers is given five seconds, then left',
+      () async {
+    final notebooks = _EndingNotebooks()..holdDelete = Completer();
+    h = _Harness(supabase: notebooks);
+    await openFreshOffTheRecord(h);
+
+    final watch = Stopwatch()..start();
+    final left =
+        await h.journal.leaveNotebook().timeout(const Duration(seconds: 8));
+
+    expect(watch.elapsed, greaterThan(const Duration(seconds: 4)));
     expect(left.succeeded, isTrue);
     expect(left.nothingSaved, isTrue);
     expect(notebooks.deleted, [_notebookId]);

@@ -117,6 +117,8 @@ class _MicrophoneScreenState extends ConsumerState<MicrophoneScreen>
     return Scaffold(
       body: LightStage(
         scene: 0,
+        // Scrolled, the light goes out of sight above the safe area.
+        clipTop: MediaQuery.paddingOf(context).top,
         child: SceneEntrance(
           entrance: _enter,
           child: ScenePage(

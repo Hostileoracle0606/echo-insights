@@ -400,7 +400,7 @@ class IntroButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Pressable(
-        onPressed: busy ? () {} : onPressed,
+        onPressed: busy ? null : onPressed,
         child: Container(
           constraints: const BoxConstraints(minHeight: 58),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
@@ -463,7 +463,9 @@ class Pressable extends StatefulWidget {
     required this.child,
     this.selected,
   });
-  final VoidCallback onPressed;
+
+  /// Null while it cannot be pressed.
+  final VoidCallback? onPressed;
   final Widget child;
 
   /// For a choice among several: whether this one is picked.
@@ -480,13 +482,14 @@ class _PressableState extends State<Pressable> {
   @override
   Widget build(BuildContext context) => Semantics(
         button: true,
+        enabled: widget.onPressed == null ? false : null,
         selected: widget.selected,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: widget.onPressed,
-          onTapDown: (_) => _press(true),
-          onTapUp: (_) => _press(false),
-          onTapCancel: () => _press(false),
+          onTapDown: widget.onPressed == null ? null : (_) => _press(true),
+          onTapUp: widget.onPressed == null ? null : (_) => _press(false),
+          onTapCancel: widget.onPressed == null ? null : () => _press(false),
           child: AnimatedScale(
             scale: _down ? .975 : 1,
             duration: MediaQuery.disableAnimationsOf(context)

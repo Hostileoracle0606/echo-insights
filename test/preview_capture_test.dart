@@ -37,10 +37,23 @@ import 'package:lumen/services/memory_control_service.dart';
 import 'package:lumen/services/notebook_commit_service.dart';
 import 'package:lumen/services/session_card_service.dart';
 import 'package:lumen/theme/lumen_theme.dart';
+import 'package:lumen/crypto/lumen_crypto.dart' show FakeKeyManager;
+import 'package:lumen/crypto_ui/recovery_setup_controller.dart';
+import 'package:lumen/crypto_ui/recovery_setup_screen.dart';
+import 'package:lumen/screens/auth/login_screen.dart';
+import 'package:lumen/screens/auth/signup_screen.dart';
+import 'package:lumen/screens/auth/start_screen.dart';
+import 'package:lumen/screens/journal/first_starters.dart';
+import 'package:lumen/screens/privacy/who_hears_you_screen.dart';
+import 'package:lumen/screens/setup/microphone_screen.dart';
+import 'package:lumen/screens/welcome/welcome_screen.dart';
+import 'package:lumen/security/app_lock_provider.dart';
 import 'package:lumen/widgets/context_tile.dart';
 import 'package:lumen/widgets/graph_legend.dart';
 import 'package:lumen/widgets/mode_header.dart';
 import 'package:lumen/widgets/result_card.dart';
+
+import 'app_lock_test.dart' show FakeAuthenticator, MemoryStore;
 
 Future<void> _loadFont(String family, String path) async {
   final bytes = await File(path).readAsBytes();
@@ -343,10 +356,50 @@ Widget _cardSlot(Widget child) => Padding(
       child: Align(alignment: Alignment.topCenter, child: child),
     );
 
+// The first run at iPhone 17 size, status bar and home indicator included.
+Future<void> _phone(WidgetTester tester, GlobalKey key, Widget home) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = const Size(402, 874);
+  const insets = FakeViewPadding(top: 62, bottom: 34);
+  tester.view.padding = insets;
+  tester.view.viewPadding = insets;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(RepaintBoundary(
+    key: key,
+    child: ProviderScope(
+      overrides: [
+        privacyPreferenceStoreProvider.overrideWithValue(MemoryStore()),
+        lockAuthenticatorProvider.overrideWithValue(FakeAuthenticator()),
+      ],
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: LumenTheme.light(),
+        home: home,
+      ),
+    ),
+  ));
+  await _pass(tester);
+}
+
+/// Lights ring for ever, so time is stepped rather than settled.
+Future<void> _pass(WidgetTester tester, [int seconds = 3]) async {
+  for (var i = 0; i < seconds * 20; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+Future<void> _tapOn(WidgetTester tester, Finder target,
+    [int seconds = 3]) async {
+  await tester.tap(target);
+  await _pass(tester, seconds);
+}
+
 void main() {
   setUpAll(() async {
     await _loadFont('Inter', 'assets/fonts/Inter.ttf');
     await _loadFont('Fraunces', 'assets/fonts/Fraunces.ttf');
+    // Apple's sign-in button names the system font, which tests do not have.
+    await _loadFont('.SF Pro Text', 'assets/fonts/Inter.ttf');
     // Material icon glyphs (otherwise render as tofu boxes in tests). Path is
     // the local Flutter SDK cache; skip gracefully if it moves.
     const materialIcons =
@@ -354,6 +407,73 @@ void main() {
     if (File(materialIcons).existsSync()) {
       await _loadFont('MaterialIcons', materialIcons);
     }
+  });
+
+  testWidgets('First run: the introduction', (tester) async {
+    final key = GlobalKey();
+    Future<void> shot(String name) =>
+        _writeBoundaryPng(tester, key, 'first-run-$name', pixelRatio: 2);
+    const next = Key('welcomeNext');
+    await _phone(tester, key, const WelcomeScreen());
+    await shot('1-opening');
+    await _tapOn(tester, find.byKey(next));
+    await shot('2-talk');
+    await _tapOn(tester, find.byKey(const Key('talkLight')), 10);
+    await shot('2-talk-said');
+    await _tapOn(tester, find.byKey(next));
+    await shot('3-remember');
+    await _tapOn(tester, find.byKey(next));
+    await shot('4-return');
+    await _tapOn(tester, find.byKey(next));
+    await shot('5-forget');
+    await _tapOn(tester, find.bySemanticsLabel('Remove Maya'), 1);
+    await shot('5-forget-asking');
+    await _tapOn(tester, find.text('Forget'), 1);
+    await _tapOn(tester, find.byKey(const Key('offTheRecord')), 2);
+    await shot('5-forget-off-record');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('First run: account and setup', (tester) async {
+    final controller = RecoverySetupController(
+      keyManager: FakeKeyManager(),
+      userId: 'preview',
+      onComplete: (_) async {},
+    );
+    addTearDown(controller.dispose);
+    for (final (name, screen) in <(String, Widget)>[
+      ('6-start', const StartScreen()),
+      ('6-sign-up', const SignupScreen()),
+      ('6-sign-in', const LoginScreen()),
+      (
+        '7-who-hears-you',
+        const WhoHearsYouScreen(firstTime: true, continueLabel: 'Got it'),
+      ),
+      (
+        '8-key',
+        RecoverySetupScreen(controller: controller, releaseMode: false),
+      ),
+      ('9-microphone', const MicrophoneScreen(refused: false)),
+      ('9-microphone-refused', const MicrophoneScreen(refused: true)),
+    ]) {
+      final key = GlobalKey();
+      await _phone(tester, key, screen);
+      await _writeBoundaryPng(tester, key, 'first-run-$name', pixelRatio: 2);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('First run: the first conversation\'s starters', (tester) async {
+    await _capture(
+      tester,
+      name: 'first-run-starters',
+      width: 402,
+      height: 220,
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: FirstStarters(onSend: (_) {}),
+      ),
+    );
   });
 
   testWidgets('JournalTopBar', (tester) async {

@@ -113,6 +113,18 @@ Behind `MEM0_ENABLED` (Lambdas) and `MEM0_RECALL_ENABLED` (app), both off by def
 - **The privacy line is a draft** and needs owner approval. `test/privacy_copy_test.dart` bans "can't read", so approving it means an exemption.
 - **Second labeller** for the anchor set is not found yet; the 4 anchor batches still need owner confirmation.
 
+## First-run introduction (`feat/first-run`)
+
+- **Copy awaiting the owner before a release build** (the "Copy" lines of `docs/superpowers/specs/2026-12-21-first-run-design.md`):
+  1. "When you open a new conversation, Lumen can pick up where you left off. It never messages you in between."
+  2. "Maya is forgotten. Lumen won't bring them up again." and "Lumen will stop using this."
+  3. "Lumen won't save what you say while this is on. Your voice still goes to Google so Lumen can answer."
+  4. "Nothing from the introduction was saved."
+  5. "Your conversations get their own key. It lives on this phone. Twelve words are your spare, so grab a pen and paper." and "Then your saved conversations stay locked for good, even for us. What Lumen remembers about people and places is stored separately." Release builds keep the earlier explanation until `ownerApprovedPrivacyCopy` (`lib/privacy/draft_copy.dart`) is set.
+  6. "Lumen listens when the light is on. Only during a conversation, and you can pause the microphone at any time."
+- **Needs a real iPhone, not yet checked:** the key step, the silent switch (the introduction's sound), and the audio of a first conversation. VoiceOver speech and Reduce Motion also have only been checked by tests and the Simulator.
+- **Simulator coverage** stops at `/auth/start`: no account was created, so the account, key and microphone screens are checked by widget tests and previews only.
+
 ## Deferred work (not in the MVP)
 
 - Web app (LM-112) and the web LM-130 commit `2a99077`.

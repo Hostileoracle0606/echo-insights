@@ -21,6 +21,7 @@ import 'screens/welcome/welcome_screen.dart';
 import 'security/app_lock_gate.dart';
 import 'services/intro_seen_store.dart';
 import 'theme/lumen_theme.dart';
+import 'widgets/reduced_motion.dart';
 
 String? authRedirect({
   required bool isLoggedIn,
@@ -123,8 +124,10 @@ class LumenApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       theme: LumenTheme.light(),
       routerConfig: router,
-      builder: (context, child) => AppLockGate(
-        child: VoiceServicesScope(child: child ?? const SizedBox.shrink()),
+      builder: (context, child) => ReducedMotion(
+        child: AppLockGate(
+          child: VoiceServicesScope(child: child ?? const SizedBox.shrink()),
+        ),
       ),
     );
   }

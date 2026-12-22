@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../providers/opening_prep_provider.dart';
 import '../../providers/supabase_provider.dart';
 import '../welcome/scene_parts.dart';
+import 'auth_error.dart';
 import 'social_sign_in.dart';
 
 class SignupScreen extends ConsumerStatefulWidget {
@@ -50,7 +51,10 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
       prep.markNewAccount();
       if (mounted) setState(() => _checkEmail = needsConfirmation);
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) {
+        setState(() => _error = authErrorMessage(
+            error, 'Could not create your account. Try again.'));
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }

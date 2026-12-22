@@ -3631,9 +3631,11 @@ class JournalNotifier extends Notifier<JournalState> {
         // decides (this check can be wrong if history failed to load).
         if (!hasSavedTurns) {
           try {
+            // Nothing shows while this waits, so it is not waited on for long.
             await ref
                 .read(supabaseServiceProvider)
-                .deleteEmptyNotebook(notebookId);
+                .deleteEmptyNotebook(notebookId)
+                .timeout(const Duration(seconds: 5));
           } catch (error) {
             // An empty "Untitled" row is the worst case; leaving still works.
             vlog('session', 'empty notebook not removed: ${error.runtimeType}');

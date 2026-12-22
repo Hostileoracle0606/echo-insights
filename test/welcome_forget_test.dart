@@ -246,6 +246,32 @@ void main() {
       expect(nexts, 1);
     });
 
+    testWidgets('VoiceOver hears the question as it appears', (tester) async {
+      await mount(tester);
+      expect(tester.takeAnnouncements(), isEmpty);
+      await ask(tester, 0);
+      expect(tester.takeAnnouncements().map((a) => a.message),
+          ["Maya. Lumen won't bring them up again."]);
+      await ask(tester, 1);
+      expect(tester.takeAnnouncements().map((a) => a.message),
+          ['Brooklyn. Lumen will stop using this.']);
+    });
+
+    testWidgets('with every memory gone, the list leaves no bar behind',
+        (tester) async {
+      await mount(tester);
+      final bar = find.descendant(
+          of: find.byKey(const Key('keepList')),
+          matching: find.byType(DecoratedBox));
+      for (var i = 0; i < 4; i++) {
+        expect(tester.getSize(bar.first).height, greaterThan(40));
+        await ask(tester, i);
+        await tester.tap(inRow(i, find.text(i == 0 ? 'Forget' : 'Remove')));
+        await settle(tester);
+      }
+      expect(tester.getSize(bar.first).height, 0);
+    });
+
     testWidgets('leaving the scene brings the memories back', (tester) async {
       await mount(tester);
       await ask(tester, 0);
@@ -289,12 +315,15 @@ void main() {
       await mount(tester);
       Matcher isSwitch(bool on) => matchesSemantics(
             label: 'Off the record',
-            hint: on
+            value: on
                 ? "Lumen won't save what you say while this is on. "
                     'Your voice still goes to Google so Lumen can answer.'
                 : 'Lumen is keeping what matters.',
             hasToggledState: true,
             isToggled: on,
+            // Without these iOS reads the switch as dimmed.
+            hasEnabledState: true,
+            isEnabled: true,
             hasTapAction: true,
           );
       const key = Key('offTheRecord');
@@ -303,6 +332,22 @@ void main() {
       await settle(tester);
       expect(tester.getSemantics(find.byKey(key)), isSwitch(true));
       handle.dispose();
+    });
+
+    // iOS speaks a switch as on or off and drops its value, so the line is
+    // also said as it changes.
+    testWidgets('VoiceOver hears what the switch now means', (tester) async {
+      await mount(tester);
+      await tester.tap(find.byKey(const Key('offTheRecord')));
+      await settle(tester);
+      expect(tester.takeAnnouncements().map((a) => a.message), [
+        "Lumen won't save what you say while this is on. "
+            'Your voice still goes to Google so Lumen can answer.'
+      ]);
+      await tester.tap(find.byKey(const Key('offTheRecord')));
+      await settle(tester);
+      expect(tester.takeAnnouncements().map((a) => a.message),
+          ['Lumen is keeping what matters.']);
     });
 
     testWidgets('the glide takes time, and none when motion is reduced',

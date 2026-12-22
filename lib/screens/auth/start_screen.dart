@@ -44,6 +44,8 @@ class _StartScreenState extends State<StartScreen>
     return Scaffold(
       body: LightStage(
         scene: 0,
+        // Scrolled, the light goes out of sight with the title it ends.
+        clipTop: MediaQuery.paddingOf(context).top,
         child: SceneEntrance(
           entrance: _enter,
           child: ScenePage(
@@ -63,7 +65,11 @@ class _StartScreenState extends State<StartScreen>
               ),
               const Rise(
                 order: 2,
-                child: SocialSignInButtons(signup: true, divider: false),
+                child: SocialSignInButtons(
+                  signup: true,
+                  divider: false,
+                  appleLabel: 'Continue with Apple',
+                ),
               ),
               const SizedBox(height: 10),
               Rise(

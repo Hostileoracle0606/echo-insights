@@ -247,11 +247,8 @@ void main() {
       expect(find.text('/dashboard'), findsOneWidget);
     });
 
-    testWidgets(
-        'the app marks a signed-in person, so signing out goes to login',
-        (tester) async {
-      final store = _FakeStore();
-      // The app's own root, with only what reaches outside it replaced.
+    /// The app's own root, with only what reaches outside it replaced.
+    Future<void> pumpApp(WidgetTester tester, _FakeStore store) async {
       await tester.pumpWidget(ProviderScope(
         overrides: [
           authProvider.overrideWith((ref) => events.stream),
@@ -272,6 +269,32 @@ void main() {
         child: const LumenApp(),
       ));
       await tester.pumpAndSettle();
+    }
+
+    // An iPhone reports Reduce Motion only as this flag; screens read
+    // MediaQuery.disableAnimations.
+    testWidgets('Reduce Motion stills the app, also when turned on later',
+        (tester) async {
+      addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      await pumpApp(tester, _FakeStore());
+      events.add(null);
+      await tester.pumpAndSettle();
+      bool still() =>
+          MediaQuery.disableAnimationsOf(tester.element(find.text('/welcome')));
+      expect(still(), isFalse);
+
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(reduceMotion: true);
+      await tester.pump();
+      expect(still(), isTrue);
+    });
+
+    testWidgets(
+        'the app marks a signed-in person, so signing out goes to login',
+        (tester) async {
+      final store = _FakeStore();
+      await pumpApp(tester, store);
       events.add(null);
       await tester.pumpAndSettle();
       expect(find.text('/welcome'), findsOneWidget);
