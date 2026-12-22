@@ -146,6 +146,9 @@ class _StepsState extends ConsumerState<_Steps> {
     // seen, or when the profile read failed: privacy copy never blocks the mic.
     if (await shouldShowPrivacyScreen(ref)) {
       if (!mounted || _dropped) return false;
+      // The read can take a moment, long enough for the app to be left.
+      await _lockLifted();
+      if (!mounted || _dropped) return false;
       // Recorded as soon as it is shown, so closing it still counts as seen.
       unawaited(ref.read(privacyScreenSeenProvider.notifier).markSeen());
       if (!await showWhoHearsYou(context,

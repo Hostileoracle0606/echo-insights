@@ -21,8 +21,12 @@ import 'package:lumen/providers/opening_prep_provider.dart';
 import 'package:lumen/providers/session_provider.dart';
 import 'package:lumen/providers/supabase_provider.dart';
 import 'package:lumen/providers/voice_services_provider.dart';
+import 'package:lumen/screens/journal/composer.dart';
 import 'package:lumen/screens/journal/first_starters.dart';
 import 'package:lumen/screens/journal/journal_screen.dart';
+import 'package:lumen/security/app_lock.dart' show lockEnabledKey;
+import 'package:lumen/security/app_lock_gate.dart';
+import 'package:lumen/security/app_lock_provider.dart';
 import 'package:lumen/services/gemini_live_client.dart';
 import 'package:lumen/services/live_credentials.dart';
 import 'package:lumen/services/notebook_commit_service.dart';
@@ -33,6 +37,7 @@ import 'package:lumen/services/transcript_store.dart';
 import 'package:lumen/services/turn_journal_service.dart';
 import 'package:lumen/theme/lumen_theme.dart';
 
+import 'app_lock_test.dart' show FakeAuthenticator, MemoryStore;
 import 'support/fake_live_socket.dart';
 
 const _notebookId = '8e03b8f4-4f20-4df3-8398-d854adc32b14';
@@ -132,6 +137,9 @@ class _Harness {
       turnJournalServiceProvider.overrideWithValue(_TurnJournal()),
       transcriptStoreProvider.overrideWithValue(_Transcripts()),
       supabaseServiceProvider.overrideWithValue(_Unused()),
+      privacyPreferenceStoreProvider.overrideWithValue(lockStore),
+      lockAuthenticatorProvider.overrideWithValue(authenticator),
+      lockClockProvider.overrideWithValue(() => clock),
       sessionBriefServiceProvider.overrideWithValue(briefs),
       liveCredentialsProvider.overrideWithValue(credentials),
       audioOutputProvider.overrideWithValue(AudioOutput(
@@ -157,6 +165,12 @@ class _Harness {
 
   final briefs = _Briefs();
   final mic = _Mic();
+
+  /// The app lock: off unless a test turns it on.
+  final lockStore = MemoryStore();
+  final authenticator = FakeAuthenticator();
+  DateTime clock = DateTime(2026, 12, 21, 9);
+
   late final ProviderContainer container;
   late final LiveCredentials credentials;
   FakeLiveSocket? socket;
@@ -266,12 +280,38 @@ Future<void> _run(WidgetTester tester) async {
   }
 }
 
+/// The app behind its lock gate, as the real one is.
+Widget _gated(BuildContext context, Widget? child) =>
+    AppLockGate(child: child!);
+
+/// iOS taking the app off the screen, and bringing it back.
+void _toBackground(WidgetTester tester) {
+  for (final state in [
+    AppLifecycleState.inactive,
+    AppLifecycleState.hidden,
+    AppLifecycleState.paused,
+  ]) {
+    tester.binding.handleAppLifecycleStateChanged(state);
+  }
+}
+
+void _toFront(WidgetTester tester) {
+  for (final state in [
+    AppLifecycleState.hidden,
+    AppLifecycleState.inactive,
+    AppLifecycleState.resumed,
+  ]) {
+    tester.binding.handleAppLifecycleStateChanged(state);
+  }
+}
+
 /// The real JournalScreen over the real notifier and Gemini client, in a live
 /// first conversation whose greeting is over.
-Future<_Harness> _pumpLive(WidgetTester tester) async {
+Future<_Harness> _pumpLive(WidgetTester tester, {bool lockOn = false}) async {
   late _Harness h;
   await tester.runAsync(() async {
     h = _Harness();
+    if (lockOn) h.lockStore.values[lockEnabledKey] = true;
     h.prep.markNewAccount();
     await h.open();
   });
@@ -289,7 +329,11 @@ Future<_Harness> _pumpLive(WidgetTester tester) async {
   addTearDown(router.dispose);
   await tester.pumpWidget(UncontrolledProviderScope(
     container: h.container,
-    child: MaterialApp.router(theme: LumenTheme.light(), routerConfig: router),
+    child: MaterialApp.router(
+      theme: LumenTheme.light(),
+      routerConfig: router,
+      builder: _gated,
+    ),
   ));
   await _run(tester);
   return h;
@@ -309,7 +353,10 @@ Future<_ScreenJournal> _pumpScreen(
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(ProviderScope(
-    overrides: [journalProvider.overrideWith(() => journal)],
+    overrides: [
+      journalProvider.overrideWith(() => journal),
+      privacyPreferenceStoreProvider.overrideWithValue(MemoryStore()),
+    ],
     child: MaterialApp(
       theme: LumenTheme.light(),
       builder: (context, child) => MediaQuery(
@@ -317,7 +364,7 @@ Future<_ScreenJournal> _pumpScreen(
           textScaler: TextScaler.linear(textScale),
           disableAnimations: still,
         ),
-        child: child!,
+        child: _gated(context, child),
       ),
       home: const JournalScreen(),
     ),
@@ -498,6 +545,79 @@ void main() {
 
       expect(h.realtimeSince(before), isNot(contains('text')));
       expect(find.textContaining('could not be sent'), findsNothing);
+    });
+
+    testWidgets(
+        'the app left before the pause has finished: nothing is sent, and the '
+        'mic stays paused', (tester) async {
+      final h = await _pumpLive(tester);
+      h.mic.stopping = Completer();
+      final before = h.socket!.sent.length;
+      await tester.tap(find.text('Something from today'));
+      await _run(tester);
+
+      _toBackground(tester);
+      await _run(tester);
+      h.mic.stopping!.complete();
+      await _run(tester);
+
+      expect(h.realtimeSince(before), ['audio_stream_end']);
+      expect(h.mic.recording, isFalse);
+      expect(h.journal.status, SessionStatus.paused);
+
+      _toFront(tester);
+      await _run(tester);
+      expect(h.realtimeSince(before), ['audio_stream_end']);
+      expect(h.mic.recording, isFalse);
+    });
+
+    testWidgets(
+        'back to a shut app lock before the pause has finished: nothing is '
+        'sent, and the mic stays paused', (tester) async {
+      final h = await _pumpLive(tester, lockOn: true);
+      h.mic.stopping = Completer();
+      final before = h.socket!.sent.length;
+      await tester.tap(find.text('Something from today'));
+      await _run(tester);
+
+      // Away past the grace period, and Face ID cancelled.
+      h.authenticator.passes = false;
+      _toBackground(tester);
+      h.clock = h.clock.add(const Duration(minutes: 10));
+      _toFront(tester);
+      await _run(tester);
+      expect(find.byKey(const Key('lockScreen')), findsOneWidget);
+      h.mic.stopping!.complete();
+      await _run(tester);
+
+      expect(h.realtimeSince(before), ['audio_stream_end']);
+      expect(h.mic.recording, isFalse);
+      expect(h.journal.status, SessionStatus.paused);
+    });
+
+    testWidgets(
+        'Type before the pause has finished: the sentence is sent, and the mic '
+        'stays paused until the composer closes', (tester) async {
+      final h = await _pumpLive(tester);
+      h.mic.stopping = Completer();
+      final before = h.socket!.sent.length;
+      await tester.tap(find.text('Something from today'));
+      await _run(tester);
+
+      await tester.tap(find.bySemanticsLabel('Type instead'));
+      await _run(tester);
+      h.mic.stopping!.complete();
+      await _run(tester);
+
+      expect(h.realtimeSince(before), ['audio_stream_end', 'text']);
+      expect(find.byType(Composer), findsOneWidget);
+      expect(h.mic.recording, isFalse);
+      expect(h.journal.status, SessionStatus.paused);
+
+      await tester.tap(find.bySemanticsLabel('Switch to voice'));
+      await _run(tester);
+      expect(h.mic.recording, isTrue);
+      expect(h.journal.status, SessionStatus.live);
     });
 
     testWidgets('under reduced motion they are there at once', (tester) async {

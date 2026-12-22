@@ -14,6 +14,8 @@ import '../../providers/journal_provider.dart';
 import '../../providers/privacy_screen_provider.dart';
 import '../../providers/quiet_mode_provider.dart';
 import '../../providers/session_provider.dart';
+import '../../security/app_lock.dart' show AppLockStatus;
+import '../../security/app_lock_provider.dart';
 import '../../theme/lumen_colors.dart';
 import '../../theme/lumen_text.dart';
 import '../setup/prepare_for_conversation.dart';
@@ -273,10 +275,21 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
   /// A starter is waiting for the mic to pause.
   bool _sendingStarter = false;
 
+  /// On screen, with the app lock open and its shield down.
+  bool get _inFront {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    final lock = ref.read(appLockProvider);
+    return (lifecycle == null || lifecycle == AppLifecycleState.resumed) &&
+        lock.status == AppLockStatus.unlocked &&
+        !lock.shielded;
+  }
+
   /// A first-conversation starter: typed for the person, with the mic paused
   /// as the composer pauses it, and sent once the pause has taken effect, so
   /// Gemini hears the audio end first. Nothing is left to type, so the mic
-  /// comes straight back, sent or not, and Lumen goes on listening.
+  /// comes straight back, sent or not, and Lumen goes on listening; unless
+  /// the composer has been opened meanwhile. Left or locked by then, nothing
+  /// is sent and the mic stays paused.
   Future<void> _sendStarter(String text) async {
     if (_sendingStarter || !ref.read(firstStartersVisibleProvider)) return;
     _sendingStarter = true;
@@ -285,12 +298,13 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
       await ref.read(journalProvider.notifier).pauseMic();
       // Gone, or leaving: nothing is said for them.
       if (!mounted || _leaving || widget.notebookId != notebook) return;
+      if (!_inFront) return;
       if (!_sendTyped(text)) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('That could not be sent. Try again.')),
         );
       }
-      await _resumeVoice();
+      if (!_composing) await _resumeVoice();
     } finally {
       _sendingStarter = false;
     }

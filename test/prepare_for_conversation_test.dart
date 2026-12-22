@@ -745,6 +745,54 @@ void main() {
     expect(h.seen.marked, 1);
   });
 
+  // The profile read can take a moment, long enough for the app to be left.
+  for (final locked in [false, true]) {
+    testWidgets(
+        'who hears you, answered ${locked ? 'behind a shut lock' : 'with the app in the background'}'
+        ': neither shown nor recorded until it is back', (t) async {
+      final read = Completer<bool>();
+      final h = _Harness()
+        ..gated = true
+        ..seen.read = read;
+      h.lockStore.values[lockEnabledKey] = true;
+      await h.start(t);
+      await _settle(t);
+      await _call(t);
+
+      if (locked) {
+        await _comeBackLocked(t, h);
+      } else {
+        for (final state in [
+          AppLifecycleState.inactive,
+          AppLifecycleState.hidden,
+          AppLifecycleState.paused,
+        ]) {
+          t.binding.handleAppLifecycleStateChanged(state);
+        }
+      }
+      read.complete(false);
+      await _settle(t);
+      expect(h.seen.marked, 0);
+      expect(find.byType(WhoHearsYouScreen, skipOffstage: false), findsNothing);
+      expect(h.results, isEmpty);
+
+      if (locked) {
+        await _unlock(t, h);
+      } else {
+        for (final state in [
+          AppLifecycleState.hidden,
+          AppLifecycleState.inactive,
+          AppLifecycleState.resumed,
+        ]) {
+          t.binding.handleAppLifecycleStateChanged(state);
+        }
+        await _settle(t);
+      }
+      expect(find.byType(WhoHearsYouScreen), findsOneWidget);
+      expect(h.seen.marked, 1);
+    });
+  }
+
   testWidgets('another account by the time the lock is lifted: nothing shows',
       (t) async {
     final h = _Harness()..gated = true;
