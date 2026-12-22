@@ -329,6 +329,7 @@ class _KeepRow extends StatelessWidget {
               dot,
               const SizedBox(width: 11),
               Expanded(child: text),
+              const SizedBox(width: 11),
               if (asking) choices else cross,
             ],
           );
@@ -550,7 +551,6 @@ class _WhoHearsLink extends StatelessWidget {
             alignment: Alignment.centerLeft,
             widthFactor: 1,
             child: Container(
-              padding: const EdgeInsets.only(bottom: 3),
               decoration: BoxDecoration(
                 border: Border(bottom: BorderSide(color: colors.border)),
               ),

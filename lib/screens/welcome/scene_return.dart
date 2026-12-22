@@ -9,7 +9,6 @@ import 'package:flutter/services.dart';
 
 import '../../logic/intro_stories.dart';
 import '../../theme/lumen_colors.dart';
-import '../../theme/lumen_text.dart';
 import 'light.dart';
 import 'scene_parts.dart';
 
@@ -312,12 +311,10 @@ class _ReturnSceneState extends State<ReturnScene>
                     child: Text(
                       story.openings[_stop],
                       key: const Key('openingLine'),
-                      style: LumenText.display(
-                        size: short ? 19 : 22,
-                        height: 1.27,
-                        color: colors.lumenBody,
-                      ).copyWith(
-                          leadingDistribution: TextLeadingDistribution.even),
+                      style: introSerif(context,
+                          size: short ? 19 : 22,
+                          height: 1.27,
+                          color: colors.lumenBody),
                     ),
                   ),
                 ],

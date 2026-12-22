@@ -6,7 +6,6 @@ import 'package:flutter/scheduler.dart';
 
 import '../../logic/intro_stories.dart';
 import '../../theme/lumen_colors.dart';
-import '../../theme/lumen_text.dart';
 import '../../widgets/node_glyph.dart';
 import 'light.dart';
 import 'scene_parts.dart';
@@ -113,15 +112,11 @@ class _RememberSceneState extends State<RememberScene>
                 ),
               ),
             ),
-            Rise(
+            const Rise(
               order: 1,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 330),
-                child: Text(
-                  'All of this came from what you just said. '
-                  'Tap one, or pull it around.',
-                  style: introText(context, size: short ? 14 : 15),
-                ),
+              child: IntroSub(
+                'All of this came from what you just said. '
+                'Tap one, or pull it around.',
               ),
             ),
           ],
@@ -168,13 +163,10 @@ class _RememberSceneState extends State<RememberScene>
                                 Expanded(
                                   child: Text(
                                     fact.name,
-                                    style: LumenText.display(
-                                      size: 21,
-                                      height: 1.2,
-                                      color: colors.ink,
-                                    ).copyWith(
-                                        leadingDistribution:
-                                            TextLeadingDistribution.even),
+                                    style: introSerif(context,
+                                        size: 21,
+                                        height: 1.2,
+                                        color: colors.ink),
                                   ),
                                 ),
                               ],

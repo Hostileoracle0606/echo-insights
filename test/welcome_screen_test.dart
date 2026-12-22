@@ -147,7 +147,7 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('the light is the full stop: its bottom rests on the baseline',
+    testWidgets('the light hangs from the baseline, as in the prototype',
         (tester) async {
       for (final size in const [Size(390, 844), Size(375, 667)]) {
         await mount(tester, size: size, still: true);
@@ -162,7 +162,7 @@ void main() {
             painter.computeDistanceToActualBaseline(TextBaseline.alphabetic);
         final stageTop = tester.getTopLeft(find.byType(LightStage)).dy;
         final light = stage(tester).light;
-        expect(light.bottom + stageTop, closeTo(baseline, 1));
+        expect(light.center.dy + stageTop, closeTo(baseline + 2, 1));
         expect(light.width, 19);
       }
     });

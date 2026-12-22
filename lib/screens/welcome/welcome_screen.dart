@@ -19,7 +19,11 @@ import 'scene_talk.dart';
 /// The first-run introduction: five scenes, one light. Nothing here touches
 /// the network, the microphone or stored content.
 class WelcomeScreen extends ConsumerStatefulWidget {
-  const WelcomeScreen({super.key});
+  const WelcomeScreen({super.key, this.backToStory});
+
+  /// Coming back from the account screen: opens on the last scene, with the
+  /// story that was picked.
+  final int? backToStory;
 
   @override
   ConsumerState<WelcomeScreen> createState() => _WelcomeScreenState();
@@ -28,10 +32,10 @@ class WelcomeScreen extends ConsumerStatefulWidget {
 class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
   static const _names = ['Opening', 'Talk', 'Remember', 'Return', 'Forget'];
 
-  int _scene = 0;
+  late int _scene = widget.backToStory == null ? 0 : _names.length - 1;
 
   /// What the person picked and said, shared by the scenes.
-  final _intro = IntroState();
+  late final _intro = IntroState(widget.backToStory ?? 0);
 
   /// The scene fading out, if any.
   int? _leaving;
@@ -65,7 +69,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
     if (_left) return;
     _left = true;
     unawaited(ref.read(introSeenProvider).mark());
-    context.go(location);
+    context.go(location, extra: _intro.picked);
   }
 
   Widget _sceneAt(int scene) => switch (scene) {
@@ -270,24 +274,7 @@ class _Bar extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(14, 0, 12, 0),
             child: Row(
               children: [
-                Semantics(
-                  button: true,
-                  label: 'Back',
-                  child: GestureDetector(
-                    key: const Key('welcomeBack'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: onBack,
-                    child: SizedBox.square(
-                      dimension: 44,
-                      child: Center(
-                        child: CustomPaint(
-                          size: const Size(11, 18),
-                          painter: _Chevron(colors.mutedForeground),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+                IntroBack(key: const Key('welcomeBack'), onPressed: onBack),
                 const SizedBox(width: 4),
                 for (var i = 1; i <= 4; i++)
                   AnimatedContainer(
@@ -327,26 +314,4 @@ class _Bar extends StatelessWidget {
       ),
     );
   }
-}
-
-class _Chevron extends CustomPainter {
-  _Chevron(this.color);
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) => canvas.drawPath(
-        Path()
-          ..moveTo(9, 2)
-          ..lineTo(2, 9)
-          ..lineTo(9, 16),
-        Paint()
-          ..color = color
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.2
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round,
-      );
-
-  @override
-  bool shouldRepaint(_Chevron old) => color != old.color;
 }

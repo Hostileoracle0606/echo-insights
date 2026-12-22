@@ -100,10 +100,13 @@ const introStories = <IntroStory>[
 /// The introduction's state: which story, how much has been said, and what
 /// the person has made Lumen forget.
 class IntroState extends ChangeNotifier {
-  int _pick = 0;
+  IntroState([this._pick = 0]);
+
+  int _pick;
   int _saidWords = 0;
   final Set<int> _removed = {};
 
+  int get picked => _pick;
   IntroStory get story => introStories[_pick];
   int get saidWords => _saidWords;
   bool get finished => _saidWords >= story.words.length;

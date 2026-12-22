@@ -38,8 +38,16 @@ String? authRedirect({
 }
 
 final List<RouteBase> appRoutes = [
-  GoRoute(path: '/welcome', builder: (_, __) => const WelcomeScreen()),
-  GoRoute(path: '/auth/start', builder: (_, __) => const StartScreen()),
+  // Both carry the story picked in the introduction, so that Back from the
+  // account screen returns to it.
+  GoRoute(
+    path: '/welcome',
+    builder: (_, state) => WelcomeScreen(backToStory: state.extra as int?),
+  ),
+  GoRoute(
+    path: '/auth/start',
+    builder: (_, state) => StartScreen(story: state.extra as int?),
+  ),
   GoRoute(path: '/auth/login', builder: (_, __) => const LoginScreen()),
   GoRoute(path: '/auth/signup', builder: (_, __) => const SignupScreen()),
   GoRoute(path: '/dashboard', builder: (_, __) => const DashboardScreen()),

@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 
 import '../../logic/intro_stories.dart';
 import '../../theme/lumen_colors.dart';
-import '../../theme/lumen_text.dart';
 import 'light.dart';
 import 'scene_parts.dart';
 
@@ -138,7 +137,6 @@ class _TalkSceneState extends State<TalkScene> {
   @override
   Widget build(BuildContext context) {
     final colors = context.lumenColors;
-    final short = isShortPhone(context);
     final still = MediaQuery.disableAnimationsOf(context);
     Duration ms(int n) => still ? Duration.zero : Duration(milliseconds: n);
     // The prototype breaks the headline in two; with larger text it wraps.
@@ -170,14 +168,10 @@ class _TalkSceneState extends State<TalkScene> {
             ),
             Rise(
               order: 1,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 330),
-                child: Text(
-                  _going
-                      ? 'Take your time. It waits.'
-                      : 'Pick a thought, then hold the light and let it out.',
-                  style: introText(context, size: short ? 14 : 15),
-                ),
+              child: IntroSub(
+                _going
+                    ? 'Take your time. It waits.'
+                    : 'Pick a thought, then hold the light and let it out.',
               ),
             ),
             Rise(order: 2, child: _chips(context, ms)),
@@ -413,11 +407,8 @@ class _Reply extends StatelessWidget {
               liveRegion: true,
               child: Text(
                 text,
-                style: LumenText.display(
-                  size: 21,
-                  height: 1.3,
-                  color: colors.lumenBody,
-                ).copyWith(leadingDistribution: TextLeadingDistribution.even),
+                style: introSerif(context,
+                    size: 21, height: 1.3, color: colors.lumenBody),
               ),
             ),
           ],

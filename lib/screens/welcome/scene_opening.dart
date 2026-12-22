@@ -111,7 +111,7 @@ class _OpeningSceneState extends State<OpeningScene> {
     final saidSize = short ? 25.0 : 29.0;
     return ScenePage(
       safeTop: safeTop,
-      topPadding: math.max(short ? 42 : 45, (short ? 62 : 92) - safeTop),
+      topPadding: math.max(short ? 42 : 30, (short ? 62 : 92) - safeTop),
       top: [
         Align(
           alignment: Alignment.centerLeft,
@@ -220,13 +220,12 @@ class _Wordmark extends StatelessWidget {
     );
     final painter = TextPainter(text: name, textDirection: TextDirection.ltr)
       ..layout();
-    // A full stop sits on the line: the light's bottom rests on the baseline,
-    // a hair after the "n".
+    // The light hangs from the baseline a hair after the "n", as in the
+    // prototype.
     const dot = 19.0;
     final light = Offset(
       painter.width + 13.2,
-      painter.computeDistanceToActualBaseline(TextBaseline.alphabetic) -
-          dot / 2,
+      painter.computeDistanceToActualBaseline(TextBaseline.alphabetic) + 2,
     );
     // The space below belongs to the box so the whole target can be touched.
     final height = painter.height + 22;

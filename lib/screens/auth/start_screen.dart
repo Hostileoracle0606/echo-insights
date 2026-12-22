@@ -10,7 +10,11 @@ import 'social_sign_in.dart';
 /// Where the introduction ends (`/auth/start`): make an account, or sign in
 /// to one. The light comes to rest as the title's full stop.
 class StartScreen extends StatefulWidget {
-  const StartScreen({super.key});
+  const StartScreen({super.key, this.story});
+
+  /// The story picked in the introduction, for Back; null when it was not
+  /// what led here.
+  final int? story;
 
   @override
   State<StartScreen> createState() => _StartScreenState();
@@ -39,76 +43,90 @@ class _StartScreenState extends State<StartScreen>
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.lumenColors;
-    final short = isShortPhone(context);
+    final bar = introBarBottom(context);
     return Scaffold(
       body: LightStage(
         scene: 0,
         // Scrolled, the light goes out of sight with the title it ends.
-        clipTop: MediaQuery.paddingOf(context).top,
-        child: SceneEntrance(
-          entrance: _enter,
-          child: ScenePage(
-            safeTop: MediaQuery.paddingOf(context).top,
-            top: const [],
-            bottom: [
-              const Rise(child: _Title()),
-              Rise(
-                order: 1,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 16, bottom: 34),
-                  child: Text(
-                    'Nothing from the introduction was saved.',
-                    style: introText(context, size: short ? 14 : 16),
-                  ),
-                ),
+        clipTop: bar,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            SceneEntrance(entrance: _enter, child: _page(context)),
+            Positioned(
+              left: 14,
+              top: bar - 44,
+              child: IntroBack(
+                key: const Key('startBack'),
+                onPressed: () =>
+                    context.go('/welcome', extra: widget.story ?? 0),
               ),
-              const Rise(
-                order: 2,
-                child: SocialSignInButtons(
-                  signup: true,
-                  divider: false,
-                  appleLabel: 'Continue with Apple',
-                ),
-              ),
-              const SizedBox(height: 10),
-              Rise(
-                order: 4,
-                child: Pressable(
-                  key: const Key('startUseEmail'),
-                  onPressed: () => context.go('/auth/signup'),
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 56),
-                    margin: const EdgeInsets.only(bottom: 10),
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 20, vertical: 12),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: colors.card,
-                      border: Border.all(color: colors.border),
-                      borderRadius: BorderRadius.circular(28),
-                    ),
-                    child: Text(
-                      'Use my email',
-                      textAlign: TextAlign.center,
-                      style: introText(context,
-                          color: colors.ink, weight: FontWeight.w500),
-                    ),
-                  ),
-                ),
-              ),
-              Rise(
-                order: 5,
-                child: IntroTextButton(
-                  key: const Key('startHaveAccount'),
-                  label: 'I already have an account',
-                  onPressed: () => context.go('/auth/login'),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
+    );
+  }
+
+  Widget _page(BuildContext context) {
+    final colors = context.lumenColors;
+    final short = isShortPhone(context);
+    return ScenePage(
+      top: const [],
+      bottom: [
+        const Rise(child: _Title()),
+        Rise(
+          order: 1,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 16, bottom: 34),
+            child: Text(
+              'Nothing from the introduction was saved.',
+              style: introText(context, size: short ? 14 : 16),
+            ),
+          ),
+        ),
+        const Rise(
+          order: 2,
+          child: SocialSignInButtons(
+            signup: true,
+            divider: false,
+            appleLabel: 'Continue with Apple',
+          ),
+        ),
+        const SizedBox(height: 10),
+        Rise(
+          order: 4,
+          child: Pressable(
+            key: const Key('startUseEmail'),
+            onPressed: () => context.go('/auth/signup'),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 56),
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: colors.card,
+                border: Border.all(color: colors.border),
+                borderRadius: BorderRadius.circular(28),
+              ),
+              child: Text(
+                'Use my email',
+                textAlign: TextAlign.center,
+                style: introText(context,
+                    color: colors.ink, weight: FontWeight.w500),
+              ),
+            ),
+          ),
+        ),
+        Rise(
+          order: 5,
+          child: IntroTextButton(
+            key: const Key('startHaveAccount'),
+            label: 'I already have an account',
+            onPressed: () => context.go('/auth/login'),
+          ),
+        ),
+      ],
     );
   }
 }

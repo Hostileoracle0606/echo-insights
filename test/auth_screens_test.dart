@@ -13,6 +13,7 @@ import 'package:lumen/app.dart';
 import 'package:lumen/providers/login_notice_provider.dart';
 import 'package:lumen/providers/opening_prep_provider.dart';
 import 'package:lumen/providers/supabase_provider.dart';
+import 'package:lumen/logic/intro_stories.dart';
 import 'package:lumen/screens/auth/start_screen.dart';
 import 'package:lumen/screens/welcome/light.dart';
 import 'package:lumen/services/account_auth_service.dart';
@@ -185,6 +186,26 @@ void main() {
       expect(find.textContaining('introduction'), findsNothing);
     });
 
+    testWidgets('Back returns to the last scene, with the story picked',
+        (tester) async {
+      final router = await mount(tester, '/auth/start');
+      router.go('/auth/start', extra: 1);
+      await _settle(tester);
+
+      await tester.tap(find.byKey(const Key('startBack')));
+      await _settle(tester);
+
+      expect(at(router), '/welcome');
+      final row = find.byKey(const Key('keepRow0'));
+      expect(
+          find.descendant(
+              of: row, matching: find.text(introStories[1].facts[0].name)),
+          findsOneWidget);
+      await tester.tap(find.byKey(const Key('welcomeNext')));
+      await _settle(tester);
+      expect(at(router), '/auth/start');
+    });
+
     testWidgets('two quick taps on Apple\'s button start one sign-in',
         (tester) async {
       await mount(tester, '/auth/start');
@@ -244,7 +265,7 @@ void main() {
       }
     });
 
-    testWidgets('scrolled, the light stays below the status bar',
+    testWidgets('scrolled, the light stays below the bar with Back',
         (tester) async {
       tester.view.padding = const FakeViewPadding(top: 20);
       await mount(tester, '/auth/start',
@@ -255,7 +276,7 @@ void main() {
               w is CustomPaint &&
               '${w.painter.runtimeType}' == '_LightPainter'),
           paints
-            ..clipRect(rect: const Rect.fromLTRB(0, 20, 375, 667))
+            ..clipRect(rect: const Rect.fromLTRB(0, 66, 375, 667))
             ..circle(color: LumenColors.light.amber));
     });
 

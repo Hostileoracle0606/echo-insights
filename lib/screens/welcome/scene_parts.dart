@@ -47,6 +47,50 @@ TextStyle introText(
       color: color ?? context.lumenColors.mutedForeground,
     );
 
+/// The serif as the scenes use it below a headline: a fact's name, a line of
+/// Lumen's.
+TextStyle introSerif(
+  BuildContext context, {
+  required double size,
+  required double height,
+  required Color color,
+}) =>
+    LumenText.display(size: size, height: height, color: color).copyWith(
+      letterSpacing: 0, // not Material's
+      leadingDistribution: TextLeadingDistribution.even,
+    );
+
+/// The line under a headline: never wider than the prototype's 36 characters,
+/// so it breaks where the prototype's does.
+class IntroSub extends StatelessWidget {
+  const IntroSub(this.text, {super.key, this.centered = false});
+
+  final String text;
+  final bool centered;
+
+  /// `36ch` in Inter, in ems.
+  static const _measure = 36 * .63;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = isShortPhone(context) ? 14.0 : 15.0;
+    return Align(
+      alignment: centered ? Alignment.topCenter : Alignment.topLeft,
+      heightFactor: 1,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: MediaQuery.textScalerOf(context).scale(size) * _measure,
+        ),
+        child: Text(
+          text,
+          textAlign: centered ? TextAlign.center : null,
+          style: introText(context, size: size),
+        ),
+      ),
+    );
+  }
+}
+
 /// Marks an item of a [ScenePage] that spans the whole width, past the 24 pt
 /// margins, as the prototype's `margin: 0 -24px`.
 class FullBleed extends StatelessWidget {
@@ -85,12 +129,13 @@ class ScenePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final short = isShortPhone(context);
-    final home = MediaQuery.paddingOf(context).bottom;
     final padding = EdgeInsets.fromLTRB(
       0,
       topPadding ?? (short ? 0 : 12),
       0,
-      math.max(short ? 16 : 26, home),
+      // The prototype's, on every phone: it clears the home indicator, which
+      // is drawn within 13 pt of the edge.
+      short ? 16 : 26,
     );
     Widget group(List<Widget> children) => Column(
           mainAxisSize: MainAxisSize.min,
@@ -348,13 +393,20 @@ class SpokenWords extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final words = text.split(' ');
-    final scaler = MediaQuery.textScalerOf(context);
+    final space = TextPainter(
+      text: TextSpan(text: ' ', style: style),
+      textScaler: MediaQuery.textScalerOf(context),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    // Each word's width is rounded up to a whole point, half a point on
+    // average; taken off the space, lines break where plain text's would.
+    final gap = math.max(0.0, space.width - .5);
+    space.dispose();
     return Semantics(
       label: text,
       excludeSemantics: true,
       child: Wrap(
-        // The width of a space in Fraunces and Inter, near enough.
-        spacing: scaler.scale(style.fontSize!) * .24,
+        spacing: gap,
         children: [
           for (final (i, word) in words.indexed)
             TweenAnimationBuilder<double>(
@@ -500,4 +552,53 @@ class _PressableState extends State<Pressable> {
           ),
         ),
       );
+}
+
+/// The chevron back to the scene before. It sits 14 pt from the left, in the
+/// 44 pt bar that ends at [introBarBottom].
+class IntroBack extends StatelessWidget {
+  const IntroBack({super.key, required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: 'Back',
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onPressed,
+          child: SizedBox.square(
+            dimension: 44,
+            child: Center(
+              child: CustomPaint(
+                size: const Size(11, 18),
+                painter: _Chevron(context.lumenColors.mutedForeground),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+class _Chevron extends CustomPainter {
+  _Chevron(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawPath(
+        Path()
+          ..moveTo(9, 2)
+          ..lineTo(2, 9)
+          ..lineTo(9, 16),
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.2
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round,
+      );
+
+  @override
+  bool shouldRepaint(_Chevron old) => color != old.color;
 }
