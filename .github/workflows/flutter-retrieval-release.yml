@@ -44,6 +44,12 @@ jobs:
             if [ -z "${!name}" ]; then echo "Missing configuration: $name"; exit 1; fi
           done
           test "$SUPABASE_URL" = "https://$SUPABASE_PROJECT_REF.supabase.co"
+          # This job pushes migrations and deploys functions. Refuse the production project
+          # (ref from docs/security/admin-access.md) so a misconfigured staging variable can't reach it.
+          if [ "$SUPABASE_PROJECT_REF" = "bjoevzvsdlhlcjywpyfx" ]; then
+            echo "SUPABASE_PROJECT_REF in the staging environment is the production project. Refusing to run."
+            exit 1
+          fi
       - name: Apply staging migrations
         id: migrations
         run: |
