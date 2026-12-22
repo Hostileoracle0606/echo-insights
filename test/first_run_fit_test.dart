@@ -137,17 +137,19 @@ Future<void> _mount(
 MaterialApp _screen(Widget home) =>
     MaterialApp(theme: LumenTheme.light(), home: home);
 
+/// What a screen has to meet as it stands.
+Future<void> _meets(WidgetTester tester, String at) async {
+  expect(tester.takeException(), isNull, reason: at);
+  expect(_unpressable(tester), isEmpty, reason: at);
+  await expectLater(tester, meetsGuideline(const _TapTargets()), reason: at);
+  await expectLater(tester, meetsGuideline(labeledTapTargetGuideline),
+      reason: at);
+}
+
 /// What a screen has to meet, as it stands and scrolled to its end.
 Future<void> _fits(WidgetTester tester, Finder main, String at,
     {double keyboard = 0}) async {
-  Future<void> check(String where) async {
-    expect(tester.takeException(), isNull, reason: '$at, $where');
-    expect(_unpressable(tester), isEmpty, reason: '$at, $where');
-    await expectLater(tester, meetsGuideline(const _TapTargets()),
-        reason: '$at, $where');
-    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline),
-        reason: '$at, $where');
-  }
+  Future<void> check(String where) => _meets(tester, '$at, $where');
 
   await check('at rest');
 
@@ -293,17 +295,26 @@ void main() {
           await tester.pump();
           await tester.tap(find.byKey(const Key('explainContinue')));
           await _wait(tester);
-          // The list builds only what is near: go down to the button first.
-          Future<void> downTo(Key key) =>
-              tester.scrollUntilVisible(find.byKey(key), 100,
-                  scrollable: find.byType(Scrollable).first);
-          await downTo(const Key('phraseContinue'));
+          // The list builds only what is near: go down to the button first,
+          // checking all there is on the way.
+          Future<void> downTo(Key key, String at) async {
+            await _meets(tester, '$at, at the top');
+            for (var i = 0; find.byKey(key).evaluate().isEmpty; i++) {
+              expect(i, lessThan(40), reason: '$at: no main button');
+              await tester.drag(
+                  find.byType(Scrollable).first, const Offset(0, -100));
+              await tester.pump(const Duration(milliseconds: 300));
+              await _meets(tester, '$at, on the way down');
+            }
+          }
+
+          await downTo(const Key('phraseContinue'), 'the words');
           await _fits(
               tester, find.byKey(const Key('phraseContinue')), 'the words');
 
           await tester.tap(find.byKey(const Key('phraseContinue')));
           await _wait(tester);
-          await downTo(const Key('confirmSubmit'));
+          await downTo(const Key('confirmSubmit'), 'the check');
           await _fits(
               tester, find.byKey(const Key('confirmSubmit')), 'the check');
 

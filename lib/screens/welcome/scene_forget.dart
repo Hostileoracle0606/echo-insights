@@ -49,7 +49,7 @@ class _ForgetSceneState extends State<ForgetScene> {
 
   void _toggleOff() {
     setState(() => _off = !_off);
-    // iOS speaks a switch as on or off and drops its value.
+    // The hint is only spoken when the switch is reached, not as it changes.
     _announce(_offLine(_off));
   }
 
@@ -465,7 +465,8 @@ class _OffTheRecord extends StatelessWidget {
       enabled: true,
       toggled: on,
       label: 'Off the record',
-      value: line,
+      // Not the value: iOS drops a switch's value and speaks its hint.
+      hint: line,
       excludeSemantics: true,
       onTap: onToggle,
       child: GestureDetector(

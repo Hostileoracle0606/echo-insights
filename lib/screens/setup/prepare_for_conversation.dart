@@ -178,8 +178,9 @@ class _StepsState extends ConsumerState<_Steps> {
     return mounted && !_dropped;
   }
 
-  /// Done once the app lock is open and its shield down (the app is in front),
-  /// at once if so already.
+  /// Done once the app lock is open and its shield down, at once if so already.
+  /// With the app lock on, that also means the app is in front; with it off
+  /// there is no shield, and nothing to wait for.
   Future<void> _lockLifted() async {
     final lifted = Completer<void>();
     final watch = ref.listenManual(

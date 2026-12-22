@@ -13,9 +13,10 @@ class PrivacyScreenSeen extends AsyncNotifier<bool> {
   @override
   Future<bool> build() async {
     // Rebuilds for a different account, so one account's answer is never
-    // reused for another's.
-    final user = ref.watch(authProvider).valueOrNull;
-    if (user == null) return true;
+    // reused for another's. Only for that: a second auth event for the same
+    // account keeps its answer.
+    final account = ref.watch(authProvider.select((u) => u.valueOrNull?.id));
+    if (account == null) return true;
     final row = await ref
         .watch(supabaseClientProvider)
         .from('profiles')

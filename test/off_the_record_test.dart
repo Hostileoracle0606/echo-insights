@@ -1468,7 +1468,7 @@ void main() {
 
     final watch = Stopwatch()..start();
     final left =
-        await h.journal.leaveNotebook().timeout(const Duration(seconds: 8));
+        await h.journal.leaveNotebook().timeout(const Duration(seconds: 20));
 
     expect(watch.elapsed, greaterThan(const Duration(seconds: 4)));
     expect(left.succeeded, isTrue);

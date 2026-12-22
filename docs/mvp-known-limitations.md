@@ -122,7 +122,7 @@ Behind `MEM0_ENABLED` (Lambdas) and `MEM0_RECALL_ENABLED` (app), both off by def
   4. "Nothing from the introduction was saved."
   5. "Your conversations get their own key. It lives on this phone. Twelve words are your spare, so grab a pen and paper." and "Then your saved conversations stay locked for good, even for us. What Lumen remembers about people and places is stored separately." Release builds keep the earlier explanation until `ownerApprovedPrivacyCopy` (`lib/privacy/draft_copy.dart`) is set.
   6. "Lumen listens when the light is on. Only during a conversation, and you can pause the microphone at any time."
-- **Needs a real iPhone, not yet checked:** the key step, the silent switch (the introduction's sound), and the audio of a first conversation. VoiceOver speech and Reduce Motion also have only been checked by tests and the Simulator.
+- **Needs a real iPhone, not yet checked:** the key step, the silent switch (the introduction's sound), and the audio of a first conversation. VoiceOver has not been heard on any device or Simulator: tests check only its labels and announcements. Reduce Motion was checked in tests and the Simulator.
 - **Simulator coverage** stops at `/auth/start`: no account was created, so the account, key and microphone screens are checked by widget tests and previews only.
 
 ## Deferred work (not in the MVP)

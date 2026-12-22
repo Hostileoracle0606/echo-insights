@@ -126,7 +126,7 @@ The prototype's copy is the draft. These lines make a privacy or security promis
 2. A5, forgetting a person: "Maya is forgotten. Lumen won't bring them up again." Removing anything else: "Lumen will stop using this."
 3. A5, off the record: "Lumen won't save what you say while this is on. Your voice still goes to Google so Lumen can answer."
 4. B: "Nothing from the introduction was saved."
-5. C2: "Your conversations get their own key. It lives on this phone. Twelve words are your spare, so grab a pen and paper." On losing both: "Then your saved conversations stay locked for good, even for us. What Lumen remembers about people and places is stored separately."
+5. C2: "Your conversations get their own key. It lives on this phone. Twelve words are your spare, so grab a pen and paper." (The last clause was added after the design was approved, from the prototype.) On losing both: "Then your saved conversations stay locked for good, even for us. What Lumen remembers about people and places is stored separately."
 6. C3: "Lumen listens when the light is on. Only during a conversation, and you can pause the microphone at any time."
 
 Lines 5 and 6 are only shown to an account setting up a key. Line 5 stays behind the existing owner-approval switch (`lib/privacy/draft_copy.dart`): until it is approved, release builds show today's explanation in the new layout (that text is marked "not signed off" too, so approving line 5 settles both).

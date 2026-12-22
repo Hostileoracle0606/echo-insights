@@ -315,7 +315,8 @@ void main() {
       await mount(tester);
       Matcher isSwitch(bool on) => matchesSemantics(
             label: 'Off the record',
-            value: on
+            // iOS drops a switch's value, so the line is its hint.
+            hint: on
                 ? "Lumen won't save what you say while this is on. "
                     'Your voice still goes to Google so Lumen can answer.'
                 : 'Lumen is keeping what matters.',
@@ -334,8 +335,8 @@ void main() {
       handle.dispose();
     });
 
-    // iOS speaks a switch as on or off and drops its value, so the line is
-    // also said as it changes.
+    // The hint is spoken when the switch is reached, so the line is also said
+    // as it changes.
     testWidgets('VoiceOver hears what the switch now means', (tester) async {
       await mount(tester);
       await tester.tap(find.byKey(const Key('offTheRecord')));

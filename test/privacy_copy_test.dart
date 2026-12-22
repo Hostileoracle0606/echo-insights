@@ -21,6 +21,8 @@ const _files = [
   'lib/screens/auth/start_screen.dart',
   'lib/screens/auth/signup_screen.dart',
   'lib/screens/auth/login_screen.dart',
+  'lib/screens/auth/social_sign_in.dart',
+  'lib/screens/auth/auth_error.dart',
   'lib/screens/setup/key_explanation.dart',
   'lib/screens/setup/microphone_screen.dart',
   'lib/screens/journal/first_starters.dart',
