@@ -304,6 +304,7 @@ class JournalNotifier extends Notifier<JournalState> {
   // did not play, unless 21+ days old). All null when continuing a notebook.
   OpeningChoice? _openingChoice;
   SessionBrief? _openingBrief;
+  DateTime? _lastBriefAt;
   StandardOpening? _openingClip;
 
   // The bundled clips (intro, fallback), each loaded once; and the
@@ -1022,6 +1023,16 @@ class JournalNotifier extends Notifier<JournalState> {
   List<ConversationTurn> get _lumenConversation => [
         for (final turn in _earlierConversation) _redactor.turnForLumen(turn),
       ];
+
+  /// Since the last conversation ended: this notebook's last turn when it
+  /// goes on, otherwise when the account's latest brief was written (as its
+  /// last conversation closed). Null when neither is known.
+  Duration? _sinceLastTalk({required bool continuing}) {
+    final last = continuing
+        ? DateTime.tryParse(_earlierConversation.lastOrNull?.createdAt ?? '')
+        : _lastBriefAt;
+    return last == null ? null : DateTime.now().difference(last);
+  }
 
   bool get _continuesConversation => continuesConversation(
         conversation: _earlierConversation,
@@ -2937,6 +2948,7 @@ class JournalNotifier extends Notifier<JournalState> {
         brief: continuing ? null : _openingBrief,
         briefAlreadyRaised: _openingChoice != OpeningChoice.brief,
         graphSummary: _buildGraphSummary(),
+        sinceLastTalk: _sinceLastTalk(continuing: continuing),
       ),
     );
     if (continuing) prepared.live.releaseInput();
@@ -3149,6 +3161,7 @@ class JournalNotifier extends Notifier<JournalState> {
     );
     // A brief 21+ days old is stale: neither played nor sent to Gemini.
     final current = state?.brief;
+    _lastBriefAt = current?.createdAt;
     final brief = _openingBrief =
         current == null || current.staleAt(now) ? null : current;
     vlog('session', 'opening: ${choice.name}');
