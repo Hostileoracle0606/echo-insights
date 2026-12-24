@@ -10,7 +10,6 @@ import '../../logic/timing_marks.dart';
 import '../../models/notebook.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/notebooks_provider.dart';
-import '../../providers/supabase_provider.dart';
 import '../../providers/timing_provider.dart';
 import '../../theme/lumen_colors.dart';
 import '../../theme/lumen_text.dart';
@@ -18,7 +17,9 @@ import '../../widgets/delete_session.dart';
 import '../../widgets/finishing_up.dart';
 import '../../widgets/transcript_retention.dart';
 import '../privacy/shared_log_screen.dart';
+import '../setup/first_setup_prompt.dart';
 import 'mem0_paused_notice.dart';
+import 'open_new_notebook.dart';
 import 'privacy_sheet.dart';
 
 // Matches the iPhone's display corner radius so the docked button's curvature
@@ -55,6 +56,8 @@ class DashboardScreen extends ConsumerWidget {
         _page(context, ref),
         // A new phone with no key asks for the recovery phrase at once.
         const KeyRestorePrompt(),
+        // A new account with no key is guided to its first conversation.
+        const FirstSetupPrompt(),
         // The one way into privacy: app lock, quiet mode, transcripts, export.
         const Positioned(
           top: 0,
@@ -341,62 +344,27 @@ class _NotebookMenu extends ConsumerWidget {
   }
 }
 
-/// The docked "New notebook" button. Owns its own creating/loading state so a
-/// double-tap can't fire two inserts: while [createNotebook] is in flight the
-/// button ignores taps and swaps its icon+label for a small spinner. On
-/// success it hands off straight into a live recording session; on failure
-/// (no signed-in user / RLS) it surfaces a snackbar instead of silently no-op.
-class _NewNotebookButton extends ConsumerStatefulWidget {
+/// The docked "New notebook" button. While a notebook is being made (by it, or
+/// by setup from home) it ignores taps and swaps its icon+label for a small
+/// spinner, so a double-tap can't fire two inserts.
+class _NewNotebookButton extends ConsumerWidget {
   final LumenColors colors;
 
   const _NewNotebookButton({required this.colors});
 
   @override
-  ConsumerState<_NewNotebookButton> createState() => _NewNotebookButtonState();
-}
-
-class _NewNotebookButtonState extends ConsumerState<_NewNotebookButton> {
-  bool _creating = false;
-
-  Future<void> _createAndOpen({bool offTheRecord = false}) async {
-    if (_creating) return;
-    setState(() => _creating = true);
-
-    Notebook? notebook;
-    try {
-      notebook = await ref.read(supabaseServiceProvider).createNotebook();
-    } catch (_) {
-      notebook = null;
-    }
-    if (!mounted) return;
-
-    if (notebook == null) {
-      setState(() => _creating = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Couldn't create a notebook — check your connection."),
-        ),
-      );
-      return;
-    }
-
-    // Fresh notebook: hand off straight into a live recording session.
-    context.go('/notebook/${notebook.id}?start=true'
-        '${offTheRecord ? '&offrecord=true' : ''}');
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = widget.colors;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final creating = ref.watch(creatingNotebookProvider);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _primary(colors),
+        _primary(context, ref, creating: creating),
         // Chosen before starting (LM-50): nothing in it is saved.
         TextButton(
           key: const Key('newOffTheRecordButton'),
-          onPressed:
-              _creating ? null : () => _createAndOpen(offTheRecord: true),
+          onPressed: creating
+              ? null
+              : () => openNewNotebook(context, ref, offTheRecord: true),
           child: Text(
             'Start off the record',
             style: TextStyle(
@@ -410,19 +378,23 @@ class _NewNotebookButtonState extends ConsumerState<_NewNotebookButton> {
     );
   }
 
-  Widget _primary(LumenColors colors) {
+  Widget _primary(
+    BuildContext context,
+    WidgetRef ref, {
+    required bool creating,
+  }) {
     return Material(
       color: colors.ink,
       borderRadius: BorderRadius.circular(_displayCornerRadius),
       child: InkWell(
         key: const Key('newNotebookButton'),
         borderRadius: BorderRadius.circular(_displayCornerRadius),
-        onTap: _creating ? null : _createAndOpen,
+        onTap: creating ? null : () => openNewNotebook(context, ref),
         child: Container(
           width: double.infinity,
           padding: const EdgeInsets.symmetric(vertical: 19),
           alignment: Alignment.center,
-          child: _creating
+          child: creating
               ? SizedBox(
                   width: 19,
                   height: 19,

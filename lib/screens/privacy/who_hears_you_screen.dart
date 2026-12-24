@@ -14,6 +14,7 @@ Future<bool> showWhoHearsYou(
   bool conversationsEncrypted = false,
   bool sealedAccount = false,
   OldRows oldRows = OldRows.unknown,
+  String continueLabel = 'Got it, start',
 }) async {
   final go = await Navigator.of(context).push<bool>(
     MaterialPageRoute(
@@ -23,6 +24,7 @@ Future<bool> showWhoHearsYou(
         conversationsEncrypted: conversationsEncrypted,
         sealedAccount: sealedAccount,
         oldRows: oldRows,
+        continueLabel: continueLabel,
       ),
     ),
   );
@@ -31,11 +33,13 @@ Future<bool> showWhoHearsYou(
 
 /// "Who hears you" (LM-53): each party that sees any of your journal, and
 /// what it sees. All wording lives in privacy_claims.dart; this screen only
-/// lays it out. [firstTime] adds the button that starts the conversation.
+/// lays it out. [firstTime] adds the button that starts the conversation,
+/// which reads [continueLabel].
 class WhoHearsYouScreen extends StatelessWidget {
   const WhoHearsYouScreen({
     super.key,
     this.firstTime = false,
+    this.continueLabel = 'Got it, start',
     this.conversationsEncrypted = false,
     this.sealedAccount = false,
     this.oldRows = OldRows.unknown,
@@ -45,6 +49,7 @@ class WhoHearsYouScreen extends StatelessWidget {
   });
 
   final bool firstTime;
+  final String continueLabel;
 
   /// This account's keys are here, it is flagged encrypted and no old
   /// plaintext row is left (see draft_copy.dart): the only time the draft line
@@ -98,7 +103,7 @@ class WhoHearsYouScreen extends StatelessWidget {
               child: FilledButton(
                 key: const Key('privacyContinue'),
                 onPressed: () => Navigator.of(context).pop(true),
-                child: const Text('Got it, start'),
+                child: Text(continueLabel),
               ),
             )
           : null,

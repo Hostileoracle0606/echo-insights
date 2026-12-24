@@ -57,6 +57,9 @@ class TranscriptPage extends StatefulWidget {
   /// its place under the last turn until the reply arrives.
   final bool lumenMulling;
 
+  /// Sits under the newest turn and scrolls with the page.
+  final Widget? footer;
+
   const TranscriptPage({
     super.key,
     required this.turns,
@@ -66,6 +69,7 @@ class TranscriptPage extends StatefulWidget {
     this.bottomInset = 0,
     this.liveSpeaker,
     this.lumenMulling = false,
+    this.footer,
   });
 
   @override
@@ -114,11 +118,29 @@ class _TranscriptPageState extends State<TranscriptPage> {
     final colors = context.lumenColors;
     final turns = widget.turns;
     final firstAt = turns.isEmpty ? null : turns.first.at;
+    final footer = widget.footer;
+    // Rows newer than the newest turn.
+    final below = [
+      if (footer != null)
+        Padding(
+          key: const ValueKey('transcript-footer'),
+          padding: const EdgeInsets.only(top: 22),
+          child: MediaQuery.disableAnimationsOf(context)
+              ? footer
+              : _Arrival(animate: true, child: footer),
+        ),
+      if (widget.lumenMulling)
+        Padding(
+          key: const ValueKey('lumen-mulling'),
+          padding: const EdgeInsets.only(top: 22),
+          child: _Arrival(animate: true, child: _MullingView(colors: colors)),
+        ),
+    ];
 
     return Stack(
       fit: StackFit.expand,
       children: [
-        if (turns.isEmpty)
+        if (turns.isEmpty && footer == null)
           _Empty(colors: colors, entrance: widget.entrance)
         else
           ListView.builder(
@@ -126,21 +148,11 @@ class _TranscriptPageState extends State<TranscriptPage> {
             reverse: true,
             padding: EdgeInsets.fromLTRB(
                 24, widget.topInset + 8, 24, widget.bottomInset + 16),
-            // +1: the day header sits above the oldest turn; +1 more for
-            // Lumen's waiting row, newest of all.
-            itemCount: turns.length + 1 + (widget.lumenMulling ? 1 : 0),
+            // +1: the day header sits above the oldest turn.
+            itemCount: below.length + turns.length + 1,
             itemBuilder: (context, index) {
-              if (widget.lumenMulling && index == 0) {
-                return Padding(
-                  key: const ValueKey('lumen-mulling'),
-                  padding: const EdgeInsets.only(top: 22),
-                  child: _Arrival(
-                    animate: true,
-                    child: _MullingView(colors: colors),
-                  ),
-                );
-              }
-              final i = widget.lumenMulling ? index - 1 : index;
+              if (index < below.length) return below[index];
+              final i = index - below.length;
               if (i == turns.length) {
                 return _Staggered(
                   entrance: widget.entrance,

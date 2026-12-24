@@ -14,11 +14,14 @@ import '../../providers/journal_provider.dart';
 import '../../providers/privacy_screen_provider.dart';
 import '../../providers/quiet_mode_provider.dart';
 import '../../providers/session_provider.dart';
+import '../../security/app_lock.dart' show AppLockStatus;
+import '../../security/app_lock_provider.dart';
 import '../../theme/lumen_colors.dart';
 import '../../theme/lumen_text.dart';
-import '../privacy/who_hears_you_screen.dart';
+import '../setup/prepare_for_conversation.dart';
 import 'composer.dart';
 import 'entity_note_sheet.dart';
+import 'first_starters.dart';
 import 'graph_canvas.dart';
 import 'graph_drawer.dart';
 import 'journal_top_bar.dart';
@@ -72,9 +75,6 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
     reverseCurve: Curves.easeInCubic,
   );
   bool _leaving = false;
-
-  // True while "Who hears you" is being decided or shown (see _privacyGate).
-  bool _gating = false;
 
   // The composer fills the pill while the user types; the mic stays paused
   // until its own mic button switches back to voice.
@@ -153,7 +153,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
       // as the mic: Lumen opening a new notebook, and Talk and Type. Closing
       // it opens the notebook without starting. Asked once however it comes.
       bool? gate;
-      Future<bool> firstTime() async => gate ??= await _privacyGate();
+      Future<bool> firstTime() async => gate ??= await _ready();
       final result = await notifier.enterNotebook(
         id,
         autoStart: autoStart,
@@ -212,30 +212,13 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
     showEntityNoteSheet(context, entityId);
   }
 
-  /// "Who hears you", once per account, then the key check, before a
-  /// conversation starts. True to go on. Nothing is shown (and nothing waits) once it has been seen, or
-  /// when the profile read failed: privacy copy never blocks the mic.
-  Future<bool> _privacyGate() async {
-    // A second tap while the first is still waiting on the read or showing
-    // the screen must not stack another one; it does nothing.
-    if (_gating) return false;
-    _gating = true;
-    try {
-      if (await shouldShowPrivacyScreen(ref)) {
-        if (!mounted) return false;
-        // Recorded as soon as it is shown, so closing it still counts as seen.
-        unawaited(ref.read(privacyScreenSeenProvider.notifier).markSeen());
-        if (!await showWhoHearsYou(context, firstTime: true)) return false;
-      }
-      // MVP: no conversation (mic, Talk, Type, Lumen opening a notebook)
-      // until this phone holds the account's keys. A failed check stops it:
-      // nothing may be recorded without a key.
-      if (!mounted) return false;
-      return await ensureKeysReady(context, ref);
-    } finally {
-      _gating = false;
-    }
-  }
+  /// Everything a conversation needs ([prepareForConversation]). True to go
+  /// on, and only while this screen is still here to start one.
+  Future<bool> _ready() async =>
+      await prepareForConversation(context, ref,
+          stillWanted: () => mounted && !_leaving,
+          onBackToHome: () => _leave(toDashboard: true)) &&
+      mounted;
 
   Future<void> _toggleMic(SessionStatus status) async {
     // The tap registers before any network work: a light tick now, and the
@@ -247,7 +230,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
     switch (status) {
       case SessionStatus.idle:
       case SessionStatus.error:
-        if (!await _privacyGate()) return;
+        if (!await _ready()) return;
         result = await notifier.startSession();
       case SessionStatus.live:
         await notifier.pauseMic();
@@ -275,6 +258,10 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
   Future<void> _closeComposer() async {
     unawaited(HapticFeedback.lightImpact());
     setState(() => _composing = false);
+    await _resumeVoice();
+  }
+
+  Future<void> _resumeVoice() async {
     final result = await ref.read(journalProvider.notifier).resumeMic();
     if (mounted && !result.succeeded) _showTransitionError(result);
   }
@@ -283,6 +270,44 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
     final sent = ref.read(journalProvider.notifier).sendTypedTurn(text);
     if (sent) unawaited(HapticFeedback.lightImpact());
     return sent;
+  }
+
+  /// A starter is waiting for the mic to pause.
+  bool _sendingStarter = false;
+
+  /// On screen, with the app lock open and its shield down.
+  bool get _inFront {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    final lock = ref.read(appLockProvider);
+    return (lifecycle == null || lifecycle == AppLifecycleState.resumed) &&
+        lock.status == AppLockStatus.unlocked &&
+        !lock.shielded;
+  }
+
+  /// A first-conversation starter: typed for the person, with the mic paused
+  /// as the composer pauses it, and sent once the pause has taken effect, so
+  /// Gemini hears the audio end first. Nothing is left to type, so the mic
+  /// comes straight back, sent or not, and Lumen goes on listening; unless
+  /// the composer has been opened meanwhile. Left or locked by then, nothing
+  /// is sent and the mic stays paused.
+  Future<void> _sendStarter(String text) async {
+    if (_sendingStarter || !ref.read(firstStartersVisibleProvider)) return;
+    _sendingStarter = true;
+    final notebook = widget.notebookId;
+    try {
+      await ref.read(journalProvider.notifier).pauseMic();
+      // Gone, or leaving: nothing is said for them.
+      if (!mounted || _leaving || widget.notebookId != notebook) return;
+      if (!_inFront) return;
+      if (!_sendTyped(text)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('That could not be sent. Try again.')),
+        );
+      }
+      if (!_composing) await _resumeVoice();
+    } finally {
+      _sendingStarter = false;
+    }
   }
 
   void _setView(JournalView view) {
@@ -305,12 +330,13 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
   }
 
   /// Leaving lands on the conversation's closing card (LM-16); the
-  /// dashboard is one tap from there.
-  Future<void> _leaveToCard() async {
+  /// dashboard is one tap from there. [toDashboard] goes straight to it.
+  Future<void> _leave({bool toDashboard = false}) async {
     if (_leaving) return;
     setState(() => _leaving = true);
     // Returns once the live transport is closed; the last writes and the
-    // final card finish behind the card screen, which shows the draft.
+    // final card finish behind the card screen, which shows the draft. An
+    // off-the-record visit with nothing saved returns when it is over.
     final result =
         await ref.read(journalProvider.notifier).leaveNotebookForCard();
     if (!mounted) return;
@@ -324,7 +350,8 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
         return;
       }
       final id = widget.notebookId;
-      context.go(id == null ? '/dashboard' : '/notebook/$id/card');
+      context
+          .go(toDashboard || id == null ? '/dashboard' : '/notebook/$id/card');
       return;
     }
     setState(() => _leaving = false);
@@ -480,6 +507,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
     final joining = ref.watch(joiningPhaseProvider);
     final offTheRecord = ref.watch(offTheRecordProvider);
     final earlierSaved = ref.watch(hasSavedTurnsProvider);
+    final starters = ref.watch(firstStartersVisibleProvider);
     final turns =
         ref.watch(transcriptRowsProvider).map(_toTurn).toList(growable: false);
     final terms = _termsFor(state.entities);
@@ -527,6 +555,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
                 entrance: _page,
                 liveSpeaker: liveSpeaker,
                 lumenMulling: awaitingReply,
+                footer: starters ? FirstStarters(onSend: _sendStarter) : null,
                 topInset: insets.top + 68 + (offTheRecord ? 64 : 0),
                 // Dock (~108) + its lift + a breath.
                 bottomInset: dockBottom + 108 + 8,
@@ -543,7 +572,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
                     entityCount: state.entities.length,
                     relationCount: relationCount,
                     onMenuTap: () => _scaffoldKey.currentState?.openDrawer(),
-                    onHomeTap: _leaving ? null : _leaveToCard,
+                    onHomeTap: _leaving ? null : _leave,
                     muted: muted,
                     onMuteTap: () =>
                         ref.read(journalProvider.notifier).toggleMute(),

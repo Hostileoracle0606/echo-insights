@@ -304,6 +304,7 @@ class JournalNotifier extends Notifier<JournalState> {
   // did not play, unless 21+ days old). All null when continuing a notebook.
   OpeningChoice? _openingChoice;
   SessionBrief? _openingBrief;
+  DateTime? _lastBriefAt;
   StandardOpening? _openingClip;
 
   // The bundled clips (intro, fallback), each loaded once; and the
@@ -461,6 +462,10 @@ class JournalNotifier extends Notifier<JournalState> {
       _activeNotebookId == notebookId &&
       sessionIsLive(_status, extracting: _extracting);
   String get lastTranscript => _lastTranscript;
+
+  /// The opening chosen for this session; null when it continues a
+  /// conversation.
+  OpeningChoice? get openingChoice => _openingChoice;
   String get liveUserText => _liveUserText;
   String get liveAgentText => _liveAgentText;
 
@@ -1018,6 +1023,16 @@ class JournalNotifier extends Notifier<JournalState> {
   List<ConversationTurn> get _lumenConversation => [
         for (final turn in _earlierConversation) _redactor.turnForLumen(turn),
       ];
+
+  /// Since the last conversation ended: this notebook's last turn when it
+  /// goes on, otherwise when the account's latest brief was written (as its
+  /// last conversation closed). Null when neither is known.
+  Duration? _sinceLastTalk({required bool continuing}) {
+    final last = continuing
+        ? DateTime.tryParse(_earlierConversation.lastOrNull?.createdAt ?? '')
+        : _lastBriefAt;
+    return last == null ? null : DateTime.now().difference(last);
+  }
 
   bool get _continuesConversation => continuesConversation(
         conversation: _earlierConversation,
@@ -2933,6 +2948,7 @@ class JournalNotifier extends Notifier<JournalState> {
         brief: continuing ? null : _openingBrief,
         briefAlreadyRaised: _openingChoice != OpeningChoice.brief,
         graphSummary: _buildGraphSummary(),
+        sinceLastTalk: _sinceLastTalk(continuing: continuing),
       ),
     );
     if (continuing) prepared.live.releaseInput();
@@ -3145,6 +3161,7 @@ class JournalNotifier extends Notifier<JournalState> {
     );
     // A brief 21+ days old is stale: neither played nor sent to Gemini.
     final current = state?.brief;
+    _lastBriefAt = current?.createdAt;
     final brief = _openingBrief =
         current == null || current.staleAt(now) ? null : current;
     vlog('session', 'opening: ${choice.name}');
@@ -3518,7 +3535,9 @@ class JournalNotifier extends Notifier<JournalState> {
   /// closed, so the card can show at once. Draining the last writes, marking
   /// the notebook ended and asking for its final card finish in the
   /// background, tracked in [leavingNotebooksProvider]; a failure there is a
-  /// [LeaveIncomplete] the card screen shows and can retry.
+  /// [LeaveIncomplete] the card screen shows and can retry. A visit that has
+  /// saved nothing off the record returns when the leave is over instead, so
+  /// the result can say there is no card (`nothingSaved`).
   Future<NotebookTransitionResult> leaveNotebookForCard() {
     final transportClosed = Completer<NotebookTransitionResult>();
     final finished = Completer<void>();
@@ -3552,7 +3571,8 @@ class JournalNotifier extends Notifier<JournalState> {
   /// Stops realtime input, drains notebook-scoped writes, and then releases
   /// the active notebook identity. Callers may navigate only after success.
   /// [onTransportClosed] runs once the live input is closed, before the
-  /// drain.
+  /// drain; not at all while an off-the-record visit has nothing saved, as
+  /// only the finished leave can tell whether it kept anything.
   Future<NotebookTransitionResult> leaveNotebook({
     void Function(String notebookId)? onTransportClosed,
   }) {
@@ -3592,7 +3612,11 @@ class JournalNotifier extends Notifier<JournalState> {
     if (notebookId != null) ref.read(cardDrafterProvider).stop(notebookId);
     await _closeLiveTransportUnlocked();
     _dispatchTurn(const SessionEnded());
-    if (notebookId != null) onTransportClosed?.call(notebookId);
+    // Turns are only added from here on, so a visit that has saved something
+    // by now is not "nothing saved" after the drain either.
+    if (notebookId != null && !offRecordOnly()) {
+      onTransportClosed?.call(notebookId);
+    }
 
     // Set only once the notebook is really over (ended_at saved).
     String? closedNotebookId;
@@ -3620,9 +3644,11 @@ class JournalNotifier extends Notifier<JournalState> {
         // decides (this check can be wrong if history failed to load).
         if (!hasSavedTurns) {
           try {
+            // Nothing shows while this waits, so it is not waited on for long.
             await ref
                 .read(supabaseServiceProvider)
-                .deleteEmptyNotebook(notebookId);
+                .deleteEmptyNotebook(notebookId)
+                .timeout(const Duration(seconds: 5));
           } catch (error) {
             // An empty "Untitled" row is the worst case; leaving still works.
             vlog('session', 'empty notebook not removed: ${error.runtimeType}');

@@ -51,6 +51,37 @@ void main() {
     expect(await engine.requestMicPermission(), isFalse);
   });
 
+  test('the permission state: not asked, refused or granted', () async {
+    Object? reply;
+    messenger.setMockMethodCallHandler(methods, (call) async {
+      calls.add(call);
+      return reply;
+    });
+    for (final (native, expected) in [
+      ('undetermined', MicPermission.notAsked),
+      ('denied', MicPermission.refused),
+      ('granted', MicPermission.granted),
+      ('something new', MicPermission.notAsked),
+      (null, MicPermission.notAsked),
+      (true, MicPermission.notAsked),
+    ]) {
+      reply = native;
+      expect(await VoiceEngine().micPermission(), expected,
+          reason: '$native');
+    }
+    expect(calls.map((c) => c.method).toSet(), {'micPermission'},
+        reason: 'asking for the state never asks the person');
+  });
+
+  test('a permission state that cannot be read is not asked', () async {
+    messenger.setMockMethodCallHandler(methods, (call) async {
+      throw PlatformException(code: 'voice_engine');
+    });
+    expect(await VoiceEngine().micPermission(), MicPermission.notAsked);
+    messenger.setMockMethodCallHandler(methods, null);
+    expect(await VoiceEngine().micPermission(), MicPermission.notAsked);
+  });
+
   test('mic chunks stream while listened to and stop on cancel', () async {
     var cancelled = false;
     messenger.setMockStreamHandler(

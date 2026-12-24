@@ -1,13 +1,17 @@
 // LM-50, off the record: end to end through the real JournalNotifier and
 // GeminiLiveClient. Only the socket, the microphone, the speaker, the token
 // source and the backends are fakes, and every backend write is counted.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:lumen/audio/audio_output.dart';
+import 'package:lumen/audio/voice_engine.dart' show MicPermission;
 import 'package:lumen/audio/pcm_capture.dart';
 import 'package:lumen/audio/pcm_player.dart';
 import 'package:lumen/logic/context_materialiser.dart' show WorkingFact;
@@ -20,16 +24,23 @@ import 'package:lumen/models/journal_entry.dart';
 import 'package:lumen/models/journal_state.dart';
 import 'package:lumen/models/session_brief.dart';
 import 'package:lumen/models/session_card.dart';
+import 'package:lumen/providers/auth_provider.dart';
 import 'package:lumen/providers/journal_provider.dart';
+import 'package:lumen/providers/leaving_notebooks_provider.dart';
+import 'package:lumen/providers/privacy_screen_provider.dart';
 import 'package:lumen/providers/opening_prep_provider.dart';
 import 'package:lumen/providers/session_provider.dart';
 import 'package:lumen/providers/shared_log_provider.dart';
 import 'package:lumen/services/shared_log.dart';
 import 'package:lumen/providers/supabase_provider.dart';
 import 'package:lumen/providers/voice_services_provider.dart';
+import 'package:lumen/screens/journal/journal_screen.dart';
+import 'package:lumen/screens/journal/off_the_record_indicator.dart';
+import 'package:lumen/screens/setup/microphone_screen.dart';
 import 'package:lumen/services/extract_graph_service.dart';
 import 'package:lumen/services/extraction_context.dart';
 import 'package:lumen/services/gemini_live_client.dart';
+import 'package:lumen/theme/lumen_theme.dart';
 import 'package:lumen/services/live_credentials.dart';
 import 'package:lumen/services/conversation_state_service.dart';
 import 'package:lumen/services/memory_correction_service.dart';
@@ -44,6 +55,7 @@ import 'package:lumen/services/transcript_store.dart';
 import 'package:lumen/services/turn_journal_service.dart';
 
 import 'support/fake_live_socket.dart';
+import 'support/signed_in.dart';
 
 const _notebookId = '8e03b8f4-4f20-4df3-8398-d854adc32b14';
 
@@ -299,11 +311,14 @@ class _FakeTranscripts implements TranscriptStore {
   _FakeTranscripts(this.turns);
   final List<ConversationTurn> turns;
   final saved = <ConversationTurn>[];
+  int loads = 0;
 
   @override
   Future<List<ConversationTurn>> load(String notebookId,
-          {int limit = 500}) async =>
-      turns;
+      {int limit = 500}) async {
+    loads += 1;
+    return turns;
+  }
 
   @override
   Future<void> save(String notebookId, ConversationTurn turn) async =>
@@ -322,12 +337,22 @@ class _EndingNotebooks implements SupabaseService {
   final deleted = <String>[];
   Object? deleteFails;
 
+  /// While set, the removal waits on it.
+  Completer<bool>? holdDelete;
+
+  /// While set, ending a notebook waits on it.
+  Completer<void>? holdEnd;
+
   @override
-  Future<void> endNotebook(String notebookId) async => ended.add(notebookId);
+  Future<void> endNotebook(String notebookId) async {
+    await holdEnd?.future;
+    ended.add(notebookId);
+  }
 
   @override
   Future<bool> deleteEmptyNotebook(String notebookId) async {
     deleted.add(notebookId);
+    if (holdDelete != null) return holdDelete!.future;
     final failure = deleteFails;
     if (failure != null) throw failure;
     return true;
@@ -397,6 +422,7 @@ class _Harness {
     Duration openingTimeout = const Duration(seconds: 10),
     SupabaseService? supabase,
     ContextRebuildConfig? rebuild,
+    List<Override> overrides = const [],
   })  : transcripts = _FakeTranscripts(history),
         commits = _FakeCommits(state ?? JournalState.empty()) {
     credentials = LiveCredentials(fetch: () async {
@@ -445,6 +471,7 @@ class _Harness {
           },
         ),
       ),
+      ...overrides,
     ]);
     credentials.start();
   }
@@ -1371,6 +1398,56 @@ void main() {
     );
   });
 
+  test('an empty off-the-record visit left for the card says nothing was saved',
+      () async {
+    final notebooks = _EndingNotebooks();
+    h = _Harness(supabase: notebooks);
+    await openFreshOffTheRecord(h);
+    userSaysAndLumenReplies(h, 'I told nobody about Atlas.', 'Go on.');
+    await _settle();
+
+    final left = await h.journal.leaveNotebookForCard();
+
+    expect(left.succeeded, isTrue);
+    expect(left.nothingSaved, isTrue);
+    // Over by now: no card screen follows to watch the rest of the leave.
+    expect(notebooks.deleted, [_notebookId]);
+    expect(h.journal.status, SessionStatus.idle);
+    expect(h.container.read(leavingNotebooksProvider).pending(_notebookId),
+        isNull);
+    _expectNoWrites(h);
+  });
+
+  test(
+      'a visit that saved something before going off the record does not wait '
+      'for the leave to finish', () async {
+    final notebooks = _EndingNotebooks()..holdEnd = Completer<void>();
+    h = _Harness(
+      state: JournalState.empty().copyWith(entries: [_entry('Earlier.')]),
+      supabase: notebooks,
+    );
+    await h.journal.enterNotebook(_notebookId);
+    await h.startLive();
+    expect(h.journal.sendTypedTurn('Saved before the switch.'), isTrue);
+    await _waitForCommits(h, 1);
+    h.journal.setOffTheRecord(true);
+
+    NotebookTransitionResult? left;
+    unawaited(h.journal.leaveNotebookForCard().then((result) => left = result));
+    await _settle();
+
+    expect(left?.succeeded, isTrue, reason: 'the card shows at once');
+    expect(left?.nothingSaved, isFalse);
+    expect(notebooks.ended, isEmpty, reason: 'still being ended');
+    final pending =
+        h.container.read(leavingNotebooksProvider).pending(_notebookId);
+    expect(pending, isNotNull);
+
+    notebooks.holdEnd!.complete();
+    await pending;
+    expect(notebooks.ended, [_notebookId]);
+  });
+
   test('a failed delete does not stop leaving', () async {
     final notebooks = _EndingNotebooks()..deleteFails = StateError('offline');
     h = _Harness(supabase: notebooks);
@@ -1378,6 +1455,22 @@ void main() {
 
     final left = await h.journal.leaveNotebook();
 
+    expect(left.succeeded, isTrue);
+    expect(left.nothingSaved, isTrue);
+    expect(notebooks.deleted, [_notebookId]);
+  });
+
+  test('a delete that never answers is given five seconds, then left',
+      () async {
+    final notebooks = _EndingNotebooks()..holdDelete = Completer();
+    h = _Harness(supabase: notebooks);
+    await openFreshOffTheRecord(h);
+
+    final watch = Stopwatch()..start();
+    final left =
+        await h.journal.leaveNotebook().timeout(const Duration(seconds: 20));
+
+    expect(watch.elapsed, greaterThan(const Duration(seconds: 4)));
     expect(left.succeeded, isTrue);
     expect(left.nothingSaved, isTrue);
     expect(notebooks.deleted, [_notebookId]);
@@ -1701,6 +1794,138 @@ void main() {
       h = _Harness();
     });
   });
+
+  // The microphone screen's way home is the notebook's own: the visit ends.
+  testWidgets(
+      'Back to home from a refused microphone leaves the notebook: it loads '
+      'again, on the record', (t) async {
+    h = _Harness(history: const [
+      _oldNotebook
+    ], overrides: [
+      ...signedInWithKeys,
+      privacyScreenSeenProvider.overrideWith(_AlreadySeen.new),
+      micPermissionProvider
+          .overrideWithValue(() async => MicPermission.refused),
+    ]);
+    t.view
+      ..physicalSize = const Size(402, 874)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final router = GoRouter(
+      initialLocation: '/notebook/$_notebookId?offrecord=true',
+      routes: [
+        GoRoute(
+          path: '/notebook/:id',
+          builder: (_, state) => JournalScreen(
+            notebookId: state.pathParameters['id'],
+            offTheRecord: state.uri.queryParameters['offrecord'] == 'true',
+          ),
+        ),
+        GoRoute(
+            path: '/dashboard',
+            builder: (_, __) => const Scaffold(body: Text('home'))),
+      ],
+    );
+    addTearDown(router.dispose);
+    // The graph ticks forever: step frames.
+    Future<void> frames() async {
+      for (var i = 0; i < 60; i++) {
+        await t.pump(const Duration(milliseconds: 16));
+      }
+    }
+
+    await t.pumpWidget(UncontrolledProviderScope(
+      container: h.container,
+      child: MaterialApp.router(
+        theme: LumenTheme.light(),
+        routerConfig: router,
+      ),
+    ));
+    await frames();
+    expect(h.transcripts.loads, 1);
+    expect(find.byType(OffTheRecordIndicator), findsOneWidget);
+
+    await t.tap(find.bySemanticsLabel('Microphone'));
+    await frames();
+    await t.tap(find.text('Back to home'));
+    await frames();
+    expect(find.text('home'), findsOneWidget);
+
+    router.go('/notebook/$_notebookId');
+    await frames();
+    expect(h.transcripts.loads, 2, reason: 'the notebook loads again');
+    expect(h.container.read(offTheRecordProvider), isFalse);
+    expect(find.byType(OffTheRecordIndicator), findsNothing);
+    await t.pumpWidget(const SizedBox());
+    // The token refresh is a timer of its own.
+    h.credentials.stop();
+  });
+
+  // The screen Lumen's opening waits on: closed first, then left. The other
+  // way round each waits for the other.
+  testWidgets(
+      'Back to home while a new notebook is still opening reaches home, with '
+      'no session and the microphone never started', (t) async {
+    h = _Harness(overrides: [
+      ...signedInWithKeys,
+      privacyScreenSeenProvider.overrideWith(_AlreadySeen.new),
+      micPermissionProvider
+          .overrideWithValue(() async => MicPermission.refused),
+    ]);
+    t.view
+      ..physicalSize = const Size(402, 874)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final router = GoRouter(
+      initialLocation: '/notebook/$_notebookId',
+      routes: [
+        GoRoute(
+          path: '/notebook/:id',
+          builder: (_, state) =>
+              JournalScreen(notebookId: state.pathParameters['id']),
+        ),
+        GoRoute(
+            path: '/dashboard',
+            builder: (_, __) => const Scaffold(body: Text('home'))),
+      ],
+    );
+    addTearDown(router.dispose);
+    // The graph ticks forever: step frames.
+    Future<void> frames() async {
+      for (var i = 0; i < 60; i++) {
+        await t.pump(const Duration(milliseconds: 16));
+      }
+    }
+
+    await t.pumpWidget(UncontrolledProviderScope(
+      container: h.container,
+      child: MaterialApp.router(
+        theme: LumenTheme.light(),
+        routerConfig: router,
+      ),
+    ));
+    await frames();
+    expect(find.byType(MicrophoneScreen), findsOneWidget,
+        reason: 'raised by the opening, with no tap');
+
+    await t.tap(find.text('Back to home'));
+    await frames();
+    expect(find.text('home'), findsOneWidget);
+    expect(h.sockets, isEmpty, reason: 'no session');
+    expect(h.mic.starts, 0);
+    await t.pumpWidget(const SizedBox());
+    // The token refresh is a timer of its own.
+    h.credentials.stop();
+  });
+}
+
+class _AlreadySeen extends PrivacyScreenSeen {
+  @override
+  Future<bool> build() async {
+    // As the real one: the account is watched from the notebook's first frame.
+    ref.watch(authProvider);
+    return true;
+  }
 }
 
 // Recent at run time: a brief over sessionBriefMaxAge (21 days) is stale.

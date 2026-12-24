@@ -2,6 +2,10 @@ import 'package:flutter/services.dart';
 
 import 'audio_route.dart';
 
+/// What iOS holds about the microphone. It asks only once: after [refused],
+/// only Settings can turn it on.
+enum MicPermission { notAsked, refused, granted }
+
 /// Dart side of the native voice engine (ios/Runner/VoiceEnginePlugin.swift):
 /// one AVAudioEngine that records the mic with Apple voice processing and
 /// plays Lumen's voice, so echo cancellation hears what the speaker plays.
@@ -26,6 +30,20 @@ class VoiceEngine {
 
   Future<bool> hasMicPermission() async =>
       await _methods.invokeMethod<bool>('hasMicPermission') ?? false;
+
+  /// Reads the answer without asking for one. Anything that cannot be read
+  /// is [MicPermission.notAsked], so [requestMicPermission] decides.
+  Future<MicPermission> micPermission() async {
+    try {
+      return switch (await _methods.invokeMethod<String>('micPermission')) {
+        'granted' => MicPermission.granted,
+        'denied' => MicPermission.refused,
+        _ => MicPermission.notAsked,
+      };
+    } catch (_) {
+      return MicPermission.notAsked;
+    }
+  }
 
   /// Shows the system prompt if the user hasn't answered yet.
   Future<bool> requestMicPermission() async =>

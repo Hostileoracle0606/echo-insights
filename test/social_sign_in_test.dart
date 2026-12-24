@@ -10,6 +10,7 @@ import 'package:lumen/screens/auth/signup_screen.dart';
 import 'package:lumen/screens/auth/social_sign_in.dart';
 import 'package:lumen/services/account_auth_service.dart';
 import 'package:lumen/services/session_brief_service.dart';
+import 'package:lumen/theme/lumen_colors.dart';
 import 'package:lumen/theme/lumen_theme.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -60,7 +61,7 @@ void main() {
         ],
         child: MaterialApp(
           theme: brightness == Brightness.dark
-              ? ThemeData.dark()
+              ? ThemeData.dark().copyWith(extensions: [LumenColors.light])
               : LumenTheme.light(),
           home: screen,
         ),

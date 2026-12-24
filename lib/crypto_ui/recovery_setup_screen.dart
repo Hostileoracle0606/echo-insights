@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../screens/setup/key_explanation.dart';
 import 'recovery_copy.dart';
 import 'recovery_setup_controller.dart';
 import 'recovery_widgets.dart';
@@ -9,9 +11,16 @@ import 'secure_screen.dart';
 /// when setup finished. The caller owns [controller] (build it with the key
 /// manager, the user id and the upload for [RecoverySetupController.onComplete]).
 class RecoverySetupScreen extends StatefulWidget {
-  const RecoverySetupScreen({super.key, required this.controller});
+  const RecoverySetupScreen({
+    super.key,
+    required this.controller,
+    @visibleForTesting this.releaseMode = kReleaseMode,
+  });
 
   final RecoverySetupController controller;
+
+  /// Which explanation shows (see [RecoveryCopy.explanation]).
+  final bool releaseMode;
 
   @override
   State<RecoverySetupScreen> createState() => _RecoverySetupScreenState();
@@ -65,32 +74,13 @@ class _RecoverySetupScreenState extends State<RecoverySetupScreen> {
     );
   }
 
-  Widget _explain(BuildContext context) {
-    final body = recoveryBodyStyle(context);
-    return recoveryScaffold(
-      context,
-      title: RecoveryCopy.explainTitle,
-      children: [
-        for (final p in RecoveryCopy.explainParagraphs) ...[
-          Text(p, style: body),
-          const SizedBox(height: 12),
-        ],
-        const LossWarning(),
-        const SizedBox(height: 20),
-        FilledButton(
-          key: const Key('explainContinue'),
-          onPressed: c.busy ? null : c.start,
-          child: const Text(RecoveryCopy.explainContinue),
-        ),
-        TextButton(
-          key: const Key('explainBack'),
-          onPressed: () => Navigator.of(context).maybePop(false),
-          child: const Text(RecoveryCopy.explainBack),
-        ),
-        if (c.error != null) RecoveryErrorText(c.error!),
-      ],
-    );
-  }
+  Widget _explain(BuildContext context) => KeyExplanation(
+        copy: RecoveryCopy.explanation(releaseMode: widget.releaseMode),
+        busy: c.busy,
+        error: c.error,
+        onContinue: c.start,
+        onBack: () => Navigator.of(context).maybePop(false),
+      );
 
   Widget _phrase(BuildContext context) {
     return recoveryScaffold(

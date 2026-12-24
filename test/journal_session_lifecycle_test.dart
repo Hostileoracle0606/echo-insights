@@ -1044,8 +1044,12 @@ void main() {
           ((turn['parts'] as List).single as Map)['text']
         ),
     ];
-    expect(turns.first.$2, startsWith('[graph summary] '),
-        reason: 'the summary leads, then the saved conversation');
+    expect(
+        turns.first.$2,
+        matches(RegExp(r'^\[time away\] It has been about .+ since you last '
+            r'talked\.\n\[graph summary\] ')),
+        reason: 'how long it has been and the summary lead, then the saved '
+            'conversation');
     expect(
       turns.skip(1),
       [

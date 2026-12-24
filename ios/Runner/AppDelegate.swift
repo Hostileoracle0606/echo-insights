@@ -1,3 +1,4 @@
+import AVFoundation
 import Flutter
 import UIKit
 
@@ -24,6 +25,9 @@ import UIKit
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "InstallState") {
       InstallState.register(messenger: registrar.messenger())
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "ClipPlayer") {
+      ClipPlayer.shared.register(messenger: registrar.messenger())
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "KeyVault") {
       KeyVaultChannel.register(messenger: registrar.messenger())
@@ -58,6 +62,106 @@ enum InstallState {
         result(FlutterMethodNotImplemented)
       }
     }
+  }
+}
+
+/// Plays one bundled clip for the first-run introduction (Dart side:
+/// lib/audio/clip_player.dart).
+///
+/// The `.ambient` category respects the silent switch, never opens the
+/// microphone and leaves other apps' audio alone. The session's own settings
+/// go back when the clip ends, fails or is stopped. A session already set to
+/// `.playAndRecord` belongs to the voice engine and is not touched.
+///
+/// Everything runs on the main thread, as the voice engine's session work
+/// does, so the two never interleave.
+///
+/// Channel `lumen/clip`: play {asset} -> Bool · stop
+final class ClipPlayer: NSObject, AVAudioPlayerDelegate {
+  static let shared = ClipPlayer()
+
+  private struct SessionSettings {
+    let category: AVAudioSession.Category
+    let mode: AVAudioSession.Mode
+    let policy: AVAudioSession.RouteSharingPolicy
+    let options: AVAudioSession.CategoryOptions
+  }
+
+  private var player: AVAudioPlayer?
+  private var before: SessionSettings?
+
+  func register(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "lumen/clip", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      switch call.method {
+      case "play":
+        let asset = (call.arguments as? [String: Any])?["asset"] as? String
+        result(asset.map { self?.play($0) ?? false } ?? false)
+      case "stop":
+        self?.stop()
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(stop), name: UIScene.willDeactivateNotification, object: nil)
+  }
+
+  private func play(_ asset: String) -> Bool {
+    stop()
+    let key = FlutterDartProject.lookupKey(forAsset: asset)
+    guard let url = Bundle.main.url(forResource: key, withExtension: nil),
+      let player = try? AVAudioPlayer(contentsOf: url)
+    else { return false }
+
+    let session = AVAudioSession.sharedInstance()
+    if session.category != .playAndRecord {
+      before = SessionSettings(
+        category: session.category, mode: session.mode,
+        policy: session.routeSharingPolicy, options: session.categoryOptions)
+      do {
+        try session.setCategory(.ambient, mode: .default)
+      } catch {
+        before = nil
+        return false
+      }
+    }
+    self.player = player
+    player.delegate = self
+    guard player.play() else {
+      stop()
+      return false
+    }
+    return true
+  }
+
+  @objc private func stop() {
+    player?.delegate = nil
+    player?.stop()
+    player = nil
+    restoreSession()
+  }
+
+  private func restoreSession() {
+    guard let before else { return }
+    self.before = nil
+    let session = AVAudioSession.sharedInstance()
+    // Someone else (the voice engine) has set the session since: it is theirs.
+    guard session.category == .ambient else { return }
+    // Playing made the session active. Let go first: the usual category
+    // silences other apps' audio if it is set while active.
+    try? session.setActive(false)
+    try? session.setCategory(
+      before.category, mode: before.mode, policy: before.policy, options: before.options)
+  }
+
+  func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+    if player === self.player { stop() }
+  }
+
+  func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
+    if player === self.player { stop() }
   }
 }
 

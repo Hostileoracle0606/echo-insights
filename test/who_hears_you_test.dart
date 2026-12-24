@@ -5,20 +5,31 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lumen/audio/voice_engine.dart' show MicPermission;
 import 'package:lumen/logic/turn_state.dart';
 import 'package:lumen/models/journal_state.dart';
 import 'package:lumen/privacy/draft_copy.dart';
 import 'package:lumen/privacy/privacy_claims.dart';
+import 'package:lumen/providers/auth_provider.dart';
 import 'package:lumen/services/key_setup_service.dart' show OldRows;
 import 'package:lumen/providers/journal_provider.dart';
 import 'package:lumen/providers/privacy_screen_provider.dart';
 import 'package:lumen/screens/dashboard/privacy_sheet.dart';
 import 'package:lumen/screens/journal/journal_screen.dart';
 import 'package:lumen/screens/privacy/who_hears_you_screen.dart';
+import 'package:lumen/screens/setup/microphone_screen.dart';
 import 'package:lumen/theme/lumen_theme.dart';
+
+import 'support/signed_in.dart';
 
 class _Journal extends JournalNotifier {
   int starts = 0;
+
+  /// Leaving for the card, not yet done.
+  final leaving = Completer<NotebookTransitionResult>();
+
+  @override
+  Future<NotebookTransitionResult> leaveNotebookForCard() => leaving.future;
 
   @override
   JournalState build() => JournalState.empty();
@@ -64,7 +75,11 @@ class _Seen extends PrivacyScreenSeen {
   int marked = 0;
 
   @override
-  Future<bool> build() => read();
+  Future<bool> build() {
+    // As the real one: the account is watched from the notebook's first frame.
+    ref.watch(authProvider);
+    return read();
+  }
 
   @override
   Future<void> markSeen() async {
@@ -72,6 +87,10 @@ class _Seen extends PrivacyScreenSeen {
     state = const AsyncData(true);
   }
 }
+
+/// The microphone already allowed: the gate's last step shows nothing.
+final _micAllowed = micPermissionProvider
+    .overrideWithValue(() async => MicPermission.granted);
 
 Future<void> _frames(WidgetTester tester, {int count = 30}) async {
   for (var i = 0; i < count; i++) {
@@ -91,8 +110,9 @@ Future<void> _pumpScreen(WidgetTester tester, WhoHearsYouScreen screen) async {
 
 Future<(_Journal, _Seen)> _pumpJournal(
   WidgetTester tester,
-  Future<bool> Function() read,
-) async {
+  Future<bool> Function() read, {
+  Override? mic,
+}) async {
   final journal = _Journal();
   final seen = _Seen(read);
   tester.view
@@ -104,6 +124,8 @@ Future<(_Journal, _Seen)> _pumpJournal(
       overrides: [
         journalProvider.overrideWith(() => journal),
         privacyScreenSeenProvider.overrideWith(() => seen),
+        mic ?? _micAllowed,
+        ...signedInWithKeys,
       ],
       child: MaterialApp(
         theme: LumenTheme.light(),
@@ -317,6 +339,37 @@ void main() {
     });
   });
 
+  group('the continue button', () {
+    for (final (label, expected) in [
+      (null, 'Got it, start'),
+      ('Got it', 'Got it'),
+    ]) {
+      testWidgets('reads "$expected"', (t) async {
+        await t.pumpWidget(MaterialApp(
+          theme: LumenTheme.light(),
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => label == null
+                  ? showWhoHearsYou(context, firstTime: true)
+                  : showWhoHearsYou(context,
+                      firstTime: true, continueLabel: label),
+              child: const Text('open'),
+            ),
+          ),
+        ));
+        await t.tap(find.text('open'));
+        await t.pumpAndSettle();
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('privacyContinue')),
+            matching: find.text(expected),
+          ),
+          findsOneWidget,
+        );
+      });
+    }
+  });
+
   group('first mic tap', () {
     testWidgets('shows once, starts on continue, then never again', (t) async {
       final (journal, seen) = await _pumpJournal(t, () async => false);
@@ -379,6 +432,39 @@ void main() {
       expect(journal.starts, 1);
     });
 
+    testWidgets('a microphone not yet allowed is explained first, and putting '
+        'it off starts nothing', (t) async {
+      final (journal, _) = await _pumpJournal(
+        t,
+        () async => true,
+        mic: micPermissionProvider
+            .overrideWithValue(() async => MicPermission.notAsked),
+      );
+      await _tapMic(t);
+      expect(find.byType(MicrophoneScreen), findsOneWidget);
+      expect(journal.starts, 0);
+
+      await t.tap(find.text('Not now'));
+      await _frames(t);
+      expect(find.byType(MicrophoneScreen), findsNothing);
+      expect(journal.starts, 0);
+    });
+
+    testWidgets('gone home during the read: no screen over the way out',
+        (t) async {
+      final read = Completer<bool>();
+      final (journal, seen) = await _pumpJournal(t, () => read.future);
+      await _tapMic(t);
+      await t.tap(find.bySemanticsLabel('Your notebooks'));
+      await t.pump();
+      read.complete(false);
+      await _frames(t);
+      expect(find.byType(WhoHearsYouScreen), findsNothing);
+      expect(seen.marked, 0);
+      expect(journal.starts, 0);
+      await t.pumpWidget(const SizedBox());
+    });
+
     testWidgets('a failed profile read does not block the mic', (t) async {
       final (journal, seen) =
           await _pumpJournal(t, () async => throw StateError('offline'));
@@ -393,6 +479,7 @@ void main() {
       final never = Completer<bool>();
       final (journal, _) = await _pumpJournal(t, () => never.future);
       await t.tap(find.bySemanticsLabel('Microphone'));
+      await t.pump(); // the gate takes its first frame, then asks
       await t.pump(const Duration(seconds: 3));
       await _frames(t);
       expect(find.byType(WhoHearsYouScreen), findsNothing);
@@ -417,6 +504,8 @@ void main() {
           overrides: [
             journalProvider.overrideWith(() => journal),
             privacyScreenSeenProvider.overrideWith(() => _Seen(read)),
+            _micAllowed,
+            ...signedInWithKeys,
           ],
           child: MaterialApp(
             theme: LumenTheme.light(),
