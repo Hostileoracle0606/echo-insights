@@ -26,6 +26,7 @@ import '../services/unfinished_forgets.dart';
 export '../services/forget_drops.dart' show ForgetPendingException;
 import '../logic/live_session_guard.dart';
 import '../logic/live_signal_gate.dart';
+import '../logic/next_questions.dart';
 import '../logic/opening_choice.dart';
 import '../logic/resume_context.dart';
 import '../logic/memory_removal.dart';
@@ -2027,6 +2028,19 @@ class JournalNotifier extends Notifier<JournalState> {
   // method's bespoke "retry once, replacing the optimistic base" recovery in
   // favour of ordered replay over a freshly reloaded snapshot.
 
+  /// The get_questions answer. Read from the graph in memory, so it costs
+  /// Lumen's reply no network wait of ours.
+  Map<String, dynamic> _nextQuestions() {
+    final session = _sessionState.redacted(_redactor.redact);
+    return nextQuestions(
+      state,
+      lastUserText: _redactor.redact(
+          _liveUserText.isEmpty ? _lastTranscript : _liveUserText),
+      asked: session.asked,
+      setAside: session.pausedTopics,
+    );
+  }
+
   Map<String, dynamic> _buildGraphSummary() {
     final agenda = agenda_logic.buildAgenda(state,
         lastUserText: _redactor.redact(_lastTranscript));
@@ -2840,6 +2854,8 @@ class JournalNotifier extends Notifier<JournalState> {
           result = await _retrieveMemory(args, isCurrent);
         } else if (name == 'correct_memory') {
           result = await _correctMemory(args);
+        } else if (name == 'get_questions') {
+          result = _nextQuestions();
         } else {
           result = const {};
         }
@@ -3419,6 +3435,11 @@ class JournalNotifier extends Notifier<JournalState> {
             },
             'required': ['query', if (memoryQueryRoutingEnabled) 'question'],
           },
+        },
+        {
+          'name': 'get_questions',
+          'description':
+              'Get the open questions worth asking next: about what the user just mentioned, about other things in this conversation, and pairs of things that may be connected. Call it whenever you are about to ask a question, and only then. For planning only — never read aloud.',
         },
         {
           'name': 'correct_memory',

@@ -12,6 +12,7 @@ import 'package:lumen/audio/pcm_capture.dart';
 import 'package:lumen/audio/pcm_player.dart';
 import 'package:lumen/logic/resume_context.dart';
 import 'package:lumen/logic/turn_state.dart' hide CommitCommitted;
+import 'package:lumen/models/entity.dart';
 import 'package:lumen/models/follow_up.dart';
 import 'package:lumen/models/graph_patch.dart';
 import 'package:lumen/models/journal_entry.dart';
@@ -449,7 +450,7 @@ void main() {
     expect(context, isNot(contains('[session brief]')));
     expect(context.split('\n').last, startsWith('[graph summary] '));
     expect(_toolNames(JournalNotifier.liveTools),
-        ['get_relevant_memory', 'correct_memory']);
+        ['get_relevant_memory', 'get_questions', 'correct_memory']);
     expect(
       h.journal.transcriptRows
           .where((row) => row.turn.turnId.startsWith('lumen-greeting')),
@@ -1006,6 +1007,44 @@ void main() {
 
     expect(left.succeeded, isTrue);
     expect(h.cards.closed, isEmpty);
+  });
+
+  test('get_questions answers from the graph as it is now', () async {
+    final now = DateTime.now();
+    h = _Harness(
+      state: JournalState.empty().copyWith(entities: {
+        'swimming': Entity(
+          id: 'swimming',
+          name: 'swimming',
+          type: EntityType.activity,
+          metadata: const {},
+          mentions: 1,
+          firstSeen: now,
+          lastSeen: now,
+          questions: const ['What does the water give you?'],
+        ),
+      }),
+      history: const [
+        ConversationTurn(
+          turnId: 'saved-1',
+          role: Speaker.user,
+          text: 'I swam.',
+          createdAt: '2026-12-24T12:00:00.000Z',
+        ),
+      ],
+    );
+    await h.journal.enterNotebook(_notebookId);
+    await h.startLive();
+    h.socket.serverSends({
+      'toolCall': {
+        'functionCalls': [
+          {'id': 'q1', 'name': 'get_questions', 'args': <String, dynamic>{}},
+        ],
+      },
+    });
+    await pumpEventQueue();
+    final answer = h.socket.sent.lastWhere((m) => m['tool_response'] != null);
+    expect(answer.toString(), contains('What does the water give you?'));
   });
 
   test('an old notebook opens quietly with its saved conversation', () async {

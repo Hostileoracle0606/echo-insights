@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-import { createExtractGraphHandler } from "../lambda/extract-graph/core.mjs";
+import { createExtractGraphHandler, withQuestions } from "../lambda/extract-graph/core.mjs";
 import {
   entityDescriptionTargetLength,
   extractGraphFunction,
@@ -94,6 +94,27 @@ function inMemoryExtractionStore() {
     },
   };
 }
+
+test("the full map comes first; introspective questions are listed after it", () => {
+  assert.ok(granularPrompt.indexOf("QUESTIONS — last") > granularPrompt.indexOf("RELATIONS —"));
+  assert.match(granularPrompt, /Return an EMPTY list when .* is about a death, a loss/);
+  assert.match(granularPrompt, /never change which entities or relations you return/);
+  assert.equal(Object.keys(extractGraphFunction.parameters.properties).at(-1), "questions");
+});
+
+test("a turn's questions land on the entities they are about; bad ones are dropped", () => {
+  const entities = [{ name: "swimming", type: "activity" }, { name: "Priya", type: "person" }];
+  assert.deepEqual(
+    withQuestions(entities, [
+      { entity: "Swimming ", question: " What does the water give you? " },
+      { entity: "nobody", question: "Who?" },
+    ]),
+    [{ name: "swimming", type: "activity", questions: ["What does the water give you?"] }, entities[1]],
+  );
+  assert.deepEqual(withQuestions(entities, [null, { entity: "Priya", question: 3 }]), entities);
+  assert.deepEqual(withQuestions(entities, [{ entity: "Priya", question: "x".repeat(201) }]), entities);
+  assert.equal(withQuestions(entities, undefined), entities);
+});
 
 test("asks for descriptions below the server hard limit", () => {
   assert.equal(entityDescriptionTargetLength, 800);

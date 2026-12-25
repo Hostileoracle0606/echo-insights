@@ -415,6 +415,31 @@ function validPatch(value) {
   return true;
 }
 
+const maxTurnQuestions = 2;
+const maxQuestionLength = 200;
+
+/**
+ * The turn's questions, moved onto the entities they are about, where the app
+ * keeps them. The model lists them apart, after the map, so that writing them
+ * doesn't change what it maps. One that is malformed or about nothing returned
+ * is dropped: a question never costs the turn its entities.
+ */
+export function withQuestions(entities, questions) {
+  if (!Array.isArray(questions)) return entities;
+  const key = (name) => (typeof name === "string" ? name.trim().toLowerCase() : null);
+  const byName = new Map();
+  for (const item of questions.slice(0, maxTurnQuestions)) {
+    const name = key(item?.entity);
+    const question = typeof item?.question === "string" ? item.question.trim() : "";
+    if (!name || !question || question.length > maxQuestionLength) continue;
+    byName.set(name, [...(byName.get(name) ?? []), question]);
+  }
+  return entities.map((entity) => {
+    const own = byName.get(key(entity?.name));
+    return own ? { ...entity, questions: own } : entity;
+  });
+}
+
 function patchFromProviderResponse(payload) {
   const parts = payload?.candidates?.[0]?.content?.parts;
   if (!Array.isArray(parts)) return null;
@@ -424,7 +449,7 @@ function patchFromProviderResponse(payload) {
       const args = call.args;
       if (!args || !Array.isArray(args.entities) || !Array.isArray(args.relations)) continue;
       const patch = normalizePatch({
-        entities: args.entities,
+        entities: withQuestions(args.entities, args.questions),
         relations: args.relations,
         supersedes: args.supersedes ?? [],
         facts: args.facts,

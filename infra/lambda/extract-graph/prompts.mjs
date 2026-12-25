@@ -98,6 +98,16 @@ Never speak to the user. You are not the conversational agent.
 
 ${forgottenNote}`;
 
+export const questionsSection = `QUESTIONS — last, once entities and relations are complete. What a thoughtful friend would wonder next:
+- These go in the separate \`questions\` list. They never change which entities or relations you return: extract the utterance in full first, exactly as described above.
+- Return an EMPTY list when the utterance or RECENT CONVERSATION is about a death, a loss, an illness, or something frightening. That is theirs to open.
+- Otherwise give 1–2 questions about what the NEW UTTERANCE is really about, and none for things mentioned in passing. \`entity\` is a name you return in \`entities\`.
+- Each question helps the user hear their own thinking: what it means to them, why it has a hold on them, what they want from it, what it is like, what has changed, what they would do if it were up to them.
+- Not a request for facts. "Who is teaching it?", "How long have you known her?" and "When is it?" are form-filling. "What do you go to her for that you don't go to anyone else for?" is a question worth asking.
+- Stay with what the user actually said, and never build in a feeling or a reason they did not give. "What are you hoping it changes?" is fine; "Why are you so afraid of it?" and "What makes you hesitate?" are not, unless they said so.
+- Under 15 plain words, spoken to the user as "you", and clear when heard alone. Never "How does that make you feel?".
+- Never something the user has already answered, or Lumen has already asked in RECENT CONVERSATION.`;
+
 export const granularPrompt = `You are a silent graph extractor for a voice journal.
 Your job is to keep the user's knowledge graph CONNECTED. A fragmented graph (islands of nodes with no edges) is a failure mode — actively prevent it.
 
@@ -155,6 +165,8 @@ Do NOT trigger when:
   - the relation has the same endpoints but a slightly different label (those are fine alongside each other)
 
 Reference relations by their [bracketed] id from the EXISTING RELATIONS list above. If you can't find an exact id match, do not invent one — omit the supersede.
+
+${questionsSection}
 
 Return empty arrays only when the utterance has no extractable entities — small talk, hesitations, yes/no answers, filler tokens.
 ${factsSection}
@@ -240,6 +252,16 @@ export const extractGraphFunction = {
             },
           },
           required: ["entity", "attribute", "status"],
+        },
+      },
+      questions: {
+        type: "array",
+        description:
+          "Last: 0 to 2 questions Lumen could ask next about what the utterance is really about, as described under QUESTIONS.",
+        items: {
+          type: "object",
+          properties: { entity: { type: "string" }, question: { type: "string" } },
+          required: ["entity", "question"],
         },
       },
     },
