@@ -63,19 +63,19 @@ void main() {
     await tester.pump(const Duration(milliseconds: 16));
 
     // Closed: the drawer content isn't mounted; the hamburger is.
-    expect(find.byIcon(Icons.menu), findsOneWidget);
-    expect(find.text('PEOPLE'), findsNothing);
+    expect(find.byIcon(Icons.menu_rounded), findsOneWidget);
+    expect(find.text('People'), findsNothing);
 
     // Open the sidepane. GraphCanvas ticks forever, so hand-pump the drawer
     // animation instead of pumpAndSettle.
-    await tester.tap(find.byIcon(Icons.menu));
+    await tester.tap(find.byIcon(Icons.menu_rounded));
     for (var i = 0; i < 25; i++) {
       await tester.pump(const Duration(milliseconds: 16));
     }
 
-    // Sections + entities are listed (section headings are uppercased).
-    expect(find.text('PEOPLE'), findsOneWidget);
-    expect(find.text('PROJECTS'), findsOneWidget);
+    // Sections + entities are listed.
+    expect(find.text('People'), findsOneWidget);
+    expect(find.text('Projects'), findsOneWidget);
     // Entity names also appear as graph-canvas labels, so scope to the drawer.
     final mayaInDrawer = find.descendant(
       of: find.byType(GraphDrawer),

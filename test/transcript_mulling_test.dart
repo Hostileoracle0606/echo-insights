@@ -29,17 +29,17 @@ void main() {
       (tester) async {
     await _pump(tester, mulling: true);
 
-    expect(find.text('LUMEN'), findsOneWidget);
+    expect(find.text('Lumen'), findsOneWidget);
     expect(find.byType(BreathingDots), findsOneWidget);
-    final you = tester.getTopLeft(find.text('YOU')).dy;
-    final lumen = tester.getTopLeft(find.text('LUMEN')).dy;
+    final you = tester.getTopLeft(find.text('You')).dy;
+    final lumen = tester.getTopLeft(find.text('Lumen')).dy;
     expect(lumen, greaterThan(you), reason: 'where the reply will appear');
   });
 
   testWidgets('and goes when Lumen is not mulling', (tester) async {
     await _pump(tester, mulling: false);
 
-    expect(find.text('LUMEN'), findsNothing);
+    expect(find.text('Lumen'), findsNothing);
     expect(find.byType(BreathingDots), findsNothing);
   });
 }

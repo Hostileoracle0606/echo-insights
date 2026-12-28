@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../../crypto_ui/recovery_copy.dart';
 import '../../crypto_ui/recovery_widgets.dart';
 import '../../theme/lumen_colors.dart';
-import '../welcome/scene_parts.dart';
+import '../../widgets/lumen_ui.dart';
 
 /// The first step of key setup: what the key is, before any word is shown.
 /// Presentation only; `RecoverySetupScreen` owns the flow.
@@ -38,8 +38,7 @@ class _KeyExplanationState extends State<KeyExplanation>
       AnimationController(vsync: this, duration: _time);
   late final CurvedAnimation _scene = CurvedAnimation(
     parent: _enter,
-    curve: Interval(
-        0, SceneEntrance.duration.inMilliseconds / _time.inMilliseconds),
+    curve: Interval(0, Entrance.duration.inMilliseconds / _time.inMilliseconds),
   );
 
   /// The one question that is open.
@@ -67,11 +66,11 @@ class _KeyExplanationState extends State<KeyExplanation>
     final short = isShortPhone(context);
     final copy = widget.copy;
     final plainText = MediaQuery.textScalerOf(context).scale(10) <= 10;
-    final body = introText(context, size: short ? 14 : 15);
+    final body = lumenText(context, size: short ? 14 : 15);
     return Scaffold(
-      body: SceneEntrance(
+      body: Entrance(
         entrance: _scene,
-        child: ScenePage(
+        child: LumenPage(
           safeTop: MediaQuery.paddingOf(context).top,
           topPadding: short ? 20 : 31,
           top: [
@@ -82,7 +81,7 @@ class _KeyExplanationState extends State<KeyExplanation>
                   padding: const EdgeInsets.only(bottom: 10),
                   child: Text(
                     (plainText ? copy.titleBroken : null) ?? copy.title,
-                    style: introTitle(context),
+                    style: lumenTitle(context),
                   ),
                 ),
               ),
@@ -132,7 +131,7 @@ class _KeyExplanationState extends State<KeyExplanation>
               ),
             Rise(
               order: 4,
-              child: IntroButton(
+              child: LumenButton(
                 key: const Key('explainContinue'),
                 label: RecoveryCopy.explainContinue,
                 busy: widget.busy,
@@ -141,7 +140,7 @@ class _KeyExplanationState extends State<KeyExplanation>
             ),
             Rise(
               order: 5,
-              child: IntroTextButton(
+              child: LumenLink(
                 key: const Key('explainBack'),
                 label: RecoveryCopy.explainBack,
                 onPressed: widget.onBack,
@@ -167,7 +166,7 @@ class _Paper extends StatelessWidget {
     final colors = context.lumenColors;
     final short = isShortPhone(context);
     final gap = short ? 14.0 : 15.0;
-    final number = introText(context, size: 12);
+    final number = lumenText(context, size: 12);
     Widget line(int i) => SizedBox(
           height: 25,
           child: DecoratedBox(
@@ -208,9 +207,7 @@ class _Paper extends StatelessWidget {
             borderRadius: const BorderRadius.horizontal(
                 left: Radius.circular(6), right: Radius.circular(20)),
             border: Border.all(color: colors.border),
-            boxShadow: const [
-              BoxShadow(color: ShadowCard.shadow, offset: Offset(0, 6))
-            ],
+            boxShadow: lumenCardShadow,
           ),
           child: Stack(
             children: [
@@ -342,7 +339,7 @@ class _Question extends StatelessWidget {
                       Expanded(
                         child: Text(
                           question,
-                          style: introText(context,
+                          style: lumenText(context,
                               size: 14,
                               color: colors.ink,
                               weight: FontWeight.w500),
@@ -351,7 +348,7 @@ class _Question extends StatelessWidget {
                       ExcludeSemantics(
                         child: Text(
                           open ? '\u2212' : '+',
-                          style: introText(context,
+                          style: lumenText(context,
                               size: 19, weight: FontWeight.w300),
                         ),
                       ),
@@ -364,7 +361,7 @@ class _Question extends StatelessWidget {
           if (open)
             Padding(
               padding: const EdgeInsets.only(bottom: 14),
-              child: Text(answer, style: introText(context, size: 14)),
+              child: Text(answer, style: lumenText(context, size: 14)),
             ),
         ],
       ),

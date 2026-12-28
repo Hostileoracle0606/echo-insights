@@ -63,11 +63,12 @@ void main() {
     testWidgets('warning before the phrase; phrase; warning at confirmation',
         (tester) async {
       final keys = FakeKeyManager();
+      await tester.runAsync(() => keys.createAccountKeys(_user));
       var completed = 0;
       final c = RecoverySetupController(
           keyManager: keys,
-          userId: _user,
-          onComplete: (_) async => completed++);
+          reauth: (_) async => true,
+          onComplete: () async => completed++);
       await tester.pumpWidget(_app(RecoverySetupScreen(controller: c)));
 
       // 1. Explanation: warning visible, no words anywhere.
@@ -141,8 +142,8 @@ void main() {
               const MethodChannel('lumen/secure_screen'), null));
       final c = RecoverySetupController(
           keyManager: FakeKeyManager(),
-          userId: _user,
-          onComplete: (_) async {});
+          reauth: (_) async => true,
+          onComplete: () async {});
       await tester.pumpWidget(_app(RecoverySetupScreen(controller: c)));
       expect(calls.map((m) => m.arguments), [true]);
       await tester.pumpWidget(_app(const SizedBox()));
@@ -153,10 +154,10 @@ void main() {
   group('the explanation step', () {
     RecoverySetupController controller() => RecoverySetupController(
         keyManager: FakeKeyManager(),
-        userId: _user,
-        onComplete: (_) async {});
+        reauth: (_) async => true,
+        onComplete: () async {});
 
-    const title = 'Your conversations get their own key.';
+    const title = 'Your conversations have their own key.';
     const lost = 'What if I lose my phone?';
     const lostAnswer =
         'Type your twelve words on the new one and your journal opens again.';
@@ -168,13 +169,12 @@ void main() {
     testWidgets('the new wording, with two questions that open one at a time',
         (tester) async {
       _tall(tester);
-      await tester.pumpWidget(
-          _app(RecoverySetupScreen(controller: controller())));
+      await tester
+          .pumpWidget(_app(RecoverySetupScreen(controller: controller())));
       await tester.pumpAndSettle();
-      expect(
-          find.text(title, findRichText: true), findsNothing,
+      expect(find.text(title, findRichText: true), findsNothing,
           reason: 'broken into two lines at normal size');
-      expect(find.text(title.replaceFirst(' get', '\nget')), findsOneWidget);
+      expect(find.text(title.replaceFirst(' have', '\nhave')), findsOneWidget);
       expect(
           find.text('It lives on this phone. Twelve words are your spare, so '
               'grab a pen and paper.'),
@@ -197,17 +197,18 @@ void main() {
       expect(find.text(bothAnswer), findsNothing);
     });
 
-    testWidgets('a release build without the owner approval shows the old '
+    testWidgets(
+        'a release build without the owner approval shows the old '
         'explanation, with the warning', (tester) async {
       _tall(tester);
-      await tester.pumpWidget(_app(RecoverySetupScreen(
-          controller: controller(), releaseMode: true)));
+      await tester.pumpWidget(_app(
+          RecoverySetupScreen(controller: controller(), releaseMode: true)));
       await tester.pumpAndSettle();
       expect(find.text(RecoveryCopy.explainTitle), findsOneWidget);
       for (final p in RecoveryCopy.explainParagraphs) {
         expect(find.text(p), findsOneWidget);
       }
-      expect(find.textContaining('get their own key'), findsNothing);
+      expect(find.textContaining('have their own key'), findsNothing);
       expect(find.text(lost), findsNothing);
       expect(find.text(both), findsNothing);
       expect(find.text(RecoveryCopy.lossWarning), findsOneWidget);
@@ -229,7 +230,8 @@ void main() {
       }
     });
 
-    testWidgets('a small phone at 200% text scrolls, without overflow, to '
+    testWidgets(
+        'a small phone at 200% text scrolls, without overflow, to '
         'both buttons', (tester) async {
       tester.view.physicalSize = const Size(375, 667);
       tester.view.devicePixelRatio = 1;
@@ -393,9 +395,11 @@ void main() {
         () async {
       final printed = await _capturePrints(() async {
         final keys = FakeKeyManager();
-        late AccountKeys done;
+        final done = await keys.createAccountKeys(_user);
         final s = RecoverySetupController(
-            keyManager: keys, userId: _user, onComplete: (k) async => done = k);
+            keyManager: keys,
+            reauth: (_) async => true,
+            onComplete: () async {});
         await s.start();
         final words = [...s.words];
         s.continueToConfirm();
@@ -465,4 +469,5 @@ List<String> printedWords = const [];
 /// line, not a substring, keeps a random word like "hat" from matching the
 /// static copy ("that").
 Finder _phraseLine(String word) => find.byWidgetPredicate((w) =>
-    w is Text && RegExp('^\\d+\\. ${RegExp.escape(word)}\$').hasMatch(w.data ?? ''));
+    w is Text &&
+    RegExp('^\\d+\\. ${RegExp.escape(word)}\$').hasMatch(w.data ?? ''));

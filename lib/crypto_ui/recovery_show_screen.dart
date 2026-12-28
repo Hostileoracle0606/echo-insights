@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../security/app_lock_provider.dart';
+import '../widgets/lumen_ui.dart';
 import 'recovery_copy.dart';
 import 'recovery_show_controller.dart';
 import 'recovery_widgets.dart';
@@ -54,10 +55,8 @@ class _RecoveryShowScreenState extends State<RecoveryShowScreen>
         builder: (context, _) => recoveryScaffold(
           context,
           title: RecoveryCopy.showTitle,
-          leading: IconButton(
+          leading: LumenBack(
             key: const Key('showClose'),
-            tooltip: RecoveryCopy.back,
-            icon: const Icon(Icons.arrow_back),
             onPressed: () => Navigator.of(context).maybePop(),
           ),
           children: [
@@ -68,16 +67,18 @@ class _RecoveryShowScreenState extends State<RecoveryShowScreen>
               const SizedBox(height: 16),
               const LossWarning(),
               const SizedBox(height: 16),
-              OutlinedButton(
+              LumenButton(
                 key: const Key('showHide'),
+                label: RecoveryCopy.showHide,
+                kind: LumenButtonKind.light,
                 onPressed: c.hide,
-                child: const Text(RecoveryCopy.showHide),
               ),
             ] else
-              FilledButton(
+              LumenButton(
                 key: const Key('showReveal'),
-                onPressed: c.busy ? null : c.reveal,
-                child: const Text(RecoveryCopy.showReveal),
+                label: RecoveryCopy.showReveal,
+                busy: c.busy,
+                onPressed: c.reveal,
               ),
             if (c.error != null) RecoveryErrorText(c.error!),
           ],

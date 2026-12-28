@@ -277,3 +277,53 @@ test("notebook route still rejects a malformed notebook id", async () => {
   assert.deepEqual(JSON.parse(response.body), { error: "invalidRequest" });
   assert.equal(requests.length, 0);
 });
+
+function guestHandler(countAnswer) {
+  const requests = [];
+  const handle = createLiveSessionHandler({
+    supabaseUrl: "https://example.supabase.co",
+    publishableKey: "public-test-key",
+    now: () => new Date("2026-12-23T16:00:00.000Z"),
+    getPermanentCredential: async () => "permanent-test-key",
+    fetchImpl: async (url, options) => {
+      requests.push({ url: String(url), options });
+      if (String(url).endsWith("/rpc/start_guest_conversation")) return countAnswer;
+      return { ok: true, json: async () => ({ name: "auth_tokens/temporary-token" }) };
+    },
+  });
+  const ask = () =>
+    handle({
+      headers: { authorization: "Bearer guest-token" },
+      requestContext: { authorizer: { lambda: { userId: "guest-1", isGuest: "true" } } },
+    });
+  return { ask, requests };
+}
+
+test("a guest's start is counted, and gets a token for one short conversation", async () => {
+  const { ask, requests } = guestHandler({ ok: true, json: async () => true });
+
+  const response = await ask();
+
+  assert.equal(response.statusCode, 200);
+  assert.equal(requests[0].options.headers.authorization, "Bearer guest-token");
+  const asked = JSON.parse(requests[1].options.body);
+  assert.equal(asked.expireTime, "2026-12-23T16:06:00.000Z");
+  assert.equal(asked.newSessionExpireTime, "2026-12-23T16:01:00.000Z");
+});
+
+test("a guest who has had their conversations gets no token", async () => {
+  const { ask, requests } = guestHandler({ ok: true, json: async () => false });
+
+  const response = await ask();
+
+  assert.equal(response.statusCode, 429);
+  assert.deepEqual(JSON.parse(response.body), { status: "rejected", code: "guestLimit" });
+  assert.equal(requests.length, 1);
+});
+
+test("a guest who cannot be counted gets no token", async () => {
+  const { ask, requests } = guestHandler({ ok: false });
+
+  assert.equal((await ask()).statusCode, 503);
+  assert.equal(requests.length, 1);
+});

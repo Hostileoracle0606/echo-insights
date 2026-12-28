@@ -4,6 +4,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/conversation_mode.dart';
 import '../models/notebook.dart';
 
+/// Where the link in a "forgot password" email comes back to. It must be on
+/// the Supabase project's list of redirect URLs (docs/password-reset.md).
+const passwordResetRedirect = 'lumen://auth/new-password';
+
 /// Notebook lifecycle only (create/list/end) — reads and writes of a
 /// notebook's journal/graph data go through NotebookCommitService instead
 /// (commit_notebook / get_notebook_snapshot), never direct table access.
@@ -22,6 +26,14 @@ class SupabaseService {
         await _client.auth.signUp(email: email, password: password);
     return response.session == null;
   }
+
+  /// Emails a link for choosing a new password. Succeeds whether or not the
+  /// address has an account.
+  Future<void> sendPasswordReset(String email) => _client.auth
+      .resetPasswordForEmail(email, redirectTo: passwordResetRedirect);
+
+  Future<void> setPassword(String password) =>
+      _client.auth.updateUser(UserAttributes(password: password));
 
   Future<void> signOut() => _client.auth.signOut();
 

@@ -46,8 +46,15 @@ export function safeLog(source, fields, sink = console.log) {
   sink(JSON.stringify({ source, ...sanitizeLogFields(fields) }));
 }
 
+// Someone in their first conversation has no account yet: an anonymous user,
+// marked by the authorizer. They may open a live session and nothing else.
+const isGuest = (event) => event?.requestContext?.authorizer?.lambda?.isGuest === "true";
+
+const OPEN_TO_GUESTS = new Set(["live-session", "supabase-authorizer"]);
+
 /**
- * Wraps a handler so a throw that escaped its own error handling is logged by
+ * Turns guests away (live-session counts them itself), and wraps a
+ * handler so a throw that escaped its own error handling is logged by
  * class only (the Lambda runtime would otherwise log the message and stack)
  * and answered with `fallback()`.
  */
@@ -59,6 +66,13 @@ export function guardHandler(
 ) {
   return async (event) => {
     try {
+      if (!OPEN_TO_GUESTS.has(source) && isGuest(event)) {
+        return {
+          statusCode: 403,
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ error: "accountNeeded" }),
+        };
+      }
       return await handle(event);
     } catch (error) {
       report({ event: "unhandled", errorClass: errorClass(error) });

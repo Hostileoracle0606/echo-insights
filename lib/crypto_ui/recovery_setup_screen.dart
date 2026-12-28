@@ -5,11 +5,11 @@ import '../screens/setup/key_explanation.dart';
 import 'recovery_copy.dart';
 import 'recovery_setup_controller.dart';
 import 'recovery_widgets.dart';
+import '../widgets/lumen_ui.dart';
 import 'secure_screen.dart';
 
-/// The setup flow (LM-91): explanation, phrase, confirmation. Pops with true
-/// when setup finished. The caller owns [controller] (build it with the key
-/// manager, the user id and the upload for [RecoverySetupController.onComplete]).
+/// Writing the words down (LM-91): explanation, phrase, confirmation. Pops
+/// with true when they were checked. The caller owns [controller].
 class RecoverySetupScreen extends StatefulWidget {
   const RecoverySetupScreen({
     super.key,
@@ -86,18 +86,19 @@ class _RecoverySetupScreenState extends State<RecoverySetupScreen> {
     return recoveryScaffold(
       context,
       title: RecoveryCopy.phraseTitle,
+      footer: _Footer(
+        child: LumenButton(
+          key: const Key('phraseContinue'),
+          label: RecoveryCopy.phraseContinue,
+          onPressed: c.continueToConfirm,
+        ),
+      ),
       children: [
         Text(RecoveryCopy.phraseHint, style: recoveryBodyStyle(context)),
         const SizedBox(height: 16),
         PhraseGrid(words: c.words),
         const SizedBox(height: 16),
         const LossWarning(),
-        const SizedBox(height: 20),
-        FilledButton(
-          key: const Key('phraseContinue'),
-          onPressed: c.continueToConfirm,
-          child: const Text(RecoveryCopy.phraseContinue),
-        ),
       ],
     );
   }
@@ -106,6 +107,14 @@ class _RecoverySetupScreenState extends State<RecoverySetupScreen> {
     return recoveryScaffold(
       context,
       title: RecoveryCopy.confirmTitle,
+      footer: _Footer(
+        child: LumenButton(
+          key: const Key('confirmSubmit'),
+          label: RecoveryCopy.confirmSubmit,
+          busy: c.busy,
+          onPressed: _submit,
+        ),
+      ),
       children: [
         Text(RecoveryCopy.confirmIntro, style: recoveryBodyStyle(context)),
         const SizedBox(height: 16),
@@ -125,18 +134,25 @@ class _RecoverySetupScreenState extends State<RecoverySetupScreen> {
         if (c.error != null) RecoveryErrorText(c.error!),
         const SizedBox(height: 16),
         const LossWarning(),
-        const SizedBox(height: 20),
-        FilledButton(
-          key: const Key('confirmSubmit'),
-          onPressed: c.busy ? null : _submit,
-          child: const Text(RecoveryCopy.confirmSubmit),
-        ),
-        TextButton(
+        const SizedBox(height: 8),
+        LumenLink(
           key: const Key('confirmShowAgain'),
+          label: RecoveryCopy.confirmShowAgain,
           onPressed: c.busy ? null : c.showWordsAgain,
-          child: const Text(RecoveryCopy.confirmShowAgain),
         ),
       ],
     );
   }
+}
+
+/// The step's button, always in reach below what scrolls.
+class _Footer extends StatelessWidget {
+  const _Footer({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(24, 10, 24, 14),
+        child: child,
+      );
 }

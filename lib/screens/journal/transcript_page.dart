@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 import '../../logic/entity_highlighter.dart';
 import '../../theme/lumen_colors.dart';
 import '../../theme/lumen_text.dart';
-import '../../theme/lumen_theme.dart';
 import '../../widgets/breathing_dots.dart';
+import '../../widgets/lumen_ui.dart';
 import 'voice_dock.dart' show DockSpeaker, highlightSpans;
 
 /// One utterance on the transcript page.
@@ -57,9 +57,6 @@ class TranscriptPage extends StatefulWidget {
   /// its place under the last turn until the reply arrives.
   final bool lumenMulling;
 
-  /// Sits under the newest turn and scrolls with the page.
-  final Widget? footer;
-
   const TranscriptPage({
     super.key,
     required this.turns,
@@ -69,7 +66,6 @@ class TranscriptPage extends StatefulWidget {
     this.bottomInset = 0,
     this.liveSpeaker,
     this.lumenMulling = false,
-    this.footer,
   });
 
   @override
@@ -118,21 +114,12 @@ class _TranscriptPageState extends State<TranscriptPage> {
     final colors = context.lumenColors;
     final turns = widget.turns;
     final firstAt = turns.isEmpty ? null : turns.first.at;
-    final footer = widget.footer;
     // Rows newer than the newest turn.
     final below = [
-      if (footer != null)
-        Padding(
-          key: const ValueKey('transcript-footer'),
-          padding: const EdgeInsets.only(top: 22),
-          child: MediaQuery.disableAnimationsOf(context)
-              ? footer
-              : _Arrival(animate: true, child: footer),
-        ),
       if (widget.lumenMulling)
         Padding(
           key: const ValueKey('lumen-mulling'),
-          padding: const EdgeInsets.only(top: 22),
+          padding: const EdgeInsets.only(top: 28),
           child: _Arrival(animate: true, child: _MullingView(colors: colors)),
         ),
     ];
@@ -140,7 +127,7 @@ class _TranscriptPageState extends State<TranscriptPage> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        if (turns.isEmpty && footer == null)
+        if (turns.isEmpty)
           _Empty(colors: colors, entrance: widget.entrance)
         else
           ListView.builder(
@@ -165,7 +152,7 @@ class _TranscriptPageState extends State<TranscriptPage> {
               if (fresh) _seen.add(turn.id);
               return Padding(
                 key: turn.id.isEmpty ? null : ValueKey(turn.id),
-                padding: EdgeInsets.only(top: i == turns.length - 1 ? 0 : 22),
+                padding: EdgeInsets.only(top: i == turns.length - 1 ? 0 : 28),
                 child: _Staggered(
                   entrance: widget.entrance,
                   rank: math.min(i, _stagger),
@@ -357,24 +344,9 @@ class _TurnView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final lumen = turn.speaker == DockSpeaker.lumen;
-    final dot = lumen ? colors.sage : colors.amber;
     final style = lumen
-        ? const TextStyle(
-            fontFamily: LumenText.displayFontFamily,
-            fontSize: 18,
-            height: 28 / 18,
-            color: Color(0xFF3A2A1E),
-            fontVariations: [
-              FontVariation('wght', 380),
-              FontVariation('opsz', 18),
-            ],
-          )
-        : TextStyle(
-            fontFamily: LumenText.sansFontFamily,
-            fontSize: 16,
-            height: 26 / 16,
-            color: colors.ink,
-          );
+        ? lumenSerif(context, size: 22, height: 1.27, color: colors.lumenBody)
+        : lumenText(context, size: 17, height: 1.47, color: colors.ink);
     final at = turn.at;
     final stamp = [
       if (turn.typed) 'typed',
@@ -384,28 +356,16 @@ class _TurnView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
           children: [
-            Container(
-              width: 6,
-              height: 6,
-              decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
-            ),
-            const SizedBox(width: 8),
-            Text(lumen ? 'LUMEN' : 'YOU', style: LumenText.eyebrow(dot)),
+            lumen ? const SpeakerLabel.lumen() : const SpeakerLabel.you(),
             if (stamp.isNotEmpty) ...[
               const SizedBox(width: 8),
-              Text(
-                stamp,
-                style: TextStyle(
-                  fontFamily: LumenText.sansFontFamily,
-                  fontSize: 11,
-                  color: colors.mutedForeground.withValues(alpha: 0.7),
-                ),
-              ),
+              Text(stamp, style: lumenText(context, size: 12, height: 1)),
             ],
           ],
         ),
-        const SizedBox(height: 6),
         Opacity(
           opacity: turn.pending ? 0.6 : 1,
           child: Text.rich(
@@ -431,19 +391,8 @@ class _MullingView extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 6,
-                height: 6,
-                decoration:
-                    BoxDecoration(color: colors.sage, shape: BoxShape.circle),
-              ),
-              const SizedBox(width: 8),
-              Text('LUMEN', style: LumenText.eyebrow(colors.sage)),
-            ],
-          ),
-          const SizedBox(height: 14),
+          const SpeakerLabel.lumen(),
+          const SizedBox(height: 5),
           Padding(
             padding: const EdgeInsets.only(left: 2),
             child: BreathingDots(color: colors.sage, size: 6),
@@ -463,22 +412,18 @@ class _DayHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final day = (at ?? DateTime.now()).toLocal();
-    final textTheme = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.only(bottom: 26),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Text(longDate(day), style: lumenTitle(context, size: 34)),
+          const SizedBox(height: 8),
           Text(
-            at == null ? 'TRANSCRIPT' : 'TRANSCRIPT · STARTED ${_clock(at!)}',
-            style: LumenText.eyebrow(colors.mutedForeground),
+            at == null ? 'Today' : 'Started at ${_clock(at!)}',
+            style: lumenText(context, size: 15),
           ),
-          const SizedBox(height: 6),
-          Text(
-            longDate(day),
-            style: textTheme.displaySmall?.copyWith(letterSpacing: -0.5),
-          ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 18),
           Container(height: 1, color: colors.border),
         ],
       ),
@@ -505,8 +450,8 @@ class _Empty extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(
               fontFamily: LumenText.displayFontFamily,
-              fontSize: 18,
-              height: 1.5,
+              fontSize: 24,
+              height: 1.25,
               color: colors.mutedForeground,
             ),
           ),
@@ -529,7 +474,6 @@ class _JumpChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final surface = Theme.of(context).extension<LumenSurface>()!;
     final who = switch (speaker) {
       DockSpeaker.lumen => 'Lumen is speaking · ',
       DockSpeaker.you => 'Listening · ',
@@ -540,24 +484,23 @@ class _JumpChip extends StatelessWidget {
       child: GestureDetector(
         onTap: onTap,
         child: Container(
-          height: 36,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          height: 44,
+          padding: const EdgeInsets.symmetric(horizontal: 18),
           decoration: BoxDecoration(
             color: colors.card,
             borderRadius: BorderRadius.circular(999),
             border: Border.all(color: colors.border),
-            boxShadow: surface.shadowPaper,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.arrow_downward, size: 15, color: colors.ink),
+              Icon(Icons.arrow_downward_rounded, size: 15, color: colors.ink),
               const SizedBox(width: 6),
               Text(
                 '${who}Jump to latest',
                 style: TextStyle(
                   fontFamily: LumenText.sansFontFamily,
-                  fontSize: 12.5,
+                  fontSize: 14,
                   fontWeight: FontWeight.w500,
                   color: colors.ink,
                 ),

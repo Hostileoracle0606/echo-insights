@@ -7,14 +7,18 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lumen/audio/voice_engine.dart' show MicPermission;
 import 'package:lumen/models/conversation_mode.dart';
 import 'package:lumen/models/notebook.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lumen/providers/journal_provider.dart';
 import 'package:lumen/providers/notebooks_provider.dart';
 import 'package:lumen/providers/opening_prep_provider.dart';
+import 'package:lumen/providers/privacy_screen_provider.dart';
 import 'package:lumen/providers/supabase_provider.dart';
 import 'package:lumen/screens/dashboard/dashboard_screen.dart';
+import 'package:lumen/screens/setup/microphone_screen.dart'
+    show micPermissionProvider;
 import 'package:lumen/security/app_lock.dart';
 import 'package:lumen/security/app_lock_provider.dart';
 import 'package:lumen/services/session_deletion_service.dart';
@@ -22,6 +26,8 @@ import 'package:lumen/services/supabase_service.dart';
 import 'package:lumen/services/turn_journal_service.dart';
 import 'package:lumen/theme/lumen_theme.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'support/signed_in.dart';
 
 // A fake whose createNotebook() only resolves when the test tells it to
 // (via [resolve]), so the test can hold the button in its "creating" state
@@ -92,7 +98,41 @@ class _Auth implements LockAuthenticator {
   }
 }
 
+class _Seen extends PrivacyScreenSeen {
+  @override
+  Future<bool> build() async => true;
+}
+
 void main() {
+  testWidgets('a list that cannot be read can be asked for again',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(402, 874));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    var offline = true;
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        notebooksProvider.overrideWith((ref) => offline
+            ? throw StateError('offline')
+            : [_nb('2', 'Lisbon trip', const Duration(days: 2), 11)]),
+      ],
+      child:
+          MaterialApp(theme: LumenTheme.light(), home: const DashboardScreen()),
+    ));
+    Future<void> frames() async {
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+    }
+
+    await frames();
+    offline = false;
+    await tester.ensureVisible(find.byKey(const Key('retryNotebooks')));
+    await tester.tap(find.byKey(const Key('retryNotebooks')));
+    await frames();
+    expect(find.text('Lisbon trip'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('groups notebooks by time and renders hero totals + cards',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(402, 874));
@@ -124,15 +164,15 @@ void main() {
 
     // Lumen. logotype (word + period are separate Texts) + the greeting stacked
     // one word per line (assert the first word) + summed totals + dock.
-    expect(find.text('Lumen'), findsOneWidget);
-    expect(find.text('Welcome'), findsOneWidget);
+    expect(find.bySemanticsLabel('Lumen'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Welcome')), findsOneWidget);
     expect(find.text('3 sessions · 35 entities'), findsOneWidget);
     expect(find.text('New notebook'), findsOneWidget);
 
     // One bucket per spread.
-    expect(find.text('TODAY'), findsOneWidget);
-    expect(find.text('THIS WEEK'), findsOneWidget);
-    expect(find.text('EARLIER'), findsOneWidget);
+    expect(find.text('Today'), findsOneWidget);
+    expect(find.text('This week'), findsOneWidget);
+    expect(find.text('Earlier'), findsOneWidget);
 
     // Cards + the live badge on the open session.
     expect(find.text('Atlas launch'), findsOneWidget);
@@ -165,9 +205,9 @@ void main() {
     }
 
     // Greeting stacked one word per line → assert the first word.
-    expect(find.text('Welcome'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Welcome')), findsOneWidget);
     expect(find.text('New notebook'), findsOneWidget);
-    expect(find.text('TODAY'), findsNothing);
+    expect(find.text('Today'), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
   });
@@ -185,6 +225,10 @@ void main() {
         overrides: [
           notebooksProvider.overrideWith((ref) => <Notebook>[]),
           supabaseServiceProvider.overrideWithValue(fakeService),
+          ...signedInWithKeys,
+          privacyScreenSeenProvider.overrideWith(_Seen.new),
+          micPermissionProvider
+              .overrideWithValue(() async => MicPermission.granted),
         ],
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
@@ -204,7 +248,9 @@ void main() {
     // Tap once: createNotebook fires and stalls (the completer isn't
     // resolved yet), so the button should flip into its creating state.
     await tester.tap(find.byKey(const Key('newNotebookButton')));
-    await tester.pump();
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
 
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(find.text('New notebook'), findsNothing);
@@ -259,6 +305,10 @@ void main() {
         overrides: [
           notebooksProvider.overrideWith((ref) => <Notebook>[]),
           supabaseServiceProvider.overrideWithValue(service),
+          ...signedInWithKeys,
+          privacyScreenSeenProvider.overrideWith(_Seen.new),
+          micPermissionProvider
+              .overrideWithValue(() async => MicPermission.granted),
         ],
         child: MaterialApp.router(
           theme: LumenTheme.light(),

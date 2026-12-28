@@ -21,6 +21,7 @@ import 'package:lumen/services/account_deletion_service.dart';
 import 'package:lumen/services/journal_export_service.dart';
 import 'package:lumen/theme/lumen_theme.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:lumen/widgets/lumen_ui.dart';
 
 import 'support/fake_auth_gateway.dart';
 import 'support/fake_delete_account_gateway.dart';
@@ -381,7 +382,7 @@ void main() {
     expect(cleanups, 0);
     expect(find.byType(DeleteAccountScreen), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);
-    expect(t.widget<FilledButton>(confirm).onPressed, isNotNull);
+    expect(t.widget<LumenButton>(confirm).onPressed, isNotNull);
     expect(find.byKey(const Key('deleteAccountProblem')), findsNothing);
   });
 

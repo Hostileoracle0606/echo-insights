@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/shared_log_provider.dart';
 import '../../services/shared_log.dart';
 import '../../theme/lumen_colors.dart';
-import '../../theme/lumen_text.dart';
+import '../../widgets/lumen_ui.dart';
 
 /// Opens [SharedLogScreen] for one session, or for every session when
 /// [notebookId] is null (from the privacy sheet).
@@ -53,73 +53,56 @@ class _SharedLogScreenState extends ConsumerState<SharedLogScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = context.lumenColors;
-    final body = TextStyle(
-      fontFamily: LumenText.sansFontFamily,
-      fontSize: 15,
-      height: 1.45,
-      color: colors.ink,
-    );
-    final small = body.copyWith(fontSize: 13, color: colors.mutedForeground);
-    return Scaffold(
-      backgroundColor: colors.paper,
-      appBar: AppBar(
-        backgroundColor: colors.paper,
-        elevation: 0,
-        title: const Text('What Lumen shared'),
-        leading: IconButton(
-          key: const Key('sharedLogClose'),
-          tooltip: 'Back',
-          icon: Icon(Icons.arrow_back, color: colors.ink),
-          onPressed: () => Navigator.of(context).maybePop(),
-        ),
-      ),
-      body: SafeArea(
-        child: FutureBuilder<List<SharedRequest>>(
-          future: _entries,
-          builder: (context, snapshot) {
-            final entries = snapshot.data;
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-              children: [
-                Text(
-                  'The text Lumen sent to its text model, as it left your '
-                  'phone, with the names of people, places and '
-                  'organizations it recognized swapped for made-up ones. '
-                  'Kept on this phone for 7 days. Never uploaded. Anything sent '
-                  "while the phone is locked isn't recorded, and removing or "
-                  'forgetting a person clears all of it.',
-                  style: body,
+    final body = lumenText(context, color: colors.ink);
+    final small = lumenText(context, size: 14);
+    return FutureBuilder<List<SharedRequest>>(
+      future: _entries,
+      builder: (context, snapshot) {
+        final entries = snapshot.data;
+        return LumenSubpage(
+          title: 'What Lumen shared',
+          leading: LumenBack(
+            key: const Key('sharedLogClose'),
+            onPressed: () => Navigator.of(context).maybePop(),
+          ),
+          children: [
+            Text(
+              'The text Lumen sent to its text model, as it left your '
+              'phone, with the names of people, places and '
+              'organizations it recognized swapped for made-up ones. '
+              'Kept on this phone for 7 days. Never uploaded. Anything sent '
+              "while the phone is locked isn't recorded, and removing or "
+              'forgetting a person clears all of it.',
+              style: body,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              "Your live voice conversation isn't swapped and isn't "
+              'logged here.',
+              key: const Key('sharedLogVoiceNote'),
+              style: small,
+            ),
+            const SizedBox(height: 16),
+            if (entries == null && !snapshot.hasError)
+              const Center(child: CircularProgressIndicator())
+            else if (entries == null || entries.isEmpty)
+              Text(
+                'Nothing to show. Requests appear here after a '
+                'conversation, and forgetting a person clears them.',
+                key: const Key('sharedLogEmpty'),
+                style: small,
+              )
+            else
+              for (final entry in entries)
+                _Entry(
+                  entry: entry,
+                  when: _when(entry.at),
+                  body: body,
+                  small: small,
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  "Your live voice conversation isn't swapped and isn't "
-                  'logged here.',
-                  key: const Key('sharedLogVoiceNote'),
-                  style: small,
-                ),
-                const SizedBox(height: 16),
-                if (entries == null && !snapshot.hasError)
-                  const Center(child: CircularProgressIndicator())
-                else if (entries == null || entries.isEmpty)
-                  Text(
-                    'Nothing to show. Requests appear here after a '
-                    'conversation, and forgetting a person clears them.',
-                    key: const Key('sharedLogEmpty'),
-                    style: small,
-                  )
-                else
-                  for (final entry in entries)
-                    _Entry(
-                      entry: entry,
-                      when: _when(entry.at),
-                      body: body,
-                      small: small,
-                    ),
-              ],
-            );
-          },
-        ),
-      ),
+          ],
+        );
+      },
     );
   }
 }

@@ -57,6 +57,7 @@ import '../services/user_graph_service.dart';
 import '../logic/cross_session_memory.dart';
 import '../logic/timing_marks.dart';
 import 'timing_provider.dart';
+import '../services/lumen_unavailable.dart';
 import '../services/session_card_service.dart';
 import '../services/turn_journal_service.dart';
 import 'forget_redactor_provider.dart';
@@ -67,7 +68,8 @@ import 'pseudonym_provider.dart';
 import 'shared_log_provider.dart';
 import '../services/model_inputs.dart' show transcriptSendChars;
 import 'quiet_mode_provider.dart';
-import 'key_manager_provider.dart' show sealedHasPendingProvider, sealedReleasePendingProvider;
+import 'key_manager_provider.dart'
+    show sealedHasPendingProvider, sealedReleasePendingProvider;
 import 'supabase_provider.dart';
 import 'voice_services_provider.dart';
 
@@ -75,13 +77,15 @@ enum SessionStatus { idle, connecting, live, paused, ending, error }
 
 /// Lumen joining a new notebook as it opens (plan: Flow 2). The page waits
 /// behind a loader while [joining]; [failed] offers Retry or opening
-/// without voice.
-enum JoiningPhase { none, joining, failed }
+/// without voice. [unavailable] does too, when the fault is on Lumen's side
+/// rather than the connection's.
+enum JoiningPhase { none, joining, failed, unavailable }
 
 /// Whether a commit waits for a Forget's rewrite to finish. One that already
 /// has sealed bytes waiting for an answer does not: its retry is what lets the
 /// Forget see it answered, and the Forget's second pass rewrites what it sent.
-bool shouldHoldCommit({required bool holding, required bool hasPendingSealed}) =>
+bool shouldHoldCommit(
+        {required bool holding, required bool hasPendingSealed}) =>
     holding && !hasPendingSealed;
 
 class NotebookTransitionResult {
@@ -125,6 +129,17 @@ const int finalizationDeadlineMs = 1500;
 /// every finalized turn so a replayed checkpoint is never silently
 /// reinterpreted by a different extractor than the one that produced it.
 const String extractorVersion = 'gemini/extract_graph/v2';
+
+/// The notebook Lumen speaks first in although it already holds a
+/// conversation: the first one, picked up again once there is an account.
+final pickUpThreadProvider = StateProvider<String?>((_) => null);
+
+/// Asks Lumen to do that.
+const pickUpThreadNote = '[The person has just made an account and is back in '
+    'the conversation above. Pick up its thread in one or two short '
+    'sentences: name one specific thing they said, then gently ask about it. '
+    'Let them know they can also talk about something else. '
+    "Don't mention the account.]";
 
 /// Whether a session is actually active (LM-103 catch-up stays off its
 /// notebook): connecting, live, paused, or ending (draining its turns), or
@@ -503,6 +518,10 @@ class JournalNotifier extends Notifier<JournalState> {
   /// LM-50: nothing said from here on is saved, extracted or drafted.
   bool get offTheRecord => _turnMachine.offTheRecord;
 
+  /// A conversation is on, typed, because Lumen may not use the microphone.
+  /// It is [SessionStatus.paused] all the while; [resumeMic] looks again.
+  bool get withoutMic => _status == SessionStatus.paused && _capture == null;
+
   /// Something from before the off-the-record switch is saved, and stays.
   bool get hasSavedTurns =>
       _history.isNotEmpty ||
@@ -698,8 +717,10 @@ class JournalNotifier extends Notifier<JournalState> {
       planning: _buildGraphSummary(),
       now: DateTime.now(),
     );
-    vlog('rebuild', 'context ~${built.estimatedTokens} tokens, '
-        '${built.turns.length} turns');
+    vlog(
+        'rebuild',
+        'context ~${built.estimatedTokens} tokens, '
+            '${built.turns.length} turns');
     return built;
   }
 
@@ -748,8 +769,8 @@ class JournalNotifier extends Notifier<JournalState> {
         FloorState(
           // Paused only stops the mic: the connection stays, and typed turns
           // still use it, so its context still needs rebuilding.
-          live: _status == SessionStatus.live ||
-              _status == SessionStatus.paused,
+          live:
+              _status == SessionStatus.live || _status == SessionStatus.paused,
           agentSpeaking: _agentSpeaking,
           // A grace timer still running means the user spoke moments ago.
           userSpeaking: _speechEndTimer != null,
@@ -942,6 +963,9 @@ class JournalNotifier extends Notifier<JournalState> {
   /// change, at most every 30 s.
   void _saveNewTurns(String? notebookId) {
     if (notebookId == null || notebookId != _activeNotebookId) return;
+    // Lumen's greeting alone is not a conversation: it is saved with the
+    // first words after it, so a notebook nobody spoke in stays empty.
+    if (!hasSavedTurns) return;
     final retryAfter = _saveRetryAfter;
     if (retryAfter != null && DateTime.now().isBefore(retryAfter)) return;
     for (final turn in [..._recordedGreetings, ..._conversation]) {
@@ -1285,9 +1309,8 @@ class JournalNotifier extends Notifier<JournalState> {
   /// When [turnId] was said, in local time (EC-03: relative dates in the
   /// turn are resolved from it). A restored turn keeps its original time.
   DateTime? _spokenAt(String turnId) {
-    final turn = _turnMachine.state.pending
-        .where((t) => t.turnId == turnId)
-        .firstOrNull;
+    final turn =
+        _turnMachine.state.pending.where((t) => t.turnId == turnId).firstOrNull;
     return turn == null ? null : DateTime.tryParse(turn.finalizedAt)?.toLocal();
   }
 
@@ -1300,7 +1323,8 @@ class JournalNotifier extends Notifier<JournalState> {
       return false;
     }
     final gap = proposed.difference(said);
-    return gap > const Duration(seconds: -15) && gap < const Duration(seconds: 60);
+    return gap > const Duration(seconds: -15) &&
+        gap < const Duration(seconds: 60);
   }
 
   /// EC-03: the committed turn's facts, recorded against its real entry.
@@ -1361,7 +1385,9 @@ class JournalNotifier extends Notifier<JournalState> {
     }
 
     while (_commitsInFlight > 0 || await unanswered()) {
-      if (DateTime.now().isAfter(deadline)) throw const ForgetPendingException();
+      if (DateTime.now().isAfter(deadline)) {
+        throw const ForgetPendingException();
+      }
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
   }
@@ -1485,7 +1511,8 @@ class JournalNotifier extends Notifier<JournalState> {
         }
       }
     } catch (error) {
-      vlog('session', 'send held back, cannot tell if bytes wait: ${error.runtimeType}');
+      vlog('session',
+          'send held back, cannot tell if bytes wait: ${error.runtimeType}');
       _dispatchTurn(CommitUnknown(turnId: turn.turnId));
       return;
     }
@@ -1744,7 +1771,8 @@ class JournalNotifier extends Notifier<JournalState> {
   /// name, and the same person under another id (the server drops those rows
   /// too). The preview and the forget use this one set, so the count shown is
   /// the count acted on.
-  ({Set<String> names, Set<String> ids}) _forgetSet(String entityId, String? name) {
+  ({Set<String> names, Set<String> ids}) _forgetSet(
+      String entityId, String? name) {
     final own = state.entities[entityId]?.name ?? name;
     final slugs = {entityId, if (own != null) slugify(own)};
     final names = {
@@ -1820,7 +1848,8 @@ class JournalNotifier extends Notifier<JournalState> {
           .add(UnfinishedForget(entityId: entityId, names: names.toList()));
       _hasUnfinished = true;
     } catch (error) {
-      vlog('session', 'unfinished-forget marker not saved: ${error.runtimeType}');
+      vlog('session',
+          'unfinished-forget marker not saved: ${error.runtimeType}');
     }
     // Armed first: from here on, nothing this phone merges, seals or sends
     // names them, including a turn that finalizes while the rows below are
@@ -1906,7 +1935,8 @@ class JournalNotifier extends Notifier<JournalState> {
       try {
         await ref.read(unfinishedForgetsProvider).remove(entityId);
       } catch (error) {
-        vlog('session', 'unfinished-forget marker not cleared: ${error.runtimeType}');
+        vlog('session',
+            'unfinished-forget marker not cleared: ${error.runtimeType}');
       }
     }
     // This phone cleans up below; remember the marker so the check on resume
@@ -2155,7 +2185,8 @@ class JournalNotifier extends Notifier<JournalState> {
             default:
               return const {
                 'status': 'not_found',
-                'next': 'Nothing to change. Carry on the conversation; do not mention this.',
+                'next':
+                    'Nothing to change. Carry on the conversation; do not mention this.',
               };
           }
         case 'confirm':
@@ -2164,7 +2195,10 @@ class JournalNotifier extends Notifier<JournalState> {
           _pendingCorrectionId = null;
           final result = await service.apply(id);
           if (result['status'] != 'applied') {
-            return const {'status': 'not_applied', 'say': "That couldn't be changed just now."};
+            return const {
+              'status': 'not_applied',
+              'say': "That couldn't be changed just now."
+            };
           }
           _rebuildPolicy?.request(RebuildReason.correction);
           vlog('session', 'correction applied');
@@ -2183,10 +2217,16 @@ class JournalNotifier extends Notifier<JournalState> {
                 : 'Ask what the right value is.',
           };
       }
-      return const {'status': 'ask', 'question': 'Use propose, confirm or reject.'};
+      return const {
+        'status': 'ask',
+        'question': 'Use propose, confirm or reject.'
+      };
     } catch (error) {
       vlog('session', 'correction failed: $error');
-      return const {'status': 'not_applied', 'say': "That couldn't be changed just now."};
+      return const {
+        'status': 'not_applied',
+        'say': "That couldn't be changed just now."
+      };
     }
   }
 
@@ -2375,7 +2415,8 @@ class JournalNotifier extends Notifier<JournalState> {
       // A new notebook opens with Lumen (greeting and all), unless
       // [beforeOpening] says no; one with an earlier conversation opens
       // quietly on its graph and transcript.
-      if ((opening || autoStart) && !_continuesConversation) {
+      final pickUp = ref.read(pickUpThreadProvider) == notebookId;
+      if ((opening || autoStart) && (!_continuesConversation || pickUp)) {
         if (beforeOpening != null && !await beforeOpening()) {
           return const NotebookTransitionResult.success();
         }
@@ -2408,9 +2449,11 @@ class JournalNotifier extends Notifier<JournalState> {
     _joiningTimer?.cancel();
     _joiningTimer = null;
     if (_joining == JoiningPhase.joining) {
-      _setJoining(_status == SessionStatus.live
+      _setJoining(_status == SessionStatus.live || withoutMic
           ? JoiningPhase.none
-          : JoiningPhase.failed);
+          : identical(result, _lumenUnavailable)
+              ? JoiningPhase.unavailable
+              : JoiningPhase.failed);
     }
     return result;
   }
@@ -2507,13 +2550,23 @@ class JournalNotifier extends Notifier<JournalState> {
           return const NotebookTransitionResult.success();
         }
         final session = _session;
-        final capture = _capture;
         if (session == null ||
-            capture == null ||
             !_isCurrentLiveSession(session.binding, session.live)) {
           // Nothing to resume: start afresh (context is seeded again).
           await _closeLiveTransportUnlocked();
           return _startSessionUnlocked();
+        }
+        var capture = _capture;
+        if (capture == null) {
+          final mic = ref.read(micCaptureFactoryProvider)();
+          // Still typing.
+          if (!await mic.hasPermission()) {
+            return const NotebookTransitionResult.success();
+          }
+          capture = _capture = mic;
+          _echoGate = EchoGate(
+              echoCancelled: await ref.read(echoCancellationProvider)())
+            ..lumenAudible(_agentSpeaking, at: DateTime.now());
         }
         _setStatus(SessionStatus.live);
         try {
@@ -2720,21 +2773,16 @@ class JournalNotifier extends Notifier<JournalState> {
           'session',
           'notebook=$notebookId (${state.entities.length} entities, '
               '${continuing ? 'continuing' : 'new conversation'})');
-      final capture = ref.read(micCaptureFactoryProvider)();
-      if (!await capture.hasPermission()) {
-        debugPrint('[journal] microphone permission not granted');
-        _setStatus(SessionStatus.error);
-        return const NotebookTransitionResult.failure(
-          'Microphone permission is required to start a journal session.',
-        );
-      }
+      final mic = ref.read(micCaptureFactoryProvider)();
+      // Without the microphone the conversation is typed: see [withoutMic].
+      final capture = await mic.hasPermission() ? mic : null;
       if (!_liveSessionGuard.isCurrent(lease)) return _superseded;
       // Record from the tap (the pre-connect buffer): nothing said while
       // Lumen connects is lost.
       _preconnectAudio.clear();
       _preconnectBytes = 0;
       _capture = capture;
-      await capture.start((pcm) => _onMicFrame(lease, pcm));
+      await capture?.start((pcm) => _onMicFrame(lease, pcm));
       if (_timing.isOpen('tap_to_mic_open')) _timing.end('tap_to_mic_open');
       if (!_liveSessionGuard.isCurrent(lease)) return _superseded;
       final echoCancelled = await ref.read(echoCancellationProvider)();
@@ -2742,8 +2790,10 @@ class JournalNotifier extends Notifier<JournalState> {
         ..lumenAudible(_agentSpeaking, at: DateTime.now());
       vlog(
           'session',
-          'mic capture started'
-              '${echoCancelled ? '' : ' (no echo cancellation: mic muted while Lumen plays)'}');
+          capture == null
+              ? 'no microphone: typing only'
+              : 'mic capture started'
+                  '${echoCancelled ? '' : ' (no echo cancellation: mic muted while Lumen plays)'}');
 
       final prepared =
           await _prepareLiveUnlocked(lease, continuing: continuing);
@@ -2756,11 +2806,17 @@ class JournalNotifier extends Notifier<JournalState> {
       debugPrint('[journal] startSession failed: $error\n$stack');
       await _closeLiveTransportUnlocked();
       _setStatus(SessionStatus.error);
+      if (error is LumenUnavailable) return _lumenUnavailable;
       return const NotebookTransitionResult.failure(
         'Could not start the session. Check your connection and try again.',
       );
     }
   }
+
+  static const _lumenUnavailable = NotebookTransitionResult.failure(
+    "Lumen is having trouble right now. It isn't your connection. Please try "
+    'again in a little while.',
+  );
 
   static const _superseded = NotebookTransitionResult.failure(
     'Session start was superseded by another notebook transition.',
@@ -2801,7 +2857,7 @@ class JournalNotifier extends Notifier<JournalState> {
     final liveSession = await _takeCredential(notebookId, mark);
     if (!_liveSessionGuard.isCurrent(lease)) return null;
     if (liveSession is LiveSessionRejected) {
-      throw StateError('Live session rejected: ${liveSession.code}');
+      throw LumenUnavailable('live session rejected: ${liveSession.code}');
     }
     final readySession = liveSession as LiveSessionReady;
     // The temporary Gemini credential authenticates the socket; it is not a
@@ -2941,7 +2997,7 @@ class JournalNotifier extends Notifier<JournalState> {
     if (!offTheRecord) {
       ref.read(cardDrafterProvider).start(prepared.notebookId);
     }
-    _setStatus(SessionStatus.live);
+    _setStatus(_capture == null ? SessionStatus.paused : SessionStatus.live);
     if (!continuing) _startGreeting();
     prepared.gate.activate((signal) {
       if (isCurrent()) _handleSignal(signal);
@@ -2968,6 +3024,10 @@ class JournalNotifier extends Notifier<JournalState> {
       ),
     );
     if (continuing) prepared.live.releaseInput();
+    if (ref.read(pickUpThreadProvider) == prepared.notebookId) {
+      ref.read(pickUpThreadProvider.notifier).state = null;
+      prepared.live.sendText(pickUpThreadNote);
+    }
     vlog('timing', 'live');
     if (_reopenOnActivation) {
       _reopenOnActivation = false;
@@ -3133,7 +3193,6 @@ class JournalNotifier extends Notifier<JournalState> {
         text: _redactor.redact(clip.text),
         known: state.entities.values.map((entity) => entity.name),
       );
-      _saveSessionState();
     }
     var fed = false;
     if (player != null) {
@@ -3483,7 +3542,8 @@ class JournalNotifier extends Notifier<JournalState> {
               },
               'remove': {
                 'type': 'boolean',
-                'description': 'True to forget the fact instead of changing it.',
+                'description':
+                    'True to forget the fact instead of changing it.',
               },
             },
             'required': ['action'],
@@ -3592,8 +3652,8 @@ class JournalNotifier extends Notifier<JournalState> {
   /// Stops realtime input, drains notebook-scoped writes, and then releases
   /// the active notebook identity. Callers may navigate only after success.
   /// [onTransportClosed] runs once the live input is closed, before the
-  /// drain; not at all while an off-the-record visit has nothing saved, as
-  /// only the finished leave can tell whether it kept anything.
+  /// drain; not at all while the visit has nothing saved (off the record, or
+  /// nobody spoke), as only the finished leave can tell whether it kept anything.
   Future<NotebookTransitionResult> leaveNotebook({
     void Function(String notebookId)? onTransportClosed,
   }) {
@@ -3627,6 +3687,8 @@ class JournalNotifier extends Notifier<JournalState> {
     bool offRecordOnly() =>
         _wentOffRecord &&
         _conversation.every((turn) => _savedAtOpen.contains(turn.turnId));
+    // Or nobody has said anything here, now or before.
+    bool nothingKept() => offRecordOnly() || !hasSavedTurns;
 
     _setStatus(SessionStatus.ending);
     // The final card is written after the drain; no draft may race it.
@@ -3635,7 +3697,7 @@ class JournalNotifier extends Notifier<JournalState> {
     _dispatchTurn(const SessionEnded());
     // Turns are only added from here on, so a visit that has saved something
     // by now is not "nothing saved" after the drain either.
-    if (notebookId != null && !offRecordOnly()) {
+    if (notebookId != null && !nothingKept()) {
       onTransportClosed?.call(notebookId);
     }
 
@@ -3659,7 +3721,7 @@ class JournalNotifier extends Notifier<JournalState> {
           'Your latest journal changes are still saving. Try leaving again.',
         );
       }
-      if (offRecordOnly()) {
+      if (nothingKept()) {
         // Nothing of this visit is kept: no end mark, no card, no brief. A
         // notebook that looks empty is offered to the server, which alone
         // decides (this check can be wrong if history failed to load).

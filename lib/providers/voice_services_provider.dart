@@ -20,6 +20,7 @@ import 'opening_prep_provider.dart';
 import 'pseudonym_provider.dart';
 import 'shared_log_provider.dart';
 import 'supabase_provider.dart';
+import 'words_pending_provider.dart';
 
 /// App-level voice services: they live for the signed-in user, not for a
 /// notebook (plan: Phase 1). [VoiceServicesBinding] starts and stops them.
@@ -64,6 +65,7 @@ final deletedAccountCleanupProvider = Provider<Future<void> Function()>((ref) {
       Future.sync(() => ref.read(turnJournalServiceProvider).forgetAll()),
       // Forgets that had not finished hold names: they go with the account.
       Future.sync(() => ref.read(unfinishedForgetsProvider).clearAll()),
+      Future.sync(() => ref.read(wordsPendingStoreProvider).clearAll()),
     ]);
   };
 });

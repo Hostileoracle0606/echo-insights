@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'lumen_unavailable.dart';
+
 sealed class LiveSessionOutcome {
   const LiveSessionOutcome();
 }
@@ -86,6 +88,9 @@ class NotebookRuntimeService {
       if (response.statusCode == 404) {
         return const LiveSessionRejected(routeUnavailableCode);
       }
+      if (response.statusCode >= 500) {
+        throw LumenUnavailable('runtime answered ${response.statusCode}');
+      }
       rethrow;
     }
     if (decoded is! Map<String, dynamic>) {
@@ -113,8 +118,12 @@ class NotebookRuntimeService {
     if (decoded['status'] == 'rejected' &&
         (code == 'notFound' ||
             code == 'rateLimited' ||
+            code == 'guestLimit' ||
             code == 'providerUnavailable')) {
       return LiveSessionRejected(code as String);
+    }
+    if (response.statusCode >= 500) {
+      throw LumenUnavailable('runtime answered ${response.statusCode}');
     }
 
     throw const FormatException('Invalid Notebook Runtime response');

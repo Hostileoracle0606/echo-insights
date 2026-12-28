@@ -50,8 +50,8 @@ class RecoveryCopy {
   }) =>
       approved || !releaseMode
           ? (
-              title: 'Your conversations get their own key.',
-              titleBroken: 'Your conversations\nget their own key.',
+              title: 'Your conversations have their own key.',
+              titleBroken: 'Your conversations\nhave their own key.',
               paragraphs: const [
                 'It lives on this phone. Twelve words are your spare, so grab '
                     'a pen and paper.',
@@ -91,7 +91,8 @@ class RecoveryCopy {
   static const String confirmIntro =
       'Type the words from your paper to make sure you copied them right.';
   static const String confirmShowAgain = 'Show my words again';
-  static const String confirmSubmit = 'Finish setup';
+  static const String confirmSubmit = 'Done';
+  static const String confirmFailed = "That didn't save. Try again.";
 
   /// Label for one confirmation field; [position] counts from 1.
   static String confirmFieldLabel(int position) => 'Word $position';
@@ -137,9 +138,16 @@ class RecoveryCopy {
       "The words can't be shown on this phone right now.";
 
   // ---- Setup problems ----
-  static const String setupFailed = "Setup couldn't finish. Try again.";
+  static const String setupFailed =
+      "Couldn't set up your key. Check your connection and try again.";
   static const String setupUnavailable =
-      "This phone can't keep the key safe, so setup can't finish here.";
+      "This phone can't keep the key safe, so a conversation can't start "
+      'here.';
+
+  // ---- While the words have not been written down ----
+  static const String reminderTitle = 'Write down your twelve words.';
+  static const String reminderBody =
+      'They open your journal if you ever lose this phone.';
 
   // ---- Shared ----
   static const String back = 'Back';

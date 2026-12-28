@@ -1,5 +1,5 @@
-// The one way to get ready for a conversation: who hears you, then the key,
-// then the microphone. Each step skips itself once done; stopping at any of
+// The one way to get ready for a conversation: who hears you, then the key
+// (which shows nothing), then the microphone. Each step skips itself once done; stopping at any of
 // them starts nothing.
 import 'dart:async';
 
@@ -10,12 +10,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lumen/audio/voice_engine.dart' show MicPermission;
 import 'package:lumen/crypto/lumen_crypto.dart';
 import 'package:lumen/crypto_ui/key_gate.dart';
-import 'package:lumen/crypto_ui/recovery_setup_screen.dart';
+import 'package:lumen/crypto_ui/recovery_copy.dart';
 import 'package:lumen/providers/auth_provider.dart';
 import 'package:lumen/providers/key_manager_provider.dart';
 import 'package:lumen/providers/key_setup_provider.dart';
 import 'package:lumen/providers/privacy_screen_provider.dart';
 import 'package:lumen/providers/supabase_provider.dart';
+import 'package:lumen/providers/words_pending_provider.dart';
 import 'package:lumen/screens/privacy/who_hears_you_screen.dart';
 import 'package:lumen/screens/setup/microphone_screen.dart';
 import 'package:lumen/screens/setup/prepare_for_conversation.dart';
@@ -28,12 +29,13 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app_lock_test.dart' show FakeAuthenticator, MemoryStore;
 import 'support/fake_key_backend.dart';
+import 'support/memory_words_pending.dart';
 
 // Broken into two lines at normal text size, as the prototype balances it.
 const _listens = 'Lumen listens\nwhen the light is on.';
 const _inSettings =
-    'The microphone is off for Lumen. To turn it on, open Settings, then '
-    'Lumen, then Microphone.';
+    'The microphone is off for Lumen. You can turn it on in Settings, or type '
+    'instead.';
 
 class _Seen extends PrivacyScreenSeen {
   _Seen(this.seen);
@@ -88,6 +90,11 @@ class _Mic {
   }
 }
 
+class _NoRoom extends MemoryWordsPending {
+  @override
+  Future<void> write(String userId) async => throw StateError('no space');
+}
+
 User _user(String id) => User(
       id: id,
       appMetadata: const {},
@@ -128,6 +135,7 @@ class _Pushes extends NavigatorObserver {
 class _Harness {
   final backend = FakeKeyBackend();
   final keys = FakeKeyManager();
+  final words = MemoryWordsPending();
   final seen = _Seen(false);
   final mic = _Mic();
   final pushes = _Pushes();
@@ -194,6 +202,7 @@ class _Harness {
         overrides: [
           supabaseClientProvider.overrideWithValue(backend.client),
           keyManagerProvider.overrideWithValue(keys),
+          wordsPendingStoreProvider.overrideWithValue(words),
           authProvider.overrideWith((ref) async* {
             yield signedIn;
             yield* auth.stream;
@@ -312,31 +321,10 @@ Future<void> _unlock(WidgetTester t, _Harness h) async {
   await _tap(t, find.byKey(const Key('unlockButton')));
 }
 
-/// Writes the words down and types back the ones asked for.
-Future<void> _finishKeySetup(WidgetTester t) async {
-  await _tap(t, find.byKey(const Key('explainContinue')));
-  final words = [
-    for (var i = 0; i < 12; i++)
-      t.widget<Text>(find.byKey(Key('phraseWord-$i'))).data!.split(' ').last,
-  ];
-  await _tap(t, find.byKey(const Key('phraseContinue')));
-  for (var i = 0; i < 3; i++) {
-    final field = find.byKey(Key('confirmField-$i'));
-    await t.ensureVisible(field);
-    final label = t
-        .widget<TextField>(
-            find.descendant(of: field, matching: find.byType(TextField)))
-        .decoration!
-        .labelText!;
-    await t.enterText(field, words[int.parse(label.split(' ').last) - 1]);
-  }
-  await _tap(t, find.byKey(const Key('confirmSubmit')));
-}
-
 void main() {
   testWidgets(
-      'all three missing: who hears you, then the key, then the '
-      'microphone, then true', (t) async {
+      'all three missing: who hears you, then the microphone, then true, with '
+      'the key made in between and its words owed', (t) async {
     final h = _Harness();
     await h.start(t);
     await _call(t);
@@ -350,15 +338,11 @@ void main() {
       findsOneWidget,
     );
     expect(h.seen.marked, 1, reason: 'seen as soon as it is shown');
-    expect(find.byType(RecoverySetupScreen), findsNothing);
+    expect(h.keys.isUnlocked, isFalse, reason: 'no key yet');
 
     await _tap(t, find.byKey(const Key('privacyContinue')));
-    expect(find.byType(RecoverySetupScreen), findsOneWidget);
-    expect(find.byType(MicrophoneScreen), findsNothing);
-    expect(h.mic.calls, isEmpty, reason: 'nothing about the mic before keys');
-
-    await _finishKeySetup(t);
-    expect(find.byType(RecoverySetupScreen), findsNothing);
+    expect(h.keys.isUnlocked, isTrue);
+    expect(h.words.ids, {fakeUserId});
     expect(find.text(_listens), findsOneWidget);
     expect(
         find.text('Only during a conversation, and you can pause the '
@@ -395,32 +379,23 @@ void main() {
     await _call(t);
     await _tap(t, find.byKey(const Key('privacyClose')));
     expect(h.results, [false]);
-    expect(find.byType(RecoverySetupScreen), findsNothing);
     expect(find.byType(MicrophoneScreen), findsNothing);
 
-    // It was seen: the key comes next. Not now: no microphone.
-    await _call(t);
-    expect(find.byType(WhoHearsYouScreen), findsNothing);
-    expect(find.byType(RecoverySetupScreen), findsOneWidget);
-    await _tap(t, find.byKey(const Key('explainBack')));
-    expect(h.results, [false, false]);
-    expect(find.byType(MicrophoneScreen), findsNothing);
     expect(h.mic.calls, isEmpty);
     expect(h.keys.isUnlocked, isFalse, reason: 'no key was made');
 
-    // The key again; this time it is finished, and the microphone put off.
+    // It was seen: the microphone comes next, and is put off.
     await _call(t);
-    await _finishKeySetup(t);
+    expect(find.byType(WhoHearsYouScreen), findsNothing);
     await _tap(t, find.text('Not now'));
-    expect(h.results, [false, false, false]);
+    expect(h.results, [false, false]);
     expect(h.mic.asked, 0);
 
     // Only the microphone is left.
     await _call(t);
     expect(find.byType(WhoHearsYouScreen), findsNothing);
-    expect(find.byType(RecoverySetupScreen), findsNothing);
     await _tap(t, find.text('Turn on the microphone'));
-    expect(h.results, [false, false, false, true]);
+    expect(h.results, [false, false, true]);
   });
 
   testWidgets('a failed key check: the gate says so, and no microphone screen',
@@ -476,6 +451,48 @@ void main() {
     await _tap(t, find.text('Back to home'));
     expect(h.results, [false]);
     expect(h.mic.asked, 0);
+  });
+
+  testWidgets('refused: Settings opens from here, and typing goes on',
+      (t) async {
+    final h = _Harness()
+      ..seen.seen = true
+      ..mic.permission = 'denied';
+    var settings = 0;
+    await h.start(t,
+        widget: h.app(overrides: [
+          openSettingsProvider.overrideWithValue(() async {
+            settings++;
+            return true;
+          }),
+        ]));
+    await h.haveKeys();
+    await _call(t);
+    await _tap(t, find.text('Open Settings'));
+    expect(settings, 1);
+    expect(h.results, isEmpty);
+    await _tap(t, find.text('Type instead'));
+    expect(h.results, [true]);
+
+    // Remembered: the next conversation does not ask again.
+    await _call(t);
+    expect(find.byType(MicrophoneScreen), findsNothing);
+    expect(h.results, [true, true]);
+  });
+
+  testWidgets('a key that cannot be saved: says so, and nothing starts',
+      (t) async {
+    final h = _Harness()..seen.seen = true;
+    await h.start(t,
+        widget: h.app(overrides: [
+          wordsPendingStoreProvider.overrideWithValue(_NoRoom()),
+        ]));
+    await _call(t);
+    expect(h.results, [false]);
+    expect(find.text(RecoveryCopy.setupFailed), findsOneWidget);
+    expect(h.keys.isUnlocked, isFalse,
+        reason: 'no key whose words would never be asked for');
+    expect(find.byType(MicrophoneScreen), findsNothing);
   });
 
   testWidgets('Turn on the microphone answered no: how to turn it on',
@@ -556,7 +573,6 @@ void main() {
     expect(find.byKey(const Key('go'), skipOffstage: false), findsNothing);
 
     await _tap(t, find.byKey(const Key('privacyContinue')));
-    await _finishKeySetup(t);
     await _tap(t, find.text('Turn on the microphone'));
     expect(h.errors, isEmpty);
     expect(h.results, [true]);
@@ -576,7 +592,7 @@ void main() {
     expect(h.errors, isEmpty);
 
     await _call(t);
-    expect(find.byType(RecoverySetupScreen), findsOneWidget,
+    expect(find.byType(MicrophoneScreen), findsOneWidget,
         reason: 'not turned away by a run that is over');
   });
 
@@ -632,24 +648,25 @@ void main() {
     await h.switchTo(t, _user(_otherUserId));
     await _tap(t, find.byKey(const Key('privacyContinue')));
     expect(h.results, [false]);
-    expect(find.byType(RecoverySetupScreen), findsNothing);
     expect(find.byType(MicrophoneScreen), findsNothing);
     expect(h.mic.calls, isEmpty);
   });
 
-  testWidgets('another account while the key step is open: no microphone step',
+  testWidgets('another account while the key is made: no microphone step',
       (t) async {
     final h = _Harness()..seen.seen = true;
     // Ready once set up, whoever asks: only the account check stops the run.
+    final made = Completer<KeyStatus?>();
     await h.start(t,
         widget: h.app(overrides: [
-          keyStatusProvider
-              .overrideWith(() => _Status(() async => KeyStatus.needsSetup)),
+          keyStatusProvider.overrideWith(() => _Status(
+              () async => KeyStatus.needsSetup,
+              again: () => made.future)),
         ]));
     await _call(t);
-    expect(find.byType(RecoverySetupScreen), findsOneWidget);
     await h.switchTo(t, _user(_otherUserId));
-    await _finishKeySetup(t);
+    made.complete(KeyStatus.ready);
+    await _settle(t);
     expect(h.results, [false]);
     expect(find.byType(MicrophoneScreen), findsNothing);
     expect(h.mic.calls, isEmpty);
@@ -869,7 +886,7 @@ void main() {
   ]) {
     testWidgets(
         'a second account in the same launch, after one that $first: who hears '
-        'you comes before the key step', (t) async {
+        'you comes before anything else', (t) async {
       final h = _Harness()
         ..mic.permission = 'granted'
         ..seen.byAccount = {
@@ -878,12 +895,10 @@ void main() {
         };
       await h.start(t);
       await _call(t);
-      await _tap(t, find.byKey(const Key('explainBack')));
 
       await h.switchTo(t, _user(_otherUserId));
       await _call(t);
       expect(find.byType(WhoHearsYouScreen), findsOneWidget);
-      expect(find.byType(RecoverySetupScreen), findsNothing);
     });
   }
 
@@ -902,7 +917,6 @@ void main() {
       expect(h.results, [false]);
       expect(find.byType(WhoHearsYouScreen), findsNothing);
       expect(h.seen.marked, 0);
-      expect(find.byType(RecoverySetupScreen), findsNothing);
     });
 
     testWidgets(
@@ -958,7 +972,7 @@ void main() {
           await _settle(t);
         }
         expect(h.results, [false]);
-        expect(find.byType(RecoverySetupScreen), findsNothing);
+        expect(h.words.ids, isEmpty, reason: 'no key for a run that is over');
         expect(find.text(keyCheckFailedMessage), findsNothing);
         expect(find.byType(MicrophoneScreen), findsNothing);
       });
@@ -979,8 +993,7 @@ void main() {
       expect(h.endedFrom, [0]);
       status.complete(KeyStatus.needsSetup);
       await _settle(t);
-      expect(find.byType(RecoverySetupScreen), findsOneWidget);
-      await _tap(t, find.byKey(const Key('explainBack')));
+      await _tap(t, find.text('Not now'));
       expect(h.endedFrom, [0, 1]);
       expect(h.results, [false, false]);
     });
@@ -997,7 +1010,6 @@ void main() {
                 again: () => again.future)),
           ]));
       await _call(t);
-      await _finishKeySetup(t);
       h.goOn();
       again.complete(null);
       // Not on any frame.

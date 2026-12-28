@@ -14,14 +14,12 @@ import '../../providers/journal_provider.dart';
 import '../../providers/privacy_screen_provider.dart';
 import '../../providers/quiet_mode_provider.dart';
 import '../../providers/session_provider.dart';
-import '../../security/app_lock.dart' show AppLockStatus;
-import '../../security/app_lock_provider.dart';
 import '../../theme/lumen_colors.dart';
 import '../../theme/lumen_text.dart';
+import '../setup/microphone_screen.dart' show typeInsteadProvider;
 import '../setup/prepare_for_conversation.dart';
 import 'composer.dart';
 import 'entity_note_sheet.dart';
-import 'first_starters.dart';
 import 'graph_canvas.dart';
 import 'graph_drawer.dart';
 import 'journal_top_bar.dart';
@@ -230,6 +228,8 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
     switch (status) {
       case SessionStatus.idle:
       case SessionStatus.error:
+        // The microphone was tapped: typing is no longer the choice.
+        ref.read(typeInsteadProvider.notifier).state = false;
         if (!await _ready()) return;
         result = await notifier.startSession();
       case SessionStatus.live:
@@ -257,6 +257,15 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
 
   Future<void> _closeComposer() async {
     unawaited(HapticFeedback.lightImpact());
+    if (ref.read(journalProvider.notifier).withoutMic) {
+      // The composer stays unless there is a microphone to go back to.
+      ref.read(typeInsteadProvider.notifier).state = false;
+      if (!await _ready()) return;
+      await _resumeVoice();
+      if (!mounted || ref.read(journalProvider.notifier).withoutMic) return;
+      setState(() => _composing = false);
+      return;
+    }
     setState(() => _composing = false);
     await _resumeVoice();
   }
@@ -270,44 +279,6 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
     final sent = ref.read(journalProvider.notifier).sendTypedTurn(text);
     if (sent) unawaited(HapticFeedback.lightImpact());
     return sent;
-  }
-
-  /// A starter is waiting for the mic to pause.
-  bool _sendingStarter = false;
-
-  /// On screen, with the app lock open and its shield down.
-  bool get _inFront {
-    final lifecycle = WidgetsBinding.instance.lifecycleState;
-    final lock = ref.read(appLockProvider);
-    return (lifecycle == null || lifecycle == AppLifecycleState.resumed) &&
-        lock.status == AppLockStatus.unlocked &&
-        !lock.shielded;
-  }
-
-  /// A first-conversation starter: typed for the person, with the mic paused
-  /// as the composer pauses it, and sent once the pause has taken effect, so
-  /// Gemini hears the audio end first. Nothing is left to type, so the mic
-  /// comes straight back, sent or not, and Lumen goes on listening; unless
-  /// the composer has been opened meanwhile. Left or locked by then, nothing
-  /// is sent and the mic stays paused.
-  Future<void> _sendStarter(String text) async {
-    if (_sendingStarter || !ref.read(firstStartersVisibleProvider)) return;
-    _sendingStarter = true;
-    final notebook = widget.notebookId;
-    try {
-      await ref.read(journalProvider.notifier).pauseMic();
-      // Gone, or leaving: nothing is said for them.
-      if (!mounted || _leaving || widget.notebookId != notebook) return;
-      if (!_inFront) return;
-      if (!_sendTyped(text)) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('That could not be sent. Try again.')),
-        );
-      }
-      if (!_composing) await _resumeVoice();
-    } finally {
-      _sendingStarter = false;
-    }
   }
 
   void _setView(JournalView view) {
@@ -335,17 +306,21 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
     if (_leaving) return;
     setState(() => _leaving = true);
     // Returns once the live transport is closed; the last writes and the
-    // final card finish behind the card screen, which shows the draft. An
-    // off-the-record visit with nothing saved returns when it is over.
+    // final card finish behind the card screen, which shows the draft. A
+    // visit with nothing saved returns when it is over.
+    final offTheRecord = ref.read(offTheRecordProvider);
     final result =
         await ref.read(journalProvider.notifier).leaveNotebookForCard();
     if (!mounted) return;
     if (result.succeeded) {
       if (result.nothingSaved) {
-        // Off the record and nothing kept: no closing card to show.
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Nothing saved')),
-        );
+        // Nothing kept: no closing card to show. Only what was said off the
+        // record needs saying; an empty notebook just goes.
+        if (offTheRecord) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Nothing saved')),
+          );
+        }
         context.go('/dashboard');
         return;
       }
@@ -507,7 +482,6 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
     final joining = ref.watch(joiningPhaseProvider);
     final offTheRecord = ref.watch(offTheRecordProvider);
     final earlierSaved = ref.watch(hasSavedTurnsProvider);
-    final starters = ref.watch(firstStartersVisibleProvider);
     final turns =
         ref.watch(transcriptRowsProvider).map(_toTurn).toList(growable: false);
     final terms = _termsFor(state.entities);
@@ -521,6 +495,10 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
     final typeable =
         status == SessionStatus.live || status == SessionStatus.paused;
     ref.listen(sessionStatusProvider, (_, next) {
+      // Lumen joined without a microphone: this conversation is typed.
+      if (!_composing && ref.read(journalProvider.notifier).withoutMic) {
+        setState(() => _composing = true);
+      }
       if (_composing &&
           next != SessionStatus.live &&
           next != SessionStatus.paused) {
@@ -555,10 +533,9 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
                 entrance: _page,
                 liveSpeaker: liveSpeaker,
                 lumenMulling: awaitingReply,
-                footer: starters ? FirstStarters(onSend: _sendStarter) : null,
                 topInset: insets.top + 68 + (offTheRecord ? 64 : 0),
-                // Dock (~108) + its lift + a breath.
-                bottomInset: dockBottom + 108 + 8,
+                // Dock (~124) + its edge and lift + a breath.
+                bottomInset: dockBottom + 124 + 15,
               ),
             ),
             Positioned(
@@ -610,7 +587,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontFamily: LumenText.sansFontFamily,
-                                fontSize: 12,
+                                fontSize: 13,
                                 color: context.lumenColors.mutedForeground,
                               ),
                             ),
@@ -664,7 +641,8 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
                 ),
               ),
             ),
-            if (joining == JoiningPhase.failed)
+            if (joining == JoiningPhase.failed ||
+                joining == JoiningPhase.unavailable)
               Positioned(
                 top: 0,
                 left: 0,
@@ -678,6 +656,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen>
                       0,
                     ),
                     child: LumenJoinFailedBanner(
+                      unavailable: joining == JoiningPhase.unavailable,
                       onRetry: _retryJoining,
                       onOpenWithoutVoice: () => unawaited(
                         ref.read(journalProvider.notifier).openWithoutVoice(),

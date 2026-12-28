@@ -50,7 +50,10 @@ function jsonResponse(statusCode, body) {
 }
 
 export function authorizedUserId(event) {
-  const value = event?.requestContext?.authorizer?.lambda?.userId;
+  const caller = event?.requestContext?.authorizer?.lambda;
+  // Someone in their first conversation, with no account and no memory yet.
+  if (caller?.isGuest === "true") return null;
+  const value = caller?.userId;
   return typeof value === "string" && value.length > 0 ? value : null;
 }
 

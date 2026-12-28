@@ -3,15 +3,18 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
-/// Whether this install has shown the introduction (or the person has
-/// already signed in). One bit, no text.
+/// How far this install has got: nowhere, through the introduction, or as far
+/// as an account.
+enum IntroProgress { none, introduction, account }
+
 abstract interface class IntroSeenStore {
-  Future<bool> read();
-  Future<void> write();
+  Future<IntroProgress> read();
+  Future<void> write(IntroProgress progress);
 }
 
-/// An empty marker file, `intro_seen`, in the app's support directory.
-/// Unreadable means not seen (the introduction shows once more); a failed
+/// A marker file, `intro_seen`, in the app's support directory.
+/// Anything in it but `introduction` is an account, as older versions wrote.
+/// Unreadable means nowhere (the introduction shows once more); a failed
 /// write is swallowed so the app never stops on it.
 class FileIntroSeenStore implements IntroSeenStore {
   FileIntroSeenStore({Future<Directory> Function()? directoryProvider})
@@ -24,55 +27,68 @@ class FileIntroSeenStore implements IntroSeenStore {
       File('${(await _directoryProvider()).path}/intro_seen');
 
   @override
-  Future<bool> read() async {
+  Future<IntroProgress> read() async {
     try {
-      return await (await _file()).exists();
+      final file = await _file();
+      if (!await file.exists()) return IntroProgress.none;
+      return await file.readAsString() == IntroProgress.introduction.name
+          ? IntroProgress.introduction
+          : IntroProgress.account;
     } catch (_) {
-      return false;
+      return IntroProgress.none;
     }
   }
 
   @override
-  Future<void> write() async {
+  Future<void> write(IntroProgress progress) async {
     try {
       final file = await _file();
       await file.parent.create(recursive: true);
-      await file.writeAsString('1', flush: true);
+      await file.writeAsString(progress.name, flush: true);
     } catch (_) {}
   }
 }
 
-/// The answer, held in memory for the router. `mark` takes effect at once;
+/// The answer, held in memory for the router. Marking takes effect at once;
 /// the write follows.
 class IntroSeen {
-  IntroSeen(this._store, {bool seen = false}) : _seen = seen;
+  IntroSeen(this._store, [this._progress = IntroProgress.none]);
 
   final IntroSeenStore _store;
-  bool _seen;
+  IntroProgress _progress;
 
-  bool get value => _seen;
+  /// The introduction has been seen, and there has been no account yet.
+  bool get onlyIntroduction => _progress == IntroProgress.introduction;
 
-  Future<void> mark() {
-    _seen = true;
-    return _store.write();
+  /// Someone has signed in here, or said that they have an account.
+  bool get hadAccount => _progress == IntroProgress.account;
+
+  Future<void> markIntroduction() =>
+      hadAccount ? Future.value() : _mark(IntroProgress.introduction);
+
+  Future<void> markAccount() => _mark(IntroProgress.account);
+
+  Future<void> _mark(IntroProgress progress) {
+    _progress = progress;
+    return _store.write(progress);
   }
 
   static Future<IntroSeen> load(IntroSeenStore store) async {
-    var seen = false;
+    var progress = IntroProgress.none;
     try {
-      seen = await store.read();
+      progress = await store.read();
     } catch (_) {}
-    return IntroSeen(store, seen: seen);
+    return IntroSeen(store, progress);
   }
 }
 
 class _NoStore implements IntroSeenStore {
   @override
-  Future<bool> read() async => true;
+  Future<IntroProgress> read() async => IntroProgress.account;
   @override
-  Future<void> write() async {}
+  Future<void> write(IntroProgress progress) async {}
 }
 
-/// Seen unless `main()` overrides it, so tests and tools skip the introduction.
+/// Past it unless `main()` overrides it, so tests and tools skip the introduction.
 final introSeenProvider =
-    Provider<IntroSeen>((ref) => IntroSeen(_NoStore(), seen: true));
+    Provider<IntroSeen>((ref) => IntroSeen(_NoStore(), IntroProgress.account));

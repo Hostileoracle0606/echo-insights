@@ -12,7 +12,6 @@ import 'package:go_router/go_router.dart';
 import 'package:lumen/app.dart';
 import 'package:lumen/crypto/lumen_crypto.dart';
 import 'package:lumen/crypto_ui/recovery_entry_screen.dart';
-import 'package:lumen/crypto_ui/recovery_setup_screen.dart';
 import 'package:lumen/models/conversation_mode.dart';
 import 'package:lumen/models/journal_state.dart';
 import 'package:lumen/models/notebook.dart';
@@ -23,6 +22,7 @@ import 'package:lumen/providers/key_setup_provider.dart';
 import 'package:lumen/providers/notebooks_provider.dart';
 import 'package:lumen/providers/privacy_screen_provider.dart';
 import 'package:lumen/providers/supabase_provider.dart';
+import 'package:lumen/providers/words_pending_provider.dart';
 import 'package:lumen/screens/dashboard/dashboard_screen.dart';
 import 'package:lumen/screens/journal/journal_screen.dart';
 import 'package:lumen/screens/privacy/who_hears_you_screen.dart';
@@ -36,6 +36,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app_lock_test.dart' show FakeAuthenticator, MemoryStore;
 import 'support/fake_key_backend.dart';
+import 'support/memory_words_pending.dart';
 
 const _otherUserId = '22222222-2222-2222-2222-222222222222';
 const _cantCreate = "Couldn't create a notebook — check your connection.";
@@ -164,6 +165,7 @@ class _SlowStatus extends KeyStatusNotifier {
 class _Harness {
   final backend = FakeKeyBackend();
   final keys = FakeKeyManager();
+  final words = MemoryWordsPending();
   final seen = _Seen();
   final journal = _Journal();
   late final notebooks = _Notebooks(backend.client);
@@ -202,6 +204,7 @@ class _Harness {
         supabaseClientProvider.overrideWithValue(backend.client),
         supabaseServiceProvider.overrideWithValue(notebooks),
         keyManagerProvider.overrideWithValue(keys),
+        wordsPendingStoreProvider.overrideWithValue(words),
         authProvider.overrideWith((ref) async* {
           yield signedIn;
           yield* auth.stream;
@@ -292,37 +295,14 @@ Future<void> _tap(WidgetTester t, Finder finder) async {
   await _settle(t);
 }
 
-/// Writes the words down and types back the ones asked for.
-Future<void> _finishKeySetup(WidgetTester t) async {
-  await _tap(t, find.byKey(const Key('explainContinue')));
-  final words = [
-    for (var i = 0; i < 12; i++)
-      t.widget<Text>(find.byKey(Key('phraseWord-$i'))).data!.split(' ').last,
-  ];
-  await _tap(t, find.byKey(const Key('phraseContinue')));
-  for (var i = 0; i < 3; i++) {
-    final field = find.byKey(Key('confirmField-$i'));
-    await t.ensureVisible(field);
-    final label = t
-        .widget<TextField>(
-            find.descendant(of: field, matching: find.byType(TextField)))
-        .decoration!
-        .labelText!;
-    await t.enterText(field, words[int.parse(label.split(' ').last) - 1]);
-  }
-  await _tap(t, find.byKey(const Key('confirmSubmit')));
-}
-
 /// Every step from "Who hears you" to the microphone, finished.
 Future<void> _finishSetup(WidgetTester t) async {
   await _tap(t, find.byKey(const Key('privacyContinue')));
-  await _finishKeySetup(t);
   await _tap(t, find.text('Turn on the microphone'));
 }
 
 void _expectNoSetup() {
   expect(find.byType(WhoHearsYouScreen), findsNothing);
-  expect(find.byType(RecoverySetupScreen), findsNothing);
   expect(find.byType(MicrophoneScreen), findsNothing);
 }
 
@@ -362,7 +342,7 @@ void main() {
     await _end(t);
   });
 
-  for (final step in ['who hears you', 'the key', 'the microphone']) {
+  for (final step in ['who hears you', 'the microphone']) {
     testWidgets('stopping at $step: no notebook, and not asked again',
         (t) async {
       final h = _Harness();
@@ -371,12 +351,7 @@ void main() {
         await _tap(t, find.byKey(const Key('privacyClose')));
       } else {
         await _tap(t, find.byKey(const Key('privacyContinue')));
-        if (step == 'the key') {
-          await _tap(t, find.byKey(const Key('explainBack')));
-        } else {
-          await _finishKeySetup(t);
-          await _tap(t, find.text('Not now'));
-        }
+        await _tap(t, find.text('Not now'));
       }
       expect(h.notebooks.created, 0);
       expect(h.location, '/dashboard');
@@ -399,8 +374,8 @@ void main() {
     await _tap(t, find.byKey(const Key('privacyClose')));
     await _end(t);
     await h.launch(t);
-    // Who hears you was seen, so the key comes first now.
-    expect(find.byType(RecoverySetupScreen), findsOneWidget);
+    // Who hears you was seen, so the microphone comes first now.
+    expect(find.byType(MicrophoneScreen), findsOneWidget);
     await _end(t);
   });
 
@@ -477,30 +452,27 @@ void main() {
     final h = _Harness();
     await h.start(t);
     await _tap(t, find.byKey(const Key('privacyContinue')));
-    await _tap(t, find.byKey(const Key('explainContinue')));
-    final word = t.widget<Text>(find.byKey(const Key('phraseWord-0'))).data;
 
     // A new Apple account: the name is saved right after sign-in.
     await h.emit(t, _user(fakeUserId, meta: {'name': 'Ada'}));
 
-    expect(find.byType(RecoverySetupScreen), findsOneWidget);
-    expect(t.widget<Text>(find.byKey(const Key('phraseWord-0'))).data, word,
-        reason: 'the same twelve words, still on screen');
+    expect(find.byType(MicrophoneScreen), findsOneWidget);
     await _end(t);
   });
 
   testWidgets('another account signing in is offered its own', (t) async {
     final h = _Harness()..seen.seen = true;
     await h.start(t);
-    await _tap(t, find.byKey(const Key('explainBack')));
+    await _tap(t, find.text('Not now'));
 
     await h.emit(t, null);
     expect(find.text('login'), findsOneWidget);
+    h.backend.bundle = null; // the other account has none
     h.signedIn = _user(_otherUserId);
     await h.emit(t, h.signedIn);
-    expect(find.byType(RecoverySetupScreen), findsOneWidget);
+    expect(find.byType(MicrophoneScreen), findsOneWidget);
     expect(h.offered(_otherUserId), isTrue);
-    await _tap(t, find.byKey(const Key('explainBack')));
+    await _tap(t, find.text('Not now'));
 
     // The first one, back again in the same launch, is not asked twice.
     await h.emit(t, null);
@@ -529,9 +501,10 @@ void main() {
       (t) async {
     final h = _Harness()..seen.seen = true;
     await h.start(t);
-    await _tap(t, find.byKey(const Key('explainBack')));
+    await _tap(t, find.text('Not now'));
 
     h.notebooks.stored.add(_notebook('theirs'));
+    h.backend.bundle = null;
     h.signedIn = _user(_otherUserId);
     await h.emit(t, h.signedIn);
     _expectNoSetup();
@@ -550,8 +523,8 @@ void main() {
   });
 
   testWidgets(
-      'New notebook tapped before setup shows: one notebook, and '
-      'the conversation gate takes over', (t) async {
+      'New notebook tapped before setup shows: one notebook, made once '
+      'everything is ready', (t) async {
     final h = _Harness();
     final gate = Completer<bool>();
     h.seen.read = gate;
@@ -563,9 +536,9 @@ void main() {
     await t.pump(const Duration(milliseconds: 100));
     gate.complete(false);
     await _settle(t);
-    expect(h.location, '/notebook/nb-1?start=true');
+    expect(h.notebooks.created, 0);
     expect(find.byType(WhoHearsYouScreen), findsOneWidget,
-        reason: 'the notebook was not turned away');
+        reason: 'the tap was not turned away');
 
     await _finishSetup(t);
     expect(h.notebooks.created, 1);
@@ -597,13 +570,12 @@ void main() {
   }
 
   testWidgets(
-      'another account signs in while the words are on screen: no notebook '
+      'another account signs in while setup is on screen: no notebook '
       'for either', (t) async {
     final h = _Harness();
     await h.start(t);
     await _tap(t, find.byKey(const Key('privacyContinue')));
-    await _tap(t, find.byKey(const Key('explainContinue')));
-    expect(find.byKey(const Key('phraseWord-0')), findsOneWidget);
+    expect(find.byType(MicrophoneScreen), findsOneWidget);
 
     h.signedIn = _user(_otherUserId);
     await h.emit(t, h.signedIn);

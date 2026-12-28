@@ -5,11 +5,11 @@ import '../crypto/lumen_crypto.dart' show KeyFailure, KeyManagementException;
 import '../providers/auth_provider.dart';
 import '../providers/key_manager_provider.dart';
 import '../providers/key_setup_provider.dart';
+import '../providers/words_pending_provider.dart';
 import '../services/key_setup_service.dart';
+import 'recovery_copy.dart';
 import 'recovery_entry_controller.dart';
 import 'recovery_entry_screen.dart';
-import 'recovery_setup_controller.dart';
-import 'recovery_setup_screen.dart';
 
 /// "Can't check your keys": shown when the key check could not be made
 /// (offline, a phone not unlocked since restart). Nothing is recorded without a
@@ -185,9 +185,10 @@ class _KeyRestorePromptState extends ConsumerState<KeyRestorePrompt> {
 /// Blocks a conversation until this phone holds the account's keys and the
 /// account is flagged encrypted (MVP). True to go on.
 ///
-/// - No keys anywhere: the LM-91 setup flow (explanation, the 12 words shown
-///   once, a confirmation), then the bundle is uploaded and the account
-///   flagged.
+/// - No keys anywhere: they are made and saved without a screen, and the
+///   account is flagged. The twelve words must not stand before a first
+///   conversation, so they are owed instead ([wordsPendingProvider]) and asked
+///   for after it.
 /// - A bundle on the server this phone cannot open (new phone, reinstall): the
 ///   phrase entry screen. LM-89: the phrase is how a new phone gets the key.
 /// - Anything unknown (offline, phone still locked): false with
@@ -206,19 +207,24 @@ Future<bool> ensureKeysReady(BuildContext context, WidgetRef ref) async {
 
   final user = ref.read(authProvider).valueOrNull;
   if (user == null) return false;
-  final controller = RecoverySetupController(
-    keyManager: ref.read(keyManagerProvider),
-    userId: user.id,
-    onComplete: ref.read(keySetupServiceProvider).upload,
-  );
-  final done = await Navigator.of(context).push<bool>(MaterialPageRoute(
-        fullscreenDialog: true,
-        builder: (_) => RecoverySetupScreen(controller: controller),
-      )) ??
-      false;
-  controller.dispose();
-  if (!done) return false;
-  final after = await ref.read(keyStatusProvider.notifier).refresh();
+  final setup = ref.read(keySetupServiceProvider);
+  final keys = ref.read(keyManagerProvider);
+  final keyStatus = ref.read(keyStatusProvider.notifier);
+  try {
+    await ref.read(wordsPendingProvider.notifier).owed(user.id);
+    await setup.upload(await keys.createAccountKeys(user.id));
+  } catch (error) {
+    if (context.mounted) {
+      _say(
+          context,
+          error is KeyManagementException &&
+                  error.failure == KeyFailure.secureEnclaveUnavailable
+              ? RecoveryCopy.setupUnavailable
+              : RecoveryCopy.setupFailed);
+    }
+    return false;
+  }
+  final after = await keyStatus.refresh();
   if (after == null && context.mounted) _say(context, keyCheckFailedMessage);
   return after == KeyStatus.ready;
 }

@@ -135,7 +135,7 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.lumenColors;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
+      padding: const EdgeInsets.fromLTRB(22, 6, 6, 4),
       child: SizedBox(
         height: 44,
         child: Row(
@@ -153,7 +153,7 @@ class _Header extends StatelessWidget {
                     width: 44,
                     height: 44,
                     child: Icon(
-                      Icons.open_in_full,
+                      Icons.open_in_full_rounded,
                       size: 16,
                       color: colors.mutedForeground,
                     ),
@@ -187,7 +187,7 @@ class _Badge extends StatelessWidget {
         border: filled ? null : Border.all(color: colors.border, width: 1.5),
       ),
       child: badge.isCheck
-          ? Icon(Icons.check, size: filled ? 14 : 13, color: fg)
+          ? Icon(Icons.check_rounded, size: filled ? 14 : 13, color: fg)
           : Text(
               '${badge.number}',
               style: LumenText.display(
@@ -231,8 +231,8 @@ class _RowBody extends StatelessWidget {
             row.meta!,
             style: TextStyle(
               fontFamily: LumenText.sansFontFamily,
-              fontSize: 12,
-              height: 1.35,
+              fontSize: 13,
+              height: 1.4,
               color: colors.mutedForeground,
             ),
           ),
@@ -269,7 +269,7 @@ class _HeroRow extends StatelessWidget {
       Container(
         key: ResultCard.heroKey,
         color: colors.highlight,
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+        padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -280,8 +280,8 @@ class _HeroRow extends StatelessWidget {
                 row: row,
                 labelColor: colors.youLabel,
                 textStyle: LumenText.display(
-                  size: 19,
-                  height: 1.3,
+                  size: 22,
+                  height: 1.22,
                   color: colors.ink,
                 ),
               ),
@@ -304,7 +304,7 @@ class _PlainRow extends StatelessWidget {
     return _rowShell(
       row,
       Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 15),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -319,8 +319,8 @@ class _PlainRow extends StatelessWidget {
                   labelColor: colors.mutedForeground,
                   textStyle: TextStyle(
                     fontFamily: LumenText.sansFontFamily,
-                    fontSize: 15,
-                    height: 1.4,
+                    fontSize: 16,
+                    height: 1.45,
                     color: colors.ink,
                   ),
                 ),
@@ -349,7 +349,7 @@ class _Footer extends StatelessWidget {
     final colors = context.lumenColors;
     return Padding(
       key: ResultCard.footerKey,
-      padding: const EdgeInsets.fromLTRB(16, 0, 6, 0),
+      padding: const EdgeInsets.fromLTRB(22, 4, 12, 4),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 44),
         child: Row(
@@ -361,7 +361,7 @@ class _Footer extends StatelessWidget {
                       note!,
                       style: TextStyle(
                         fontFamily: LumenText.sansFontFamily,
-                        fontSize: 12,
+                        fontSize: 13,
                         color: colors.mutedForeground,
                       ),
                     ),
@@ -386,7 +386,7 @@ class _Footer extends StatelessWidget {
                           actionLabel!,
                           style: TextStyle(
                             fontFamily: LumenText.sansFontFamily,
-                            fontSize: 13,
+                            fontSize: 15,
                             fontWeight: FontWeight.w500,
                             color: colors.ink,
                           ),

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../theme/lumen_colors.dart';
 import '../../theme/lumen_text.dart';
-import '../../theme/lumen_theme.dart';
 
 /// The journal screen's floating top bar (paper theme): a left "‹" back
 /// button ([onHomeTap] ends the session and opens the closing card, from
@@ -43,7 +42,6 @@ class JournalTopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.lumenColors;
-    final surface = Theme.of(context).extension<LumenSurface>()!;
 
     return Row(
       children: [
@@ -60,7 +58,8 @@ class JournalTopBar extends StatelessWidget {
               // Glyph on the gutter line, as the labelled button had it.
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: Icon(Icons.chevron_left, size: 28, color: colors.ink),
+                child: Icon(Icons.arrow_back_ios_new_rounded,
+                    size: 20, color: colors.mutedForeground),
               ),
             ),
           ),
@@ -79,7 +78,6 @@ class JournalTopBar extends StatelessWidget {
             color: colors.card,
             borderRadius: BorderRadius.circular(999),
             border: Border.all(color: colors.border),
-            boxShadow: surface.shadowPaper,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -95,7 +93,7 @@ class JournalTopBar extends StatelessWidget {
                 '$entityCount',
                 style: TextStyle(
                   fontFamily: LumenText.sansFontFamily,
-                  fontSize: 13,
+                  fontSize: 14,
                   fontWeight: FontWeight.w500,
                   color: colors.ink,
                 ),
@@ -104,7 +102,7 @@ class JournalTopBar extends StatelessWidget {
                 ' · $relationCount',
                 style: TextStyle(
                   fontFamily: LumenText.sansFontFamily,
-                  fontSize: 13,
+                  fontSize: 14,
                   color: colors.mutedForeground,
                 ),
               ),
@@ -132,7 +130,7 @@ class _MenuButton extends StatelessWidget {
       child: SizedBox(
         width: 28,
         height: 28,
-        child: Icon(Icons.menu, size: 20, color: colors.ink),
+        child: Icon(Icons.menu_rounded, size: 20, color: colors.ink),
       ),
     );
   }
@@ -163,8 +161,8 @@ class _MuteButton extends StatelessWidget {
           width: 44,
           height: 44,
           child: Icon(
-            muted ? Icons.volume_off : Icons.volume_up,
-            size: 20,
+            muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+            size: 22,
             color: colors.ink,
           ),
         ),

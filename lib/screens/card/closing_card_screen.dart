@@ -15,6 +15,7 @@ import '../../providers/export_provider.dart';
 import '../../providers/journal_provider.dart'
     show NotebookTransitionResult, removeUndoWindow;
 import '../../crypto_ui/key_gate.dart';
+import '../../crypto_ui/recovery_words.dart';
 import '../../providers/leaving_notebooks_provider.dart';
 import '../../services/key_errors.dart';
 import '../../providers/supabase_provider.dart';
@@ -25,6 +26,7 @@ import '../../theme/lumen_text.dart';
 import '../../widgets/context_tile.dart';
 import '../../widgets/delete_session.dart';
 import '../../widgets/eyebrow.dart';
+import '../../widgets/lumen_ui.dart';
 import '../../widgets/mode_header.dart';
 import '../../widgets/result_card.dart';
 import '../journal/voice_dock.dart';
@@ -241,9 +243,8 @@ class _ClosingCardScreenState extends ConsumerState<ClosingCardScreen> {
   /// the card is asked for again.
   Future<void> _enterPhraseThenRetry() async {
     unawaited(HapticFeedback.lightImpact());
-    final outcome =
-        await restoreIfNeeded(context, ref,
-            scope: widget.notebookId, force: true);
+    final outcome = await restoreIfNeeded(context, ref,
+        scope: widget.notebookId, force: true);
     if (!mounted) return;
     if (outcome == RestoreOutcome.restored ||
         outcome == RestoreOutcome.notNeeded) {
@@ -402,8 +403,8 @@ class _ClosingCardScreenState extends ConsumerState<ClosingCardScreen> {
   Widget build(BuildContext context) {
     final colors = context.lumenColors;
     final insets = MediaQuery.paddingOf(context);
-    // Dock (~108) + its lift + a breath, as on the journal page.
-    final bottomClearance = insets.bottom + 28 + 108 + 16;
+    // Dock (~124) + its edge and lift + a breath, as on the journal page.
+    final bottomClearance = insets.bottom + 28 + 124 + 23;
 
     return Scaffold(
       backgroundColor: colors.paper,
@@ -422,11 +423,12 @@ class _ClosingCardScreenState extends ConsumerState<ClosingCardScreen> {
                 ),
                 Expanded(
                   child: SingleChildScrollView(
-                    padding: EdgeInsets.fromLTRB(20, 18, 20, bottomClearance),
+                    padding: EdgeInsets.fromLTRB(24, 18, 24, bottomClearance),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         _body(colors),
+                        const WordsReminder(padding: EdgeInsets.only(top: 28)),
                         const SizedBox(height: 28),
                         Align(
                           alignment: Alignment.centerLeft,
@@ -653,7 +655,7 @@ class _ClosingCardScreenState extends ConsumerState<ClosingCardScreen> {
     ];
     if (items.isEmpty && opens.isEmpty) return const [];
     return [
-      const SizedBox(height: 16),
+      const SizedBox(height: 24),
       ContextList(
         eyebrow: 'Lumen will remember',
         items: [...items, ...opens],
@@ -738,17 +740,12 @@ class _Heading extends StatelessWidget {
                 TextSpan(text: '.', style: TextStyle(color: colors.amber)),
             ],
           ),
-          style: LumenText.display(size: 32, height: 1.12, color: colors.ink),
+          style: lumenTitle(context),
         ),
         const SizedBox(height: 10),
         Text(
           summary,
-          style: TextStyle(
-            fontFamily: LumenText.sansFontFamily,
-            fontSize: 15,
-            height: 1.45,
-            color: colors.mutedForeground,
-          ),
+          style: lumenText(context, size: 17),
         ),
       ],
     );
@@ -810,8 +807,8 @@ class _StatusMessage extends StatelessWidget {
                 child: Text(
                   text,
                   style: LumenText.display(
-                    size: 22,
-                    height: 1.3,
+                    size: 26,
+                    height: 1.2,
                     color: colors.ink,
                   ),
                 ),

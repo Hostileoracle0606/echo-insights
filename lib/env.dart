@@ -25,6 +25,7 @@ class Env {
     'VITE_SUPABASE_PUBLISHABLE_KEY':
         String.fromEnvironment('VITE_SUPABASE_PUBLISHABLE_KEY'),
     'PASSKEYS_ENABLED': String.fromEnvironment('PASSKEYS_ENABLED'),
+    'BILLING_ENABLED': String.fromEnvironment('BILLING_ENABLED'),
     'CONTEXT_REBUILD_ENABLED':
         String.fromEnvironment('CONTEXT_REBUILD_ENABLED'),
     'CONTEXT_REBUILD_MAX_TURNS':
@@ -37,7 +38,7 @@ class Env {
     for (final key in keys) {
       final value = _clean(_defined[key]);
       if (value != null && value.isNotEmpty) return value;
-      final dotenvValue = _clean(dotenv.env[key]);
+      final dotenvValue = dotenv.isInitialized ? _clean(dotenv.env[key]) : null;
       if (dotenvValue != null && dotenvValue.isNotEmpty) return dotenvValue;
     }
     return '';
@@ -72,6 +73,13 @@ class Env {
   /// no button appears that cannot work.
   static bool get passkeysEnabled =>
       (_clean(_defined['PASSKEYS_ENABLED']) ?? '').toLowerCase() == 'true';
+
+  /// Plans and payment through Stripe (docs/billing.md). Off unless the build
+  /// says `--dart-define=BILLING_ENABLED=true`: the server needs its Stripe
+  /// keys and prices first. Off, the first conversation leads straight to
+  /// making an account and nothing asks for a plan.
+  static bool get billingEnabled =>
+      (_clean(_defined['BILLING_ENABLED']) ?? '').toLowerCase() == 'true';
 
   /// EC-01 spike: rebuild Live sessions from saved context at a pause instead
   /// of letting Gemini compress the window. Off unless the build says

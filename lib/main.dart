@@ -6,6 +6,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
 import 'env.dart';
+import 'first_run/first_run.dart';
+import 'first_run/first_run_store.dart';
 import 'providers/deletion_resume.dart';
 import 'logic/timing_marks.dart';
 import 'security/fresh_install.dart';
@@ -42,8 +44,12 @@ Future<void> main() async {
 
   // The app's providers, shared with the launch work below.
   final introSeen = await IntroSeen.load(FileIntroSeenStore());
+  const firstRuns = KeychainFirstRunStore();
+  final waiting = await firstRuns.read().catchError((Object _) => null);
   final container = ProviderContainer(overrides: [
     introSeenProvider.overrideWithValue(introSeen),
+    firstRunStoreProvider.overrideWithValue(firstRuns),
+    savedFirstRunProvider.overrideWithValue(waiting),
   ]);
   // A deletion whose "queued" answer never arrived is resent; the phone is
   // wiped only once the server answers (or the session is already gone).
@@ -55,6 +61,6 @@ Future<void> main() async {
     container: container,
     child: const LumenApp(),
   ));
-  WidgetsBinding.instance.addPostFrameCallback(
-      (_) => TimingMarks.instance.mark('first_frame'));
+  WidgetsBinding.instance
+      .addPostFrameCallback((_) => TimingMarks.instance.mark('first_frame'));
 }

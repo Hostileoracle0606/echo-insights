@@ -8,6 +8,7 @@ import '../../theme/lumen_colors.dart';
 import '../../theme/lumen_text.dart';
 import '../../theme/lumen_theme.dart';
 import '../../widgets/breathing_dots.dart';
+import '../../widgets/lumen_ui.dart';
 import '../../widgets/node_glyph.dart';
 
 /// Dock state — drives the mic and the status label. Mapped from
@@ -24,19 +25,18 @@ enum JournalView { graph, transcript }
 /// The bottom control on every conversation screen ("the pill"): one row of
 /// Type · Talk · View, with a status tier that opens above it.
 ///
-///  * Row — `[Type 44] 14 [mic 48] 14 [View 44]`. Type turns the pill into a
+///  * Row — `[Type 48] 36 [mic 56] 36 [View 48]`. Type turns the pill into a
 ///    composer ([onTypeTap]); the mic is Talk; View toggles graph ⇄ transcript
 ///    ([onViewChanged]) and shows the view it would switch *to*. A missing
-///    callback leaves an empty 44pt slot rather than a dead button, so the mic
+///    callback leaves an empty 48pt slot rather than a dead button, so the mic
 ///    stays on the centre line by construction.
-///  * Tier — while someone holds the floor, one label line ("You · Listening"
-///    in amber, "Lumen · Speaking" in sage). In graph view the in-flight words
+///  * Tier — one label line: "Tap to talk" at rest and, while someone holds
+///    the floor, who and what ("You · Listening", "Lumen · Speaking"). In graph view the in-flight words
 ///    ride under it (up to three lines, newest anchored, entities marked in
 ///    their graph colours); in transcript view the page is the transcript, so
 ///    only the label shows.
-///  * Width — at rest the pill hugs its row (184pt). When the tier or a
-///    [composer] appears it springs out to `min(358, screen − 32)` and back.
-///    Reduced motion resizes at once.
+///  * Size — `screen − 48` wide, at most 480. It springs taller as words or a
+///    [composer] appear, and back. Reduced motion resizes at once.
 ///  * [composer] — when set, replaces the row (the tier stays above it).
 ///
 /// The widget only reads its props and calls back; session logic and
@@ -122,11 +122,10 @@ class _VoiceDockState extends State<VoiceDock>
   // The pill's spring, matching the web dock: a soft overshoot on open.
   static const Curve _spring = Cubic(0.34, 1.56, 0.64, 1);
   static const Duration _springDuration = Duration(milliseconds: 520);
-  static const double _wideW = 358;
-  static const double _button = 44;
-  static const double _gap = 14;
-  // 10 + 44 + 14 + 48 + 14 + 44 + 10 = 184.
-  static const double _restW = 2 * 10 + 2 * _button + 2 * _gap + 48;
+  static const double _maxW = 480;
+  static const double _button = 48;
+  static const double _gap = 36;
+  static const double _micSize = 56;
 
   bool get _pulseActive =>
       widget.mode == DockMode.listening || widget.mode == DockMode.thinking;
@@ -215,8 +214,7 @@ class _VoiceDockState extends State<VoiceDock>
     final lumen = youStatus == null;
     final status = youStatus ?? _lumenStatus;
     final tier = status != null;
-    final wide = tier || widget.composer != null;
-    final wideW = math.max(_restW, math.min(_wideW, screen.width - 32));
+    final width = math.min(_maxW, screen.width - 48);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -248,7 +246,7 @@ class _VoiceDockState extends State<VoiceDock>
             child: _springSize(
               reduceMotion: reduceMotion,
               child: SizedBox(
-                width: wide ? wideW : _restW,
+                width: width,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -256,7 +254,8 @@ class _VoiceDockState extends State<VoiceDock>
                       _Tier(
                         name: lumen ? 'Lumen' : 'You',
                         status: status,
-                        color: lumen ? colors.sage : colors.amber,
+                        color: lumen ? colors.lumenLabel : colors.youLabel,
+                        dot: lumen ? colors.sage : colors.amber,
                         mulling: lumen && status == 'Mulling it over',
                         words: _drawerOpen
                             ? _Drawer(
@@ -269,7 +268,18 @@ class _VoiceDockState extends State<VoiceDock>
                               )
                             : null,
                         fadeIn: !reduceMotion,
-                        colors: colors,
+                      )
+                    else if (widget.composer == null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 14),
+                        child: Text(
+                          'Tap to talk',
+                          style: lumenText(context,
+                              size: 13,
+                              height: 20 / 13,
+                              weight: FontWeight.w500,
+                              color: colors.youLabel),
+                        ),
                       ),
                     AnimatedSwitcher(
                       duration: reduceMotion
@@ -315,9 +325,9 @@ class _VoiceDockState extends State<VoiceDock>
     final graph = widget.view == JournalView.graph;
     const empty = SizedBox(width: _button, height: _button);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.fromLTRB(12, 14, 12, 18),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           if (onType == null)
             empty
@@ -350,11 +360,11 @@ class _VoiceDockState extends State<VoiceDock>
   Widget _mic(LumenColors colors) {
     final listening = widget.mode == DockMode.listening;
     final thinking = widget.mode == DockMode.thinking;
-    // Scoped to its own AnimatedBuilder: the pulse animates only this 48×48
+    // Scoped to its own AnimatedBuilder: the pulse animates only this 56×56
     // subtree (ring + fill), never the rest of the pill.
     return SizedBox(
-      width: 48,
-      height: 48,
+      width: _micSize,
+      height: _micSize,
       child: AnimatedBuilder(
         animation: _pulse,
         builder: (context, _) {
@@ -373,8 +383,8 @@ class _VoiceDockState extends State<VoiceDock>
                   child: Transform.scale(
                     scale: 1 + t * 0.5,
                     child: Container(
-                      width: 48,
-                      height: 48,
+                      width: _micSize,
+                      height: _micSize,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         border: Border.all(color: colors.amber, width: 2),
@@ -388,25 +398,28 @@ class _VoiceDockState extends State<VoiceDock>
                 child: GestureDetector(
                   onTap: widget.onMicTap,
                   child: Container(
-                    width: 48,
-                    height: 48,
+                    width: _micSize,
+                    height: _micSize,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: thinking
-                          ? colors.amber.withValues(alpha: thinkingBreath)
-                          : colors.amber,
+                      color: widget.paused
+                          ? LumenMic.offFill
+                          : thinking
+                              ? colors.amber.withValues(alpha: thinkingBreath)
+                              : colors.amber,
                       shape: BoxShape.circle,
-                      // The resting halo: a 5pt amber ring at 22%.
                       boxShadow: [
                         BoxShadow(
-                          color: colors.amber.withValues(alpha: 0.22),
-                          spreadRadius: 5,
+                          color: widget.paused
+                              ? LumenMic.offHalo
+                              : colors.amberSoft,
+                          spreadRadius: 7,
                         ),
                       ],
                     ),
                     child: Icon(
-                      widget.paused ? Icons.mic_off : Icons.mic,
-                      size: 18,
+                      widget.paused ? Icons.mic_off_rounded : Icons.mic_rounded,
+                      size: 25,
                       color: Colors.white,
                     ),
                   ),
@@ -427,9 +440,9 @@ class _Tier extends StatelessWidget {
   final String name;
   final String status;
   final Color color;
+  final Color dot;
   final Widget? words;
   final bool fadeIn;
-  final LumenColors colors;
 
   /// Lumen is mulling over a reply: breathing dots follow the status.
   final bool mulling;
@@ -438,10 +451,10 @@ class _Tier extends StatelessWidget {
     required this.name,
     required this.status,
     required this.color,
+    required this.dot,
     this.mulling = false,
     required this.words,
     required this.fadeIn,
-    required this.colors,
   });
 
   @override
@@ -451,13 +464,13 @@ class _Tier extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          _PingDot(color: color),
+          _PingDot(color: dot),
           const SizedBox(width: 7),
           Text(
             name,
             style: TextStyle(
               fontFamily: LumenText.sansFontFamily,
-              fontSize: 12.5,
+              fontSize: 13,
               fontWeight: FontWeight.w600,
               color: color,
             ),
@@ -466,7 +479,7 @@ class _Tier extends StatelessWidget {
             ' · ',
             style: TextStyle(
               fontFamily: LumenText.sansFontFamily,
-              fontSize: 12.5,
+              fontSize: 13,
               color: color,
             ),
           ),
@@ -478,7 +491,7 @@ class _Tier extends StatelessWidget {
               softWrap: false,
               style: TextStyle(
                 fontFamily: LumenText.sansFontFamily,
-                fontSize: 12.5,
+                fontSize: 13,
                 fontWeight: FontWeight.w500,
                 color: color,
               ),
@@ -486,13 +499,13 @@ class _Tier extends StatelessWidget {
           ),
           if (mulling) ...[
             const SizedBox(width: 6),
-            BreathingDots(color: color, size: 3.5),
+            BreathingDots(color: dot, size: 3.5),
           ],
         ],
       ),
     );
     final body = Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [label, if (words != null) words!],
@@ -526,19 +539,19 @@ class _Drawer extends StatelessWidget {
     required this.colors,
   });
 
-  static const double _lineH = 22;
+  static const double _lineH = 26;
 
   @override
   Widget build(BuildContext context) {
     final base = TextStyle(
       fontFamily:
           lumen ? LumenText.displayFontFamily : LumenText.sansFontFamily,
-      fontSize: lumen ? 15 : 14,
-      height: _lineH / (lumen ? 15 : 14),
-      color: colors.ink,
+      fontSize: lumen ? 20 : 17,
+      height: _lineH / (lumen ? 20 : 17),
+      color: lumen ? colors.lumenBody : colors.ink,
     );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+      padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxHeight: _lineH * 3),
         child: SingleChildScrollView(
@@ -577,7 +590,7 @@ List<InlineSpan> highlightSpans(String text, List<HighlightTerm> terms) => [
         ),
     ];
 
-/// A 44pt icon button in the pill's row (Type, View).
+/// A 48pt icon button in the pill's row (Type, View).
 class _PillButton extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -601,9 +614,9 @@ class _PillButton extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: SizedBox(
-          width: 44,
-          height: 44,
-          child: Icon(icon, size: 19, color: colors.ink),
+          width: 48,
+          height: 48,
+          child: Icon(icon, size: 24, color: colors.ink),
         ),
       ),
     );
@@ -667,7 +680,7 @@ class _PingDotState extends State<_PingDot>
 
 /// The web's "Upserting" chip (index.tsx:1368–1390) with its `upsert-pop`
 /// entrance: rise 8px and scale .98→1 while an amber ring blooms and fades
-/// over the first 45% of 1.25s, then settle onto the paper shadow.
+/// over the first 45% of 1.25s.
 class _UpsertChip extends StatefulWidget {
   final UpsertActivity activity;
   final double maxWidth;
@@ -698,11 +711,10 @@ class _UpsertChipState extends State<_UpsertChip>
   @override
   Widget build(BuildContext context) {
     final colors = context.lumenColors;
-    final surface = Theme.of(context).extension<LumenSurface>()!;
     final a = widget.activity;
     final small = TextStyle(
       fontFamily: LumenText.sansFontFamily,
-      fontSize: 11,
+      fontSize: 13,
       color: colors.mutedForeground,
     );
     Widget chip(String text) => Container(
@@ -727,8 +739,8 @@ class _UpsertChipState extends State<_UpsertChip>
       spacing: 8,
       runSpacing: 6,
       children: [
-        Icon(Icons.waves, size: 14, color: colors.amber),
-        Text('UPSERTING', style: LumenText.eyebrow(colors.mutedForeground)),
+        Icon(Icons.bubble_chart_rounded, size: 16, color: colors.amber),
+        Text('On your map', style: LumenText.eyebrow(colors.mutedForeground)),
         for (final name in a.entityNames.take(4)) chip(name),
         if (a.entityNames.length > 4) chip('+${a.entityNames.length - 4}'),
         Text(
@@ -745,7 +757,6 @@ class _UpsertChipState extends State<_UpsertChip>
         final rise = Curves.easeOut
             .transform(const Interval(0, 0.45).transform(_pop.value));
         final ring = const Interval(0, 0.45).transform(_pop.value);
-        final settle = const Interval(0.45, 1).transform(_pop.value);
         return Opacity(
           opacity: rise,
           child: Transform.translate(
@@ -762,8 +773,6 @@ class _UpsertChipState extends State<_UpsertChip>
                             colors.amber.withValues(alpha: 0.45 * (1 - ring)),
                         spreadRadius: 10 * ring,
                       ),
-                    for (final shadow in surface.shadowPaper)
-                      shadow.scale(settle),
                   ],
                 ),
                 child: child,

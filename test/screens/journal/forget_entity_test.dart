@@ -4,7 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumen/models/entity.dart';
 import 'package:lumen/models/journal_state.dart';
-import 'package:lumen/providers/key_manager_provider.dart' show sealedHasPendingProvider, sealedReleasePendingProvider;
+import 'package:lumen/providers/key_manager_provider.dart'
+    show sealedHasPendingProvider, sealedReleasePendingProvider;
 import 'package:lumen/providers/auth_provider.dart';
 import 'package:lumen/providers/journal_provider.dart';
 import 'package:lumen/providers/key_setup_provider.dart';
@@ -18,6 +19,7 @@ import 'package:lumen/security/app_lock_provider.dart';
 import 'package:lumen/services/memory_control_service.dart';
 import 'package:lumen/theme/lumen_theme.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show User;
+import 'package:lumen/widgets/lumen_ui.dart';
 
 import '../../support/no_sealed_rows.dart';
 
@@ -96,7 +98,10 @@ const _counts = {
 const _sample = {
   'available': true,
   'passages': [
-    {'before': 'I saw Priya Raman at lunch.', 'after': 'I saw someone at lunch.'},
+    {
+      'before': 'I saw Priya Raman at lunch.',
+      'after': 'I saw someone at lunch.'
+    },
   ],
 };
 
@@ -143,7 +148,12 @@ Future<({_Journal journal, List<String> rpcs})> _open(
             return const [];
           case 'forget_erase_step':
             if (failStep) throw Exception('offline');
-            return {'rewritten': 12, 'total': 12, 'remaining': 0, 'finished': true};
+            return {
+              'rewritten': 12,
+              'total': 12,
+              'remaining': 0,
+              'finished': true
+            };
         }
         throw StateError(fn);
       })),
@@ -220,7 +230,8 @@ void main() {
     expect(opened.journal.forgotten, isEmpty);
   });
 
-  testWidgets('on an old account it still says past conversations keep your '
+  testWidgets(
+      'on an old account it still says past conversations keep your '
       'words', (tester) async {
     await _open(tester);
     await _toConfirmation(tester);
@@ -236,8 +247,8 @@ void main() {
     expect(find.textContaining("Lumen won't bring Priya up again"),
         findsOneWidget);
     expect(find.textContaining('a first name alone can slip'), findsOneWidget);
-    expect(find.textContaining('keep your words for you to read'),
-        findsOneWidget);
+    expect(
+        find.textContaining('keep your words for you to read'), findsOneWidget);
     expect(find.textContaining('may bring the name up'), findsNothing);
     expect(find.textContaining('Lumen can still read those'), findsNothing);
   });
@@ -248,13 +259,14 @@ void main() {
 
     Future<void> turnOn(WidgetTester tester) async {
       await tester.ensureVisible(toggle());
+      await tester.pumpAndSettle();
       await tester.tap(toggle());
       await tester.pumpAndSettle();
     }
 
     Future<void> tapForget(WidgetTester tester) async {
       await _tapVisible(
-          tester, find.widgetWithText(FilledButton, 'Forget Priya'));
+          tester, find.widgetWithText(LumenButton, 'Forget Priya'));
       await tester.pumpAndSettle();
     }
 
@@ -303,8 +315,8 @@ void main() {
       expect(toggle(), findsNothing);
       expect(find.textContaining('not available for one-word names'),
           findsOneWidget);
-      expect(find.textContaining('could change other words too'),
-          findsOneWidget);
+      expect(
+          find.textContaining('could change other words too'), findsOneWidget);
     });
 
     testWidgets(
@@ -335,7 +347,8 @@ void main() {
         return hit;
       });
       expect(highlighted, findsOneWidget);
-      expect(find.textContaining('at lunch.', findRichText: true), findsOneWidget);
+      expect(
+          find.textContaining('at lunch.', findRichText: true), findsOneWidget);
     });
 
     testWidgets('on: Forget, then the erase runs to the end', (tester) async {
@@ -415,7 +428,8 @@ void main() {
   });
 
   group('on an account whose conversations are sealed (LM-86)', () {
-    testWidgets('there is no switch: the name is always replaced in saved '
+    testWidgets(
+        'there is no switch: the name is always replaced in saved '
         'words, and the screen says so with the count', (tester) async {
       await _open(tester, sealed: true);
       await _toConfirmation(tester);
@@ -424,20 +438,24 @@ void main() {
       expect(find.textContaining('12'), findsWidgets);
     });
 
-    testWidgets('the paragraph saying past conversations keep your words is '
+    testWidgets(
+        'the paragraph saying past conversations keep your words is '
         'gone', (tester) async {
       await _open(tester, sealed: true);
       await _toConfirmation(tester);
       expect(find.textContaining('keep your words'), findsNothing);
-      expect(find.textContaining("Lumen won't bring Priya up again"), findsOneWidget);
+      expect(find.textContaining("Lumen won't bring Priya up again"),
+          findsOneWidget);
     });
 
-    testWidgets('the confirmation comes before the re-auth, and cancelling '
+    testWidgets(
+        'the confirmation comes before the re-auth, and cancelling '
         'forgets and rewrites nothing', (tester) async {
       final auth = _Auth();
       final opened = await _open(tester, sealed: true, auth: auth);
       await _toConfirmation(tester);
-      await tester.tap(find.widgetWithText(FilledButton, 'Forget Priya'));
+      await _tapVisible(
+          tester, find.widgetWithText(LumenButton, 'Forget Priya'));
       await tester.pumpAndSettle();
       expect(find.text('Erase Priya from your transcripts?'), findsOneWidget);
       expect(auth.prompts, 0, reason: 'asked before any re-auth');
@@ -450,7 +468,8 @@ void main() {
     testWidgets('confirming forgets with the erase always on', (tester) async {
       final opened = await _open(tester, sealed: true);
       await _toConfirmation(tester);
-      await tester.tap(find.widgetWithText(FilledButton, 'Forget Priya'));
+      await _tapVisible(
+          tester, find.widgetWithText(LumenButton, 'Forget Priya'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Erase and forget'));
       await tester.pumpAndSettle();
@@ -460,28 +479,33 @@ void main() {
 
     testWidgets('a one-word name is not replaced in saved words, and says so',
         (tester) async {
-      await _open(tester, sealed: true, preview: {..._counts, 'eraseAvailable': false});
+      await _open(tester,
+          sealed: true, preview: {..._counts, 'eraseAvailable': false});
       await _toConfirmation(tester);
       expect(find.byType(SwitchListTile), findsNothing);
-      expect(find.textContaining('not available for one-word names'), findsOneWidget);
+      expect(find.textContaining('not available for one-word names'),
+          findsOneWidget);
       expect(find.textContaining('always replaced'), findsNothing);
     });
   });
 
-  testWidgets('a forget that cannot finish says the name is blocked and can be '
+  testWidgets(
+      'a forget that cannot finish says the name is blocked and can be '
       'tried again from the same screen', (tester) async {
     final opened = await _open(tester);
     opened.journal.pending = true;
     await _toConfirmation(tester);
-    await _tapVisible(tester, find.widgetWithText(FilledButton, 'Forget Priya'));
+    await _tapVisible(tester, find.widgetWithText(LumenButton, 'Forget Priya'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('forgetUnfinished')), findsOneWidget);
-    expect(find.text("We've stopped using their name. Finish forgetting when you're online."),
+    expect(
+        find.text(
+            "We've stopped using their name. Finish forgetting when you're online."),
         findsOneWidget);
     expect(find.byType(ForgetEntityScreen), findsOneWidget);
 
     opened.journal.pending = false; // back online
-    await _tapVisible(tester, find.widgetWithText(FilledButton, 'Forget Priya'));
+    await _tapVisible(tester, find.widgetWithText(LumenButton, 'Forget Priya'));
     await tester.pumpAndSettle();
     expect(opened.journal.forgotten, ['priya']);
   });
@@ -509,11 +533,12 @@ void main() {
     final opened = await _open(tester);
     await _toConfirmation(tester);
 
-    await _tapVisible(tester, find.widgetWithText(FilledButton, 'Forget Priya'));
+    await _tapVisible(tester, find.widgetWithText(LumenButton, 'Forget Priya'));
     await tester.pumpAndSettle();
 
     expect(opened.journal.forgotten, ['priya']);
-    expect(opened.journal.names, ['Priya'], reason: 'the name goes with it, for the redaction');
+    expect(opened.journal.names, ['Priya'],
+        reason: 'the name goes with it, for the redaction');
     expect(find.byType(ForgetEntityScreen), findsNothing);
     expect(find.byType(EntityNoteSheet), findsNothing);
     expect(find.text('Forgot Priya'), findsOneWidget);
@@ -525,7 +550,7 @@ void main() {
     final opened = await _open(tester, auth: auth);
     await _toConfirmation(tester);
 
-    await _tapVisible(tester, find.widgetWithText(FilledButton, 'Forget Priya'));
+    await _tapVisible(tester, find.widgetWithText(LumenButton, 'Forget Priya'));
     await tester.pumpAndSettle();
 
     expect(auth.prompts, 1);
@@ -533,7 +558,7 @@ void main() {
     expect(find.byType(ForgetEntityScreen), findsOneWidget);
 
     auth.passes = true;
-    await _tapVisible(tester, find.widgetWithText(FilledButton, 'Forget Priya'));
+    await _tapVisible(tester, find.widgetWithText(LumenButton, 'Forget Priya'));
     await tester.pumpAndSettle();
     expect(opened.journal.forgotten, ['priya']);
   });
@@ -543,7 +568,7 @@ void main() {
     final opened = await _open(tester, failForget: true);
     await _toConfirmation(tester);
 
-    await _tapVisible(tester, find.widgetWithText(FilledButton, 'Forget Priya'));
+    await _tapVisible(tester, find.widgetWithText(LumenButton, 'Forget Priya'));
     await tester.pumpAndSettle();
 
     expect(find.byType(ForgetEntityScreen), findsOneWidget);
@@ -551,7 +576,7 @@ void main() {
     expect(opened.journal.forgotten, isEmpty);
     expect(
       tester
-          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Forget Priya'))
+          .widget<LumenButton>(find.widgetWithText(LumenButton, 'Forget Priya'))
           .onPressed,
       isNotNull,
     );
@@ -564,6 +589,6 @@ void main() {
 
     expect(find.textContaining("Couldn't check what would be removed"),
         findsOneWidget);
-    expect(find.widgetWithText(FilledButton, 'Forget Priya'), findsNothing);
+    expect(find.widgetWithText(LumenButton, 'Forget Priya'), findsNothing);
   });
 }

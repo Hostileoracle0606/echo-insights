@@ -13,6 +13,11 @@
 //  - the key's application tag is versioned, so a stricter key left behind by
 //    an older build is never reused silently.
 //
+// In a Simulator build only, where there is no Secure Enclave, the P-256 key is
+// an ordinary Keychain key, so that a conversation can be tried there. It
+// protects nothing beyond the Mac it runs on. None of it is compiled into an
+// iPhone build, which still refuses a phone without a Secure Enclave.
+//
 // This file uses only Apple's APIs. It never logs, and no error it throws
 // carries data: only a code and, where there is one, an OSStatus number.
 
@@ -33,14 +38,19 @@ enum VaultError: Error {
 enum DeviceKeyVaultCore {
   /// Versioned application tag. On any change of policy, bump the version and
   /// re-wrap under a new key (spec 4.3, design consequence 2).
-  static let keyTag = Data("lumen.key.device.v1".utf8)
+  #if targetEnvironment(simulator)
+    static let keyTag = Data("lumen.key.simulator.test".utf8)
+  #else
+    static let keyTag = Data("lumen.key.device.v1".utf8)
+  #endif
   static let service = "lumen.key.device.v1"
   static let algorithm: SecKeyAlgorithm =
     .eciesEncryptionCofactorVariableIVX963SHA256AESGCM
 
+  /// True in the Simulator too: the test key stands in for the enclave there.
   static var isSecureEnclaveAvailable: Bool {
     #if targetEnvironment(simulator)
-      return false
+      return true
     #else
       return SecureEnclave.isAvailable
     #endif
@@ -63,12 +73,15 @@ enum DeviceKeyVaultCore {
   // MARK: the Secure Enclave key
 
   private static var keyQuery: [String: Any] {
-    [
+    var query: [String: Any] = [
       kSecClass as String: kSecClassKey,
       kSecAttrApplicationTag as String: keyTag,
       kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
-      kSecAttrTokenID as String: kSecAttrTokenIDSecureEnclave,
     ]
+    #if !targetEnvironment(simulator)
+      query[kSecAttrTokenID as String] = kSecAttrTokenIDSecureEnclave
+    #endif
+    return query
   }
 
   static func loadPrivateKey() throws -> SecKey? {
@@ -84,23 +97,35 @@ enum DeviceKeyVaultCore {
   static func createPrivateKey() throws -> SecKey {
     guard isSecureEnclaveAvailable else { throw VaultError.noSecureEnclave }
     var error: Unmanaged<CFError>?
-    guard
-      let access = SecAccessControlCreateWithFlags(
-        kCFAllocatorDefault,
-        kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
-        .privateKeyUsage,  // and nothing else: background work needs no prompt
-        &error)
-    else { throw map(error) }
-    let attributes: [String: Any] = [
-      kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
-      kSecAttrKeySizeInBits as String: 256,
-      kSecAttrTokenID as String: kSecAttrTokenIDSecureEnclave,
-      kSecPrivateKeyAttrs as String: [
-        kSecAttrIsPermanent as String: true,
-        kSecAttrApplicationTag as String: keyTag,
-        kSecAttrAccessControl as String: access,
-      ] as [String: Any],
-    ]
+    #if targetEnvironment(simulator)
+      let attributes: [String: Any] = [
+        kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
+        kSecAttrKeySizeInBits as String: 256,
+        kSecPrivateKeyAttrs as String: [
+          kSecAttrIsPermanent as String: true,
+          kSecAttrApplicationTag as String: keyTag,
+          kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ] as [String: Any],
+      ]
+    #else
+      guard
+        let access = SecAccessControlCreateWithFlags(
+          kCFAllocatorDefault,
+          kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+          .privateKeyUsage,  // and nothing else: background work needs no prompt
+          &error)
+      else { throw map(error) }
+      let attributes: [String: Any] = [
+        kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
+        kSecAttrKeySizeInBits as String: 256,
+        kSecAttrTokenID as String: kSecAttrTokenIDSecureEnclave,
+        kSecPrivateKeyAttrs as String: [
+          kSecAttrIsPermanent as String: true,
+          kSecAttrApplicationTag as String: keyTag,
+          kSecAttrAccessControl as String: access,
+        ] as [String: Any],
+      ]
+    #endif
     guard let key = SecKeyCreateRandomKey(attributes as CFDictionary, &error) else {
       throw map(error)
     }

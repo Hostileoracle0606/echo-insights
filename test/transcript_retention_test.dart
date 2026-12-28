@@ -111,6 +111,8 @@ Future<void> _openRetention(WidgetTester tester) async {
 
 /// Picks 7 days and confirms.
 Future<void> _choose7(WidgetTester tester) async {
+  await tester.ensureVisible(find.byKey(const Key('retention-7')));
+  await tester.pump();
   await tester.tap(find.byKey(const Key('retention-7')));
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 300));
@@ -216,7 +218,7 @@ void main() {
 
     await _openRetention(tester);
     expect(find.text('Keep transcripts for…'), findsOneWidget);
-    expect(find.byIcon(Icons.check), findsOneWidget);
+    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
 
     await _choose7(tester);
     expect(fake.calls, [
@@ -237,11 +239,13 @@ void main() {
       await _pumpDashboard(tester, fake, [_nb(0, done: true)], auth: auth);
       await _openRetention(tester);
 
+      await tester.ensureVisible(find.byKey(const Key('retention-7')));
+      await tester.pump();
       await tester.tap(find.byKey(const Key('retention-7')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.textContaining('older than 7 days are deleted'),
-          findsOneWidget);
+      expect(
+          find.textContaining('older than 7 days are deleted'), findsOneWidget);
 
       await tester.tap(find.text('Cancel'));
       await tester.pump();
@@ -269,6 +273,8 @@ void main() {
       await _pumpDashboard(tester, fake, [_nb(0, done: true)], auth: auth);
       await _openRetention(tester);
 
+      await tester.ensureVisible(find.byKey(const Key('retention-30')));
+      await tester.pump();
       await tester.tap(find.byKey(const Key('retention-30')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
@@ -284,6 +290,8 @@ void main() {
       final fake = _Fake(null, offered: true)..unreadable = true;
       await _pumpDashboard(tester, fake, [_nb(0, done: true)]);
       await _openRetention(tester);
+      await tester.ensureVisible(find.byKey(const Key('retention-90')));
+      await tester.pump();
       await tester.tap(find.byKey(const Key('retention-90')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));

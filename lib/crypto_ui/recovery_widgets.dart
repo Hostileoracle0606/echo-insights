@@ -1,15 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../theme/lumen_colors.dart';
-import '../theme/lumen_text.dart';
+import '../widgets/lumen_ui.dart';
 import 'recovery_copy.dart';
 
-TextStyle recoveryBodyStyle(BuildContext context) => TextStyle(
-      fontFamily: LumenText.sansFontFamily,
-      fontSize: 15,
-      height: 1.45,
-      color: context.lumenColors.ink,
-    );
+TextStyle recoveryBodyStyle(BuildContext context) =>
+    lumenText(context, color: context.lumenColors.ink);
 
 /// The permanent-loss warning, as a block. Same words everywhere it shows.
 class LossWarning extends StatelessWidget {
@@ -21,11 +17,11 @@ class LossWarning extends StatelessWidget {
     return Container(
       key: const Key('lossWarning'),
       width: double.infinity,
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: colors.amberSoft,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colors.border),
+        color: colors.highlight,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: colors.amberSoft),
       ),
       child: Text(
         RecoveryCopy.lossWarning,
@@ -46,14 +42,14 @@ class PhraseGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.lumenColors;
     final style = recoveryBodyStyle(context)
-        .copyWith(fontSize: 17, fontWeight: FontWeight.w600);
+        .copyWith(fontSize: 18, fontWeight: FontWeight.w600);
     return SelectionContainer.disabled(
       child: Container(
         key: const Key('phraseGrid'),
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(22),
         decoration: BoxDecoration(
           color: colors.card,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(22),
           border: Border.all(color: colors.border),
         ),
         child: Wrap(
@@ -144,28 +140,10 @@ Widget recoveryScaffold(
   Widget? leading,
   Widget? footer,
 }) {
-  final colors = context.lumenColors;
-  return Scaffold(
-    backgroundColor: colors.paper,
-    appBar: AppBar(
-      backgroundColor: colors.paper,
-      elevation: 0,
-      title: Text(title),
-      automaticallyImplyLeading: false,
-      leading: leading,
-    ),
-    body: SafeArea(
-      child: Column(
-        children: [
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-              children: children,
-            ),
-          ),
-          if (footer != null) footer,
-        ],
-      ),
-    ),
+  return LumenSubpage(
+    title: title,
+    leading: leading,
+    footer: footer,
+    children: children,
   );
 }

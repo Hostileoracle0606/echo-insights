@@ -126,17 +126,14 @@ class LumenText {
     );
   }
 
-  /// The "eyebrow": tiny uppercase, wide tracking - a recognizable component in
-  /// the web app (section labels, "Upserting" badges). Named so call sites opt
-  /// in rather than overloading labelSmall. Web evidence shows font-semibold.
-  /// Tracking defaults to 0.14em (the common case); call sites needing the
-  /// wider 0.22em variant use `.copyWith(letterSpacing: 2.2)`.
+  /// The small label above a section or a card: normal case, in Inter.
   static TextStyle eyebrow(Color color) {
     return TextStyle(
       fontFamily: sansFontFamily,
-      fontSize: 10,
+      fontSize: 13,
+      height: 1.3,
       fontWeight: FontWeight.w600,
-      letterSpacing: 1.4, // ~=0.14em at 10px
+      letterSpacing: 0,
       color: color,
     );
   }

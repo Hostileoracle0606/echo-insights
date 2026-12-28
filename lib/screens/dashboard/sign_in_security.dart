@@ -10,7 +10,7 @@ import '../../providers/voice_services_provider.dart';
 import '../../security/app_lock_provider.dart';
 import '../../services/account_auth_service.dart';
 import '../../theme/lumen_colors.dart';
-import '../../theme/lumen_text.dart';
+import '../../widgets/lumen_ui.dart';
 
 /// "Sign-in and devices" in the privacy sheet (LM-58): the devices signed in
 /// to this account (this one marked) with remote sign-out, Apple, and
@@ -124,19 +124,14 @@ class _SignInSecurityState extends ConsumerState<SignInSecurity> {
   @override
   Widget build(BuildContext context) {
     final colors = context.lumenColors;
-    final small = TextStyle(
-      fontFamily: LumenText.sansFontFamily,
-      fontSize: 13,
-      height: 1.4,
-      color: colors.mutedForeground,
-    );
+    final small = lumenText(context, size: 14, height: 1.45);
     return ExpansionTile(
       key: const Key('signInSecurityTile'),
       tilePadding: EdgeInsets.zero,
       shape: const Border(),
       collapsedShape: const Border(),
-      iconColor: colors.ink,
-      collapsedIconColor: colors.ink,
+      iconColor: colors.mutedForeground,
+      collapsedIconColor: colors.mutedForeground,
       title: const Text('Sign-in and devices'),
       subtitle: Text(
         'Where you are signed in, and how you can sign in.',

@@ -50,8 +50,8 @@ void main() {
         onFooterAction: () {},
       ),
     );
-    expect(find.text('THIS WEEK · 3 WINS'), findsOneWidget);
-    expect(find.text('TOP WIN'), findsOneWidget);
+    expect(find.text('This week · 3 wins'), findsOneWidget);
+    expect(find.text('Top win'), findsOneWidget);
     expect(find.text(_win), findsOneWidget);
     expect(find.text('Tuesday · with Priya'), findsOneWidget);
     expect(find.text('Shipped the onboarding fix'), findsOneWidget);
@@ -85,7 +85,7 @@ void main() {
     );
     expect(find.byKey(ResultCard.heroKey), findsNothing);
     expect(find.byKey(ResultCard.footerKey), findsNothing);
-    expect(find.byIcon(Icons.open_in_full), findsNothing);
+    expect(find.byIcon(Icons.open_in_full_rounded), findsNothing);
   });
 
   testWidgets('footer note renders without an action', (tester) async {
@@ -135,7 +135,7 @@ void main() {
     final size = tester.getSize(corner);
     expect(size.width, greaterThanOrEqualTo(44));
     expect(size.height, greaterThanOrEqualTo(44));
-    final icon = tester.widget<Icon>(find.byIcon(Icons.open_in_full));
+    final icon = tester.widget<Icon>(find.byIcon(Icons.open_in_full_rounded));
     expect(icon.size, 16);
     expect(icon.color, LumenColors.light.mutedForeground);
     await tester.tap(corner);
@@ -163,11 +163,11 @@ void main() {
     );
     expect(find.text('1'), findsOneWidget);
     expect(find.text('2'), findsOneWidget);
-    expect(find.byIcon(Icons.check), findsOneWidget);
+    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
     // Hero badge is ink with paper text; the plain row's check is lumenLabel.
     expect(tester.widget<Text>(find.text('1')).style!.color,
         LumenColors.light.paper);
-    expect(tester.widget<Icon>(find.byIcon(Icons.check)).color,
+    expect(tester.widget<Icon>(find.byIcon(Icons.check_rounded)).color,
         LumenColors.light.lumenLabel);
   });
 

@@ -89,8 +89,8 @@ class _Seen extends PrivacyScreenSeen {
 }
 
 /// The microphone already allowed: the gate's last step shows nothing.
-final _micAllowed = micPermissionProvider
-    .overrideWithValue(() async => MicPermission.granted);
+final _micAllowed =
+    micPermissionProvider.overrideWithValue(() async => MicPermission.granted);
 
 Future<void> _frames(WidgetTester tester, {int count = 30}) async {
   for (var i = 0; i < count; i++) {
@@ -144,17 +144,20 @@ Future<void> _tapMic(WidgetTester tester) async {
 
 void main() {
   group('the screen', () {
-    testWidgets('shows the MVP privacy lines, labelled draft, only for an '
+    testWidgets(
+        'shows the MVP privacy lines, labelled draft, only for an '
         'encrypted account', (t) async {
-      await _pumpScreen(t, const WhoHearsYouScreen(conversationsEncrypted: true));
+      await _pumpScreen(
+          t, const WhoHearsYouScreen(conversationsEncrypted: true));
       expect(find.byKey(const Key('draftPrivacyNote')), findsOneWidget);
-      expect(find.text(draftPrivacyLabel.toUpperCase()), findsOneWidget);
+      expect(find.text(draftPrivacyLabel), findsOneWidget);
       for (final line in draftPrivacyLines) {
         expect(find.text(line), findsOneWidget);
       }
     });
 
-    testWidgets('no draft line while keys are missing or old plaintext rows '
+    testWidgets(
+        'no draft line while keys are missing or old plaintext rows '
         'remain', (t) async {
       await _pumpScreen(t, const WhoHearsYouScreen());
       expect(find.byKey(const Key('draftPrivacyNote')), findsNothing);
@@ -176,14 +179,16 @@ void main() {
       expect(ownerApprovedPrivacyCopy, isFalse);
     });
 
-    test('the draft limits "cannot read" to at rest in our database, gives the '
+    test(
+        'the draft limits "cannot read" to at rest in our database, gives the '
         'real retention, and says whose log it is', () {
       final all = draftPrivacyLines.join(' ');
       expect(all, contains('At rest in our database we cannot read them'));
       expect('cannot read'.allMatches(all).length, 1,
           reason: 'the only "cannot read" is the one limited to the database');
       expect(all, contains('about a week'));
-      expect(all, contains('Google may keep prompts and responses in its own logs'));
+      expect(all,
+          contains('Google may keep prompts and responses in its own logs'));
       expect(all, contains('stored readable'));
       expect(all, contains('we keep a written log of our own access'));
       expect(all, contains('live voice conversation'));
@@ -259,7 +264,8 @@ void main() {
       }
     });
 
-    testWidgets('for a sealed account the Forget line says the name is always '
+    testWidgets(
+        'for a sealed account the Forget line says the name is always '
         'replaced in saved words (no opt-in)', (t) async {
       await _pumpScreen(
         t,
@@ -267,13 +273,15 @@ void main() {
             shipped: {PrivacyFeature.forgetPerson}, sealedAccount: true),
       );
       expect(find.text(forgetPersonSealedClaim), findsOneWidget);
-      expect(find.text(gatedClaims[PrivacyFeature.forgetPerson]!), findsNothing);
+      expect(
+          find.text(gatedClaims[PrivacyFeature.forgetPerson]!), findsNothing);
       expect(forgetPersonSealedClaim, isNot(contains('you can also erase')));
       expect(forgetPersonSealedClaim, contains('always'));
       expect(forgetPersonSealedClaim, contains('two or more words'));
     });
 
-    testWidgets('Supabase says what is true for each kind of account', (t) async {
+    testWidgets('Supabase says what is true for each kind of account',
+        (t) async {
       // Old account (plaintext rows): the existing line.
       await _pumpScreen(t, const WhoHearsYouScreen());
       expect(find.textContaining("isn't encrypted with a key only you hold"),
@@ -294,10 +302,8 @@ void main() {
       expect(supabaseSealedClaim, contains('written rule'));
 
       // Sealed account that still has old plaintext rows: says so.
-      await _pumpScreen(
-          t,
-          const WhoHearsYouScreen(
-              sealedAccount: true, oldRows: OldRows.some));
+      await _pumpScreen(t,
+          const WhoHearsYouScreen(sealedAccount: true, oldRows: OldRows.some));
       expect(find.text(supabaseSealedWithOldRowsClaim), findsOneWidget);
       expect(supabaseSealedWithOldRowsClaim, contains('older'));
 
@@ -310,7 +316,8 @@ void main() {
       expect(find.text(supabaseSealedWithOldRowsClaim), findsNothing);
     });
 
-    test('the new claims promise a written log, not automatic logging, and use '
+    test(
+        'the new claims promise a written log, not automatic logging, and use '
         'none of the banned phrases', () {
       for (final claim in [
         supabaseSealedClaim,
@@ -318,7 +325,12 @@ void main() {
         supabaseSealedUnknownClaim,
       ]) {
         expect(claim, isNot(contains('and logged')));
-        for (final banned in ["can't read", 'cannot read', 'end-to-end', 'never stored']) {
+        for (final banned in [
+          "can't read",
+          'cannot read',
+          'end-to-end',
+          'never stored'
+        ]) {
           expect(claim.toLowerCase(), isNot(contains(banned)));
         }
       }
@@ -432,7 +444,8 @@ void main() {
       expect(journal.starts, 1);
     });
 
-    testWidgets('a microphone not yet allowed is explained first, and putting '
+    testWidgets(
+        'a microphone not yet allowed is explained first, and putting '
         'it off starts nothing', (t) async {
       final (journal, _) = await _pumpJournal(
         t,
@@ -444,6 +457,7 @@ void main() {
       expect(find.byType(MicrophoneScreen), findsOneWidget);
       expect(journal.starts, 0);
 
+      await _frames(t, count: 60); // the last button has risen into place
       await t.tap(find.text('Not now'));
       await _frames(t);
       expect(find.byType(MicrophoneScreen), findsNothing);
@@ -565,6 +579,11 @@ void main() {
         ),
       ),
     );
+    // As in the app, who is signed in is known by now.
+    await ProviderScope.containerOf(t.element(find.byType(PrivacySheet)))
+        .read(authProvider.future);
+    await t.ensureVisible(find.byKey(const Key('whoHearsYouTile')));
+    await t.pump();
     await t.tap(find.byKey(const Key('whoHearsYouTile')));
     await _frames(t);
     expect(find.byType(WhoHearsYouScreen), findsOneWidget);

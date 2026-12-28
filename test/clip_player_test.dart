@@ -27,6 +27,19 @@ void main() {
     expect(await ClipPlayer().play('assets/audio/a.wav'), isFalse);
   });
 
+  test('the narration starts where the film is, and says how far it is',
+      () async {
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return call.method == 'play' ? true : 12.5;
+    });
+    await ClipPlayer().play('a.m4a', at: 12, narration: true);
+    expect(calls.single.arguments,
+        {'asset': 'a.m4a', 'at': 12.0, 'narration': true});
+    expect(await ClipPlayer().position(), 12.5);
+  });
+
   test('stop calls the native side', () async {
     final calls = <String>[];
     messenger.setMockMethodCallHandler(channel, (call) async {

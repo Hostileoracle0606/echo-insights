@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../crypto_ui/key_gate.dart';
+import '../../crypto_ui/recovery_words.dart';
 import '../../logic/relative_time.dart';
 import '../../logic/timing_marks.dart';
 import '../../models/notebook.dart';
@@ -15,6 +16,7 @@ import '../../theme/lumen_colors.dart';
 import '../../theme/lumen_text.dart';
 import '../../widgets/delete_session.dart';
 import '../../widgets/finishing_up.dart';
+import '../../widgets/lumen_ui.dart';
 import '../../widgets/transcript_retention.dart';
 import '../privacy/shared_log_screen.dart';
 import '../setup/first_setup_prompt.dart';
@@ -22,16 +24,6 @@ import 'mem0_paused_notice.dart';
 import 'open_new_notebook.dart';
 import 'privacy_sheet.dart';
 
-// Matches the iPhone's display corner radius so the docked button's curvature
-// echoes the screen's rounded corners. Flutter exposes no API for the real
-// value (it's a private iOS metric); ~55pt approximates recent iPhones. On a
-// ~58px-tall button this exceeds half the height, so it resolves to a stadium.
-const double _displayCornerRadius = 55;
-
-/// The post-login landing (editorial): a big animated welcome hero filling the
-/// top half — black type with an amber period accent, the words sliding in
-/// staggered on load — over the user's notebooks grouped by when they were
-/// started, with a full-width "New notebook" button docked at the bottom.
 /// Today / This week / Earlier, by the session's start date in the user's
 /// local day. started_at arrives in UTC: compared as UTC, an evening session
 /// west of UTC fell on "tomorrow" and dropped out of Today.
@@ -46,6 +38,9 @@ String notebookGroup(DateTime startedAt, DateTime now) {
   return 'Earlier';
 }
 
+/// Home: a greeting in the serif, ending in the light, over the user's
+/// notebooks grouped by when they were started, with "New notebook" at the
+/// bottom.
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
 
@@ -61,7 +56,7 @@ class DashboardScreen extends ConsumerWidget {
         // The one way into privacy: app lock, quiet mode, transcripts, export.
         const Positioned(
           top: 0,
-          right: 8,
+          right: 12,
           child: SafeArea(
             child: Material(
               type: MaterialType.transparency,
@@ -86,9 +81,10 @@ class DashboardScreen extends ConsumerWidget {
             child: CircularProgressIndicator(color: colors.amber),
           ),
           error: (_, __) => _message(
-            colors,
+            context,
             "Couldn't load your notebooks.\n"
             'Check your connection and try again.',
+            onRetry: () => ref.invalidate(notebooksProvider),
           ),
           data: (list) {
             final isEmpty = list.isEmpty;
@@ -121,18 +117,17 @@ class DashboardScreen extends ConsumerWidget {
                   completedSessions:
                       list.where((nb) => nb.endedAt != null).length,
                 ),
-                _AnimatedHero(
-                  greeting: greeting,
-                  subtitle: subtitle,
-                  colors: colors,
-                ),
+                _Greeting(greeting: greeting, subtitle: subtitle),
                 const Mem0PausedNotice(),
+                if (!isEmpty)
+                  const WordsReminder(
+                      padding: EdgeInsets.fromLTRB(24, 0, 24, 12)),
                 Expanded(
                   child: isEmpty
-                      ? _emptyHint(colors)
+                      ? _emptyHint(context)
                       : _cardsList(context, colors, list),
                 ),
-                _dock(context, ref, colors),
+                const _NewNotebookButton(),
               ],
             );
           },
@@ -160,146 +155,121 @@ class DashboardScreen extends ConsumerWidget {
       final group = groups[label];
       if (group == null || group.isEmpty) continue;
       children.add(_sectionLabel(label, colors));
-      children.addAll(group.map((nb) => _card(context, nb, colors)));
+      children.addAll(group.map((nb) => _NotebookCard(notebook: nb)));
     }
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(22, 6, 22, 14),
+      padding: const EdgeInsets.fromLTRB(24, 6, 24, 14),
       children: children,
     );
   }
 
-  Widget _emptyHint(LumenColors colors) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(22, 6, 22, 0),
-      child: Text(
-        'Each conversation becomes a notebook.\n'
-        'Tap New notebook below to start your first.',
-        style: TextStyle(
-          fontFamily: LumenText.sansFontFamily,
-          fontSize: 14,
-          height: 1.5,
-          color: colors.mutedForeground,
+  Widget _emptyHint(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: Text(
+            'Each conversation becomes a notebook.\n'
+            'Tap New notebook below to start your first.',
+            style: lumenText(context, size: 17),
+          ),
         ),
-      ),
-    );
-  }
+      );
 
   Widget _sectionLabel(String label, LumenColors colors) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(2, 12, 2, 10),
+      padding: const EdgeInsets.fromLTRB(0, 14, 0, 10),
       child: Text(
-        label.toUpperCase(),
+        label,
         style: LumenText.eyebrow(colors.mutedForeground),
       ),
     );
   }
 
-  Widget _card(BuildContext context, Notebook notebook, LumenColors colors) {
-    final live = notebook.endedAt == null;
-    final entityWord = notebook.entityCount == 1 ? 'entity' : 'entities';
-    final when = live ? 'live now' : relativeTime(notebook.startedAt);
-    final summary = notebook.summary?.trim();
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Material(
-        color: colors.card,
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () => context.go('/notebook/${notebook.id}'),
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: colors.border),
+  Widget _message(
+    BuildContext context,
+    String text, {
+    required VoidCallback onRetry,
+  }) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              text,
+              textAlign: TextAlign.center,
+              style: lumenText(context, size: 17),
             ),
-            padding: const EdgeInsets.fromLTRB(15, 14, 15, 14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    if (live) ...[
-                      Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          color: colors.amber,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                    Expanded(
-                      child: Text(
-                        notebook.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context)
-                            .textTheme
-                            .titleLarge
-                            ?.copyWith(fontSize: 18),
-                      ),
-                    ),
-                    _NotebookMenu(notebookId: notebook.id, colors: colors),
-                  ],
-                ),
-                if (summary != null && summary.isNotEmpty) ...[
-                  const SizedBox(height: 7),
-                  Text(
-                    summary,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: LumenText.sansFontFamily,
-                      fontSize: 13,
-                      height: 1.45,
-                      color: colors.ink,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 9),
-                Text(
-                  '$when · ${notebook.entityCount} $entityWord',
-                  style: TextStyle(
-                    fontFamily: LumenText.sansFontFamily,
-                    fontSize: 12,
-                    color: colors.mutedForeground,
-                  ),
-                ),
-                // LM-103: its card is still being made in the background.
-                FinishingUpNote(notebookId: notebook.id),
-              ],
+            const SizedBox(height: 20),
+            LumenButton(
+              key: const Key('retryNotebooks'),
+              label: 'Try again',
+              onPressed: onRetry,
             ),
-          ),
+          ],
         ),
       ),
     );
   }
+}
 
-  // The full-width "New notebook" block docked at the bottom. Its corner radius
-  // matches the display's curvature; thick enough to read as a stadium.
-  Widget _dock(BuildContext context, WidgetRef ref, LumenColors colors) {
+/// One notebook: its title, what it was about and when.
+class _NotebookCard extends StatelessWidget {
+  const _NotebookCard({required this.notebook});
+  final Notebook notebook;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.lumenColors;
+    final live = notebook.endedAt == null;
+    final entityWord = notebook.entityCount == 1 ? 'entity' : 'entities';
+    final when = live ? 'live now' : relativeTime(notebook.startedAt);
+    final summary = notebook.summary?.trim();
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
-      child: _NewNotebookButton(colors: colors),
-    );
-  }
-
-  Widget _message(LumenColors colors, String text) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Text(
-          text,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontFamily: LumenText.sansFontFamily,
-            fontSize: 14,
-            height: 1.5,
-            color: colors.mutedForeground,
-          ),
+      padding: const EdgeInsets.only(bottom: 19),
+      child: LumenCard(
+        padding: const EdgeInsets.fromLTRB(22, 18, 14, 20),
+        onTap: () => context.go('/notebook/${notebook.id}'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                if (live) ...[const LightDot(), const SizedBox(width: 9)],
+                Expanded(
+                  child: Text(
+                    notebook.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: lumenTitle(context, size: 24).copyWith(height: 1.2),
+                  ),
+                ),
+                _NotebookMenu(notebookId: notebook.id, colors: colors),
+              ],
+            ),
+            if (summary != null && summary.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Text(
+                  summary,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: lumenText(context, height: 1.45),
+                ),
+              ),
+            ],
+            const SizedBox(height: 11),
+            Text(
+              '$when · ${notebook.entityCount} $entityWord',
+              style: lumenText(context,
+                  size: 13, height: 1.3, color: colors.youLabel),
+            ),
+            // LM-103: its card is still being made in the background.
+            FinishingUpNote(notebookId: notebook.id),
+          ],
         ),
       ),
     );
@@ -317,12 +287,12 @@ class _NotebookMenu extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return SizedBox.square(
-      dimension: 28,
+      dimension: 32,
       child: PopupMenuButton<String>(
         tooltip: 'Notebook options',
         padding: EdgeInsets.zero,
-        iconSize: 20,
-        icon: Icon(Icons.more_horiz, color: colors.mutedForeground),
+        iconSize: 22,
+        icon: Icon(Icons.more_horiz_rounded, color: colors.mutedForeground),
         onSelected: (choice) => choice == 'shared'
             ? unawaited(showSharedLog(context, notebookId: notebookId))
             : unawaited(confirmAndDeleteSession(context, ref, notebookId)),
@@ -348,250 +318,96 @@ class _NotebookMenu extends ConsumerWidget {
 /// by setup from home) it ignores taps and swaps its icon+label for a small
 /// spinner, so a double-tap can't fire two inserts.
 class _NewNotebookButton extends ConsumerWidget {
-  final LumenColors colors;
-
-  const _NewNotebookButton({required this.colors});
+  const _NewNotebookButton();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final creating = ref.watch(creatingNotebookProvider);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _primary(context, ref, creating: creating),
-        // Chosen before starting (LM-50): nothing in it is saved.
-        TextButton(
-          key: const Key('newOffTheRecordButton'),
-          onPressed: creating
-              ? null
-              : () => openNewNotebook(context, ref, offTheRecord: true),
-          child: Text(
-            'Start off the record',
-            style: TextStyle(
-              fontFamily: LumenText.sansFontFamily,
-              fontSize: 13,
-              color: colors.mutedForeground,
-            ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 10, 24, 0),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          LumenButton(
+            key: const Key('newNotebookButton'),
+            label: 'New notebook',
+            icon: Icons.add_rounded,
+            busy: creating,
+            onPressed: () => openNewNotebook(context, ref),
           ),
-        ),
-      ],
-    );
-  }
-
-  Widget _primary(
-    BuildContext context,
-    WidgetRef ref, {
-    required bool creating,
-  }) {
-    return Material(
-      color: colors.ink,
-      borderRadius: BorderRadius.circular(_displayCornerRadius),
-      child: InkWell(
-        key: const Key('newNotebookButton'),
-        borderRadius: BorderRadius.circular(_displayCornerRadius),
-        onTap: creating ? null : () => openNewNotebook(context, ref),
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(vertical: 19),
-          alignment: Alignment.center,
-          child: creating
-              ? SizedBox(
-                  width: 19,
-                  height: 19,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: colors.paper,
-                  ),
-                )
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.add, size: 19, color: colors.paper),
-                    const SizedBox(width: 6),
-                    Text(
-                      'New notebook',
-                      style: TextStyle(
-                        fontFamily: LumenText.sansFontFamily,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w500,
-                        color: colors.paper,
-                      ),
-                    ),
-                  ],
-                ),
-        ),
+          const SizedBox(height: 4),
+          // Chosen before starting (LM-50): nothing in it is saved.
+          LumenLink(
+            key: const Key('newOffTheRecordButton'),
+            label: 'Start off the record',
+            onPressed: creating
+                ? null
+                : () => openNewNotebook(context, ref, offTheRecord: true),
+          ),
+        ],
       ),
     );
   }
 }
 
-/// The editorial hero: a "Lumen." logotype and the greeting stacked one word per
-/// line, each word sliding up + fading in staggered on load, in black with an
-/// amber period that gently pulses. Fills whatever box the parent gives it.
-class _AnimatedHero extends StatefulWidget {
+/// "Lumen" and the greeting, settling into place as the screen opens.
+class _Greeting extends StatefulWidget {
+  const _Greeting({required this.greeting, required this.subtitle});
+
   final String greeting;
   final String? subtitle;
-  final LumenColors colors;
-
-  const _AnimatedHero({
-    required this.greeting,
-    required this.subtitle,
-    required this.colors,
-  });
 
   @override
-  State<_AnimatedHero> createState() => _AnimatedHeroState();
+  State<_Greeting> createState() => _GreetingState();
 }
 
-class _AnimatedHeroState extends State<_AnimatedHero>
-    with TickerProviderStateMixin {
-  // One-shot staggered entrance.
-  late final AnimationController _intro = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1300),
-  )..forward();
+class _GreetingState extends State<_Greeting>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _entrance;
 
-  // Gentle looping pulse for the amber periods (triangle wave, 0..1..0).
-  late final AnimationController _pulse = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1300),
-  )..repeat(reverse: true);
+  @override
+  void initState() {
+    super.initState();
+    // Not lazily: under Reduce Motion it would first be made in dispose.
+    _entrance = AnimationController(vsync: this, duration: Entrance.duration)
+      ..forward();
+  }
 
   @override
   void dispose() {
-    _intro.dispose();
-    _pulse.dispose();
+    _entrance.dispose();
     super.dispose();
   }
 
-  // Reveal curve for slot [i] of [total]: each eases in slightly after the last.
-  Animation<double> _reveal(int i, int total) {
-    const span = 0.55;
-    final start = total <= 1 ? 0.0 : (i / (total - 1)) * (1.0 - span);
-    return CurvedAnimation(
-      parent: _intro,
-      curve: Interval(start, start + span, curve: Curves.easeOutCubic),
-    );
-  }
-
-  Widget _slide(Animation<double> anim, Widget child) {
-    return AnimatedBuilder(
-      animation: anim,
-      builder: (context, _) {
-        final v = anim.value;
-        return Opacity(
-          opacity: v.clamp(0.0, 1.0),
-          child: Transform.translate(
-            offset: Offset(0, (1 - v) * 24),
-            child: child,
-          ),
-        );
-      },
-    );
-  }
-
-  // The amber period, alpha pulsing with [_pulse].
-  Widget _period(TextStyle? style) {
-    return AnimatedBuilder(
-      animation: _pulse,
-      builder: (context, _) => Text(
-        '.',
-        style: style?.copyWith(
-          color:
-              widget.colors.amber.withValues(alpha: 0.4 + 0.6 * _pulse.value),
-        ),
-      ),
-    );
-  }
-
-  Widget _accentBar(Animation<double> anim) {
-    return AnimatedBuilder(
-      animation: anim,
-      builder: (context, _) => Container(
-        width: 54 * anim.value.clamp(0.0, 1.0),
-        height: 4,
-        decoration: BoxDecoration(
-          color: widget.colors.amber,
-          borderRadius: BorderRadius.circular(2),
-        ),
-      ),
-    );
-  }
-
   @override
-  Widget build(BuildContext context) {
-    final colors = widget.colors;
-    final theme = Theme.of(context).textTheme;
-    final words = widget.greeting.split(' ');
-    final eyebrowStyle =
-        theme.headlineMedium?.copyWith(fontSize: 15, color: colors.ink);
-    final titleStyle = theme.headlineMedium
-        ?.copyWith(fontSize: 78, height: 0.98, color: colors.ink);
-
-    // Slots: eyebrow + each word + a trailing slot (accent + subtitle).
-    final total = words.length + 2;
-    var slot = 0;
-
-    final lines = <Widget>[
-      _slide(
-        _reveal(slot++, total),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [Text('Lumen', style: eyebrowStyle), _period(eyebrowStyle)],
-        ),
-      ),
-      const SizedBox(height: 16),
-    ];
-
-    for (var i = 0; i < words.length; i++) {
-      final isLast = i == words.length - 1;
-      lines.add(
-        _slide(
-          _reveal(slot++, total),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: isLast
-                ? Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(words[i], style: titleStyle),
-                      _period(titleStyle),
-                    ],
-                  )
-                : Text(words[i], style: titleStyle, maxLines: 1),
+  Widget build(BuildContext context) => Entrance(
+        entrance: MediaQuery.disableAnimationsOf(context)
+            ? kAlwaysCompleteAnimation
+            : _entrance,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 10, 24, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(width: double.infinity),
+              const Rise(child: DottedTitle('Lumen', size: 24)),
+              SizedBox(height: isShortPhone(context) ? 18 : 34),
+              Rise(
+                order: 1,
+                child: Semantics(
+                  header: true,
+                  child: DottedTitle(widget.greeting, size: 50, maxLines: 3),
+                ),
+              ),
+              if (widget.subtitle != null) ...[
+                const SizedBox(height: 12),
+                Rise(
+                  order: 2,
+                  child: Text(widget.subtitle!, style: lumenText(context)),
+                ),
+              ],
+            ],
           ),
         ),
       );
-    }
-
-    final tail = _reveal(slot, total);
-    lines.add(const SizedBox(height: 18));
-    lines.add(_accentBar(tail));
-    if (widget.subtitle != null) {
-      lines.add(const SizedBox(height: 12));
-      lines.add(
-        _slide(
-          tail,
-          Text(
-            widget.subtitle!,
-            style: TextStyle(
-              fontFamily: LumenText.sansFontFamily,
-              fontSize: 13,
-              color: colors.mutedForeground,
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(22, 14, 22, 0),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: lines,
-      ),
-    );
-  }
 }

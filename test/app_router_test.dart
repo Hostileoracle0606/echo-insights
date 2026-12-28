@@ -71,22 +71,41 @@ void main() {
 
   group('authRedirect and the introduction', () {
     String? go(String at,
-            {bool inn = false, bool seen = false, bool notice = false}) =>
+            {bool inn = false,
+            bool account = false,
+            bool notice = false,
+            bool turns = false,
+            bool paid = false,
+            bool recovering = false}) =>
         authRedirect(
             isLoggedIn: inn,
             location: at,
-            introSeen: seen,
-            hasLoginNotice: notice);
+            hadAccount: account,
+            hasLoginNotice: notice,
+            hasFirstTurns: turns,
+            hasPaid: paid,
+            recovering: recovering);
 
     test('a new install opens the introduction',
         () => expect(go('/dashboard'), '/welcome'));
-    test('once seen, signed out goes to login',
-        () => expect(go('/dashboard', seen: true), '/auth/login'));
+    test('after an account, signed out goes to login',
+        () => expect(go('/dashboard', account: true), '/auth/login'));
+    test('reopened with a first conversation waiting, or a plan paid for', () {
+      expect(go('/dashboard', turns: true), '/first/card');
+      expect(go('/dashboard', turns: true, paid: true), '/first/card');
+      expect(go('/dashboard', paid: true), '/first/save');
+    });
+    test('from the link in the email, a new password comes first', () {
+      expect(
+          go('/dashboard', inn: true, recovering: true), '/auth/new-password');
+      expect(go('/auth/new-password', inn: true, recovering: true), isNull);
+      expect(go('/auth/new-password', inn: true), '/dashboard');
+    });
     test('a waiting notice wins over the introduction',
         () => expect(go('/dashboard', notice: true), '/auth/login'));
     test('leaving the introduction for an account screen is not bounced back',
         () {
-      expect(go('/auth/start'), isNull);
+      expect(go('/auth/signup'), isNull);
       expect(go('/auth/login'), isNull);
       expect(go('/welcome'), isNull);
     });
@@ -200,15 +219,14 @@ void main() {
     /// A launch: auth has not answered yet.
     Future<ProviderContainer> launch(
       WidgetTester tester, {
-      required bool seen,
+      required IntroProgress progress,
       String? restored,
       String? notice,
     }) async {
       final container = ProviderContainer(overrides: [
         authProvider.overrideWith((ref) => events.stream),
         restoredUserIdProvider.overrideWithValue(restored),
-        introSeenProvider
-            .overrideWithValue(IntroSeen(_FakeStore(), seen: seen)),
+        introSeenProvider.overrideWithValue(IntroSeen(_FakeStore(), progress)),
         appRoutesProvider.overrideWithValue(routes),
       ]);
       addTearDown(container.dispose);
@@ -224,13 +242,24 @@ void main() {
       return container;
     }
 
-    for (final (name, seen, notice, lands) in [
-      ('a new install', false, null, '/welcome'),
-      ('one that has seen it', true, null, '/auth/login'),
-      ('a deletion notice waiting', false, deletedNotice, '/auth/login'),
+    for (final (name, progress, notice, lands) in [
+      ('a new install', IntroProgress.none, null, '/welcome'),
+      (
+        'one that has only seen it',
+        IntroProgress.introduction,
+        null,
+        '/welcome'
+      ),
+      ('one that had an account', IntroProgress.account, null, '/auth/login'),
+      (
+        'a deletion notice waiting',
+        IntroProgress.none,
+        deletedNotice,
+        '/auth/login'
+      ),
     ]) {
       testWidgets('signed out, $name: $lands', (tester) async {
-        await launch(tester, seen: seen, notice: notice);
+        await launch(tester, progress: progress, notice: notice);
         events.add(null);
         await tester.pumpAndSettle();
         expect(find.text(lands), findsOneWidget);
@@ -238,7 +267,7 @@ void main() {
     }
 
     testWidgets('a returning signed-in person never sees it', (tester) async {
-      await launch(tester, seen: false, restored: 'u1');
+      await launch(tester, progress: IntroProgress.none, restored: 'u1');
       expect(find.text('/dashboard'), findsOneWidget, reason: 'still loading');
       expect(find.text('/welcome'), findsNothing);
 
@@ -385,8 +414,12 @@ class _NoAudio implements AudioOutput {
 
 class _FakeStore implements IntroSeenStore {
   int writes = 0;
+  IntroProgress? last;
   @override
-  Future<bool> read() async => false;
+  Future<IntroProgress> read() async => IntroProgress.none;
   @override
-  Future<void> write() async => writes++;
+  Future<void> write(IntroProgress progress) async {
+    writes++;
+    last = progress;
+  }
 }

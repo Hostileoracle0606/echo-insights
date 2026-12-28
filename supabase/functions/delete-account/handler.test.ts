@@ -23,6 +23,7 @@ interface Opts {
   preQueued?: string[];
   revoke?: (p: { code: string | undefined }) => Promise<boolean>;
   noRevokeDep?: boolean;
+  cancelPlan?: Deps["cancelPlan"];
 }
 
 function harness(opts: Opts = {}) {
@@ -64,6 +65,10 @@ function harness(opts: Opts = {}) {
     queue,
     now: () => NOW_MS,
     log: (f) => logs.push(f),
+    cancelPlan: opts.cancelPlan && ((userId) => {
+      order.push("cancelPlan");
+      return opts.cancelPlan!(userId);
+    }),
     revokeApple: opts.noRevokeDep ? undefined : (p) => {
       order.push("revoke");
       codes.push(p.code);
@@ -330,4 +335,28 @@ Deno.test("apple log reason survives safeLog's allowlist", async () => {
     stage: "already_queued",
     ok: true,
   });
+});
+
+Deno.test("the plan is ended first, once, before anything is queued", async () => {
+  const users: string[] = [];
+  const h = harness({
+    cancelPlan: (id) => {
+      users.push(id);
+      return Promise.resolve();
+    },
+  });
+  assertEquals((await h.ok()).status, 200);
+  assertEquals(users, [USER_ID]);
+  assert(h.order.indexOf("cancelPlan") < h.order.indexOf("insert"));
+  // Sent again: already queued, so Stripe is not asked twice.
+  assertEquals((await h.ok()).status, 200);
+  assertEquals(users, [USER_ID]);
+});
+
+Deno.test("a plan that cannot be ended: 500, nothing queued", async () => {
+  const h = harness({ cancelPlan: () => Promise.reject(new Error("stripe body")) });
+  const r = await h.ok();
+  assertEquals(r.status, 500);
+  assertEquals(h.inserts, []);
+  assert(!JSON.stringify([r.body, h.logs]).includes("stripe body"));
 });

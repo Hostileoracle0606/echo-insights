@@ -1,42 +1,46 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/lumen_colors.dart';
+import '../../widgets/lumen_ui.dart';
 
 /// Shown when Lumen couldn't join a new notebook in time.
 class LumenJoinFailedBanner extends StatelessWidget {
   const LumenJoinFailedBanner({
     super.key,
+    this.unavailable = false,
     required this.onRetry,
     required this.onOpenWithoutVoice,
   });
 
+  /// The fault is on Lumen's side: nobody is sent to check their connection.
+  final bool unavailable;
   final VoidCallback onRetry;
   final VoidCallback onOpenWithoutVoice;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.lumenColors;
-    final textTheme = Theme.of(context).textTheme;
-    return Material(
-      color: colors.card,
-      elevation: 2,
-      borderRadius: BorderRadius.circular(16),
+    return LumenCard(
+      padding: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 8, 6),
+        padding: const EdgeInsets.fromLTRB(22, 20, 12, 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
               "Lumen couldn't join",
-              style: textTheme.titleSmall?.copyWith(color: colors.ink),
+              style: lumenTitle(context, size: 24),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 8),
             Text(
-              'Check your connection and try again, or open the notebook '
-              'and start talking later.',
-              style: textTheme.bodySmall
-                  ?.copyWith(color: colors.mutedForeground),
+              unavailable
+                  ? "Something is wrong on Lumen's side. It isn't your "
+                      'connection. Please try again in a little while, or '
+                      'open the notebook and start talking later.'
+                  : 'Check your connection and try again, or open the '
+                      'notebook and start talking later.',
+              style: lumenText(context),
             ),
             // Wraps the buttons onto two lines when a narrow phone (or a
             // large text size) can't fit them side by side.
@@ -50,7 +54,7 @@ class LumenJoinFailedBanner extends StatelessWidget {
                 ),
                 TextButton(
                   onPressed: onRetry,
-                  style: TextButton.styleFrom(foregroundColor: colors.amber),
+                  style: TextButton.styleFrom(foregroundColor: colors.youLabel),
                   child: const Text('Retry'),
                 ),
               ],

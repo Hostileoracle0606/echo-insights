@@ -57,6 +57,9 @@ All are pushed with PRs #59–#62, merged together in #63 (`mvp/integration`). N
 Finished for the MVP (2026-12-19) after seven review rounds. `flutter test` 1782/1782 (verified 2026-12-19).
 
 - **Key recovery is the recovery phrase only** (owner decision, 2026-12-18). The key stays on the phone (ThisDeviceOnly). A new or reinstalled phone is restored by typing the 12-word phrase. **Losing the phone and the phrase loses the journal**; there is no escrow and no iCloud sync.
+- **The key is made before its words are written down** (owner decision, 2026-12-23), so that nothing stands before a first conversation. The closing card and the home screen ask for the words until they are written down, and Privacy shows them again. Until then, losing the phone loses the journal, and there is no way to start again on a new phone except deleting the account.
+- **A first conversation waits on the phone.** Finished before sign-up, it is kept in the Keychain for a day so that closing Lumen does not lose it. An older one is deleted the next time Lumen opens, not at the 24-hour mark.
+- **A password reset link works only on the phone that asked for it**, and only once `lumen://auth/new-password` is on the Supabase redirect list ([password-reset.md](password-reset.md)).
 - **What the server and Google still see, by design:** each turn's text goes to the extraction Lambda, the card and brief Lambdas and the Gemini Live broker, and from them to Google, to build memory, cards and briefs. The memory graph (people, places, relations, facts, Mem0 notes) is stored readable on the server so memory search works there. The privacy line says this.
 - **Old accounts with plaintext rows** keep the privacy claim off until those rows are deleted (no on-phone migration, LM-106). Reset steps are in `docs/security/admin-access.md`.
 - **Forget on one phone doesn't reach the others.** Other phones or a reinstall don't learn to redact the name in old sealed text (LM-96 not built).
@@ -120,9 +123,10 @@ Behind `MEM0_ENABLED` (Lambdas) and `MEM0_RECALL_ENABLED` (app), both off by def
   2. "Maya is forgotten. Lumen won't bring them up again." and "Lumen will stop using this."
   3. "Lumen won't save what you say while this is on. Your voice still goes to Google so Lumen can answer."
   4. "Nothing from the introduction was saved."
-  5. "Your conversations get their own key. It lives on this phone. Twelve words are your spare, so grab a pen and paper." and "Then your saved conversations stay locked for good, even for us. What Lumen remembers about people and places is stored separately." Release builds keep the earlier explanation until `ownerApprovedPrivacyCopy` (`lib/privacy/draft_copy.dart`) is set.
+  5. "Your conversations have their own key. It lives on this phone. Twelve words are your spare, so grab a pen and paper." and "Then your saved conversations stay locked for good, even for us. What Lumen remembers about people and places is stored separately." Release builds keep the earlier explanation until `ownerApprovedPrivacyCopy` (`lib/privacy/draft_copy.dart`) is set.
   6. "Lumen listens when the light is on. Only during a conversation, and you can pause the microphone at any time."
 - **Needs a real iPhone, not yet checked:** the key step, the silent switch (the introduction's sound), and the audio of a first conversation. VoiceOver has not been heard on any device or Simulator: tests check only its labels and announcements. Reduce Motion was checked in tests and the Simulator.
+- **The Simulator uses a test key.** It has no Secure Enclave, so Simulator builds seal the account's key with an ordinary Keychain key instead. That code is not compiled into iPhone builds. Real key protection can only be checked on an iPhone.
 - **Simulator coverage** stops at `/auth/start`: no account was created, so the account, key and microphone screens are checked by widget tests and previews only.
 
 ## Deferred work (not in the MVP)

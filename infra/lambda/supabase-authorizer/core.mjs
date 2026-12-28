@@ -41,7 +41,11 @@ export function createSupabaseAuthorizer({ supabaseUrl, publishableKey, fetchImp
 
       return {
         isAuthorized: true,
-        context: { userId: user.id },
+        // API Gateway passes strings on. Absent for an account.
+        context: {
+          userId: user.id,
+          ...(user.is_anonymous === true ? { isGuest: "true" } : {}),
+        },
       };
     } catch {
       return { isAuthorized: false };

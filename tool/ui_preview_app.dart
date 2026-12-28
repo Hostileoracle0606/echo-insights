@@ -27,6 +27,8 @@ import 'package:lumen/widgets/context_tile.dart';
 import 'package:lumen/widgets/mode_header.dart';
 import 'package:lumen/widgets/result_card.dart';
 
+import 'first_run_preview.dart';
+
 void main() {
   const screen = String.fromEnvironment('SCREEN', defaultValue: 'login');
   runApp(const _PreviewApp(screen: screen));
@@ -42,6 +44,7 @@ class _PreviewApp extends StatelessWidget {
     if (screen.startsWith('card-') || screen == 'card') {
       return _ClosingCardPreview(screen: screen);
     }
+    if (screen == 'first-run') return const FirstRunPreview();
     final overrides = switch (screen) {
       'journal' => <Override>[
           journalProvider.overrideWith(_PreviewJournalNotifier.new),

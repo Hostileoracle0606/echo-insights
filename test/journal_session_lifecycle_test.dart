@@ -44,6 +44,7 @@ const _otherNotebookId = '5c1d2a9e-7b3f-4e8a-9d61-0f2b7c4e8a13';
 
 class _FakeMic implements MicCapture {
   void Function(Uint8List)? _onChunk;
+  bool allowed = true;
   int starts = 0;
   int stops = 0;
   bool get recording => _onChunk != null;
@@ -51,7 +52,7 @@ class _FakeMic implements MicCapture {
   void speak(int n) => _onChunk?.call(Uint8List.fromList([n, n]));
 
   @override
-  Future<bool> hasPermission() async => true;
+  Future<bool> hasPermission() async => allowed;
 
   @override
   Future<void> start(void Function(Uint8List pcm16) onChunk) async {
@@ -216,6 +217,14 @@ class _EndingNotebooks implements SupabaseService {
   Future<void> endNotebook(String notebookId) async {
     if (failWith != null) throw failWith!;
     ended.add(notebookId);
+  }
+
+  final removed = <String>[];
+
+  @override
+  Future<bool> deleteEmptyNotebook(String notebookId) async {
+    removed.add(notebookId);
+    return true;
   }
 
   @override
@@ -415,6 +424,47 @@ void main() {
 
   late _Harness h;
   tearDown(() => h.dispose());
+
+  test('without the microphone: typed, and the microphone can come later',
+      () async {
+    h = _Harness();
+    h.mic.allowed = false;
+    final entering = h.journal.enterNotebook(_notebookId);
+    await h.waitForSocket(1);
+    h.socket.serverSends({'setupComplete': <String, dynamic>{}});
+    expect((await entering).succeeded, isTrue);
+    expect(h.journal.status, SessionStatus.paused);
+    expect(h.journal.withoutMic, isTrue);
+    expect(h.mic.starts, 0);
+    expect(h.journal.sendTypedTurn('I saw Maya.'), isTrue);
+
+    expect((await h.journal.resumeMic()).succeeded, isTrue);
+    expect(h.journal.withoutMic, isTrue, reason: 'still not allowed');
+
+    h.mic.allowed = true;
+    expect((await h.journal.resumeMic()).succeeded, isTrue);
+    expect(h.journal.status, SessionStatus.live);
+    expect(h.mic.recording, isTrue);
+    expect(h.sockets, hasLength(1), reason: 'the same conversation');
+  });
+
+  test('only Lumen\'s greeting: nothing is saved and the notebook goes',
+      () async {
+    final notebooks = _EndingNotebooks();
+    h = _Harness(supabase: notebooks);
+    final entering = h.journal.enterNotebook(_notebookId);
+    await h.waitForSocket(1);
+    h.socket.serverSends({'setupComplete': <String, dynamic>{}});
+    await entering;
+    expect(h.journal.transcriptRows, isNotEmpty, reason: 'the greeting');
+
+    final left = await h.journal.leaveNotebook();
+    expect(left.nothingSaved, isTrue);
+    expect(notebooks.removed, [_notebookId]);
+    expect(notebooks.ended, isEmpty);
+    expect(h.transcripts.saved, isEmpty);
+    expect(h.cards.closed, isEmpty);
+  });
 
   test('a session never creates a notebook: no notebook, no session', () async {
     h = _Harness();
@@ -902,8 +952,7 @@ void main() {
       });
     // The greeting is saved first; wait for the user's turn.
     for (var i = 0;
-        i < 50 &&
-            !h.transcripts.saved.any((t) => t.role == Speaker.user);
+        i < 50 && !h.transcripts.saved.any((t) => t.role == Speaker.user);
         i++) {
       await Future<void>.delayed(const Duration(milliseconds: 5));
     }
@@ -1241,6 +1290,38 @@ void main() {
     expect((await retrying).succeeded, isTrue);
     expect(h.journal.joining, JoiningPhase.none);
     expect(h.journal.status, SessionStatus.live);
+  });
+
+  test('Gemini refusing the session is not blamed on the connection',
+      () async {
+    h = _Harness();
+
+    final entering = h.journal.enterNotebook(_notebookId);
+    await h.waitForSocket(1);
+    h.socket.serverCloses(1011, 'Your prepayment credits are depleted.');
+    final result = await entering;
+
+    expect(result.succeeded, isFalse);
+    expect(result.message, contains("isn't your connection"));
+    expect(h.journal.joining, JoiningPhase.unavailable);
+
+    final retrying = h.journal.retryJoining();
+    await h.waitForSocket(2);
+    h.socket.serverSends({'setupComplete': <String, dynamic>{}});
+    expect((await retrying).succeeded, isTrue);
+    expect(h.journal.joining, JoiningPhase.none);
+  });
+
+  test('a connection that drops while joining still says so', () async {
+    h = _Harness();
+
+    final entering = h.journal.enterNotebook(_notebookId);
+    await h.waitForSocket(1);
+    h.socket.serverCloses(1006, null);
+    final result = await entering;
+
+    expect(result.message, contains('Check your connection'));
+    expect(h.journal.joining, JoiningPhase.failed);
   });
 
   test('"Open without voice" drops the banner and leaves the mic idle',

@@ -171,13 +171,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 16));
 
     // Transcript (the default): no chip.
-    expect(find.text('UPSERTING'), findsNothing);
+    expect(find.text('On your map'), findsNothing);
 
     await tester.tap(find.byIcon(Icons.hub_outlined));
     for (var i = 0; i < 40; i++) {
       await tester.pump(const Duration(milliseconds: 16));
     }
-    expect(find.text('UPSERTING'), findsOneWidget);
+    expect(find.text('On your map'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
   });
@@ -254,7 +254,7 @@ void main() {
     testWidgets(
         leaves
             ? 'Back to home: nothing else starts while the notebook is left, '
-                'and Nothing saved is said'
+                'and an empty one just goes'
             : 'Back to home when the notebook cannot be left: it stays, says '
                 'why, and can be left again', (tester) async {
       tester.view
@@ -302,6 +302,7 @@ void main() {
       await frames();
       await tester.tap(find.bySemanticsLabel('Microphone'));
       await frames();
+      await tester.ensureVisible(find.text('Back to home'));
       await tester.tap(find.text('Back to home'));
       await frames();
       expect(find.byType(MicrophoneScreen), findsNothing);
@@ -319,8 +320,8 @@ void main() {
       await frames();
       expect(
           find.text('Dashboard ready'), leaves ? findsOneWidget : findsNothing);
-      expect(find.text(leaves ? 'Nothing saved' : 'Still saving.'),
-          findsOneWidget);
+      expect(find.text('Nothing saved'), findsNothing);
+      if (!leaves) expect(find.text('Still saving.'), findsOneWidget);
       if (!leaves) {
         await tester.tap(find.bySemanticsLabel('Your notebooks'));
         await tester.pump();

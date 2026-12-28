@@ -123,8 +123,8 @@ void main() {
     expect(find.text('Maya'), findsOneWidget);
     expect(find.textContaining('7 mentions'), findsOneWidget);
     expect(find.text('Maya keeps the Atlas work honest.'), findsOneWidget);
-    expect(find.byIcon(Icons.chevron_left), findsNothing);
-    expect(find.byIcon(Icons.close), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_back_ios_new_rounded), findsNothing);
+    expect(find.byIcon(Icons.close_rounded), findsOneWidget);
   });
 
   testWidgets('Connections lists active outbound, excludes superseded',
@@ -150,7 +150,7 @@ void main() {
     await tester.pumpWidget(_host(seed));
     await tester.pumpAndSettle();
 
-    expect(find.text('CONNECTIONS'), findsOneWidget);
+    expect(find.text('Connections'), findsOneWidget);
     expect(find.textContaining('works on'), findsOneWidget);
     expect(find.text('Atlas'), findsOneWidget);
     expect(find.text('Ghost'), findsNothing);
@@ -168,7 +168,9 @@ void main() {
     await tester.pumpWidget(_host(seed));
     await tester.pumpAndSettle();
 
-    expect(find.text('MENTIONED BY'), findsOneWidget);
+    expect(find.text('Mentioned by'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Q3 review'), 80,
+        scrollable: find.byType(Scrollable).last);
     expect(find.text('Q3 review'), findsOneWidget);
     expect(find.textContaining('involves'), findsOneWidget);
   });
@@ -200,7 +202,7 @@ void main() {
     await tester.pumpWidget(_host(seed));
     await tester.pumpAndSettle();
 
-    expect(find.text('RECENT MENTIONS'), findsOneWidget);
+    expect(find.text('Recent mentions'), findsOneWidget);
     final mention11 = tester.getTopLeft(find.text('Mention 11 for Maya')).dy;
     final mention10 = tester.getTopLeft(find.text('Mention 10 for Maya')).dy;
     expect(mention11, lessThan(mention10));
@@ -220,9 +222,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Lonely'), findsOneWidget);
-    expect(find.text('CONNECTIONS'), findsNothing);
-    expect(find.text('MENTIONED BY'), findsNothing);
-    expect(find.text('RECENT MENTIONS'), findsNothing);
+    expect(find.text('Connections'), findsNothing);
+    expect(find.text('Mentioned by'), findsNothing);
+    expect(find.text('Recent mentions'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -233,8 +235,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Note unavailable'), findsOneWidget);
-    expect(find.byIcon(Icons.chevron_left), findsNothing);
-    expect(find.byIcon(Icons.close), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_back_ios_new_rounded), findsNothing);
+    expect(find.byIcon(Icons.close_rounded), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -251,15 +253,15 @@ void main() {
     await tester.pumpWidget(_host(seed));
     await tester.pumpAndSettle();
 
-    expect(find.byIcon(Icons.chevron_left), findsNothing);
+    expect(find.byIcon(Icons.arrow_back_ios_new_rounded), findsNothing);
 
     await tester.tap(find.text('Atlas'));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('3 mentions'), findsOneWidget);
-    expect(find.byIcon(Icons.chevron_left), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_back_ios_new_rounded), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.chevron_left));
+    await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('7 mentions'), findsOneWidget);
@@ -275,14 +277,14 @@ void main() {
     await tester.pumpWidget(_host(seed, entityId: 'loop'));
     await tester.pumpAndSettle();
 
-    expect(find.text('CONNECTIONS'), findsOneWidget);
-    expect(find.text('MENTIONED BY'), findsNothing);
+    expect(find.text('Connections'), findsOneWidget);
+    expect(find.text('Mentioned by'), findsNothing);
     expect(find.text('Loop'), findsNWidgets(2));
 
     await tester.tap(find.text('Loop').last);
     await tester.pumpAndSettle();
 
-    expect(find.byIcon(Icons.chevron_left), findsNothing);
+    expect(find.byIcon(Icons.arrow_back_ios_new_rounded), findsNothing);
   });
 
   testWidgets('relations with missing endpoints are skipped without crashing',
@@ -306,10 +308,12 @@ void main() {
     await tester.pumpWidget(_host(seed));
     await tester.pumpAndSettle();
 
-    expect(find.text('CONNECTIONS'), findsOneWidget);
-    expect(find.text('MENTIONED BY'), findsOneWidget);
+    expect(find.text('Connections'), findsOneWidget);
+    expect(find.text('Mentioned by'), findsOneWidget);
     expect(find.text('Atlas'), findsOneWidget);
     expect(find.textContaining('works on'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Q3 review'), 80,
+        scrollable: find.byType(Scrollable).last);
     expect(find.text('Q3 review'), findsOneWidget);
     expect(find.textContaining('involves'), findsOneWidget);
     expect(find.textContaining('haunts'), findsNothing);
@@ -336,7 +340,7 @@ void main() {
     await tester.tap(find.text('Atlas'));
     await tester.pumpAndSettle();
     expect(find.textContaining('3 mentions'), findsOneWidget);
-    expect(find.byIcon(Icons.chevron_left), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_back_ios_new_rounded), findsOneWidget);
 
     journal.replace(
       initial.copyWith(
@@ -348,14 +352,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Note unavailable'), findsOneWidget);
-    expect(find.byIcon(Icons.chevron_left), findsOneWidget);
-    expect(find.byIcon(Icons.close), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_back_ios_new_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.close_rounded), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.chevron_left));
+    await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
     await tester.pumpAndSettle();
 
     expect(find.text('Maya'), findsOneWidget);
     expect(find.textContaining('7 mentions'), findsOneWidget);
-    expect(find.byIcon(Icons.chevron_left), findsNothing);
+    expect(find.byIcon(Icons.arrow_back_ios_new_rounded), findsNothing);
   });
 }

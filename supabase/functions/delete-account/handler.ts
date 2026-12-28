@@ -29,6 +29,8 @@ export interface Deps {
   log: (fields: Record<string, unknown>) => void;
   /** Undefined when Apple secrets are not configured. */
   revokeApple?: (p: { code: string | undefined }) => Promise<boolean>;
+  /** Ends the plan at Stripe. Undefined when Stripe is not configured. */
+  cancelPlan?: (userId: string) => Promise<void>;
 }
 
 export const corsHeaders = {
@@ -143,6 +145,10 @@ export function createHandler(deps: Deps): (req: Request) => Promise<Response> {
         deps.log({ ok: true, event: "delete_account", stage: "already_queued" });
         return json(200, replay);
       }
+
+      // First, and it must work: nobody goes on paying for an account that is
+      // gone. A throw is a 500, and the app lets them try again.
+      await deps.cancelPlan?.(user.id);
 
       let appleRevoked: boolean | null = null;
       if (isApple) {

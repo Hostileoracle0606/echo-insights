@@ -37,6 +37,7 @@ void main() {
       'privacy.app_lock_enabled',
       'privacy.quiet_mode',
       'account.deletion_pending',
+      'first_run.waiting',
     ]);
     expect(flag.marked, 1);
   });
@@ -87,13 +88,15 @@ void main() {
 
   test('the key list covers the map, the hashes, the marker and the lock prefs',
       () {
-    expect(lumenKeychainKeys, containsAll([
-      'privacy.pseudonym_map',
-      'privacy.forgotten_names',
-      'privacy.forget_marker',
-      'privacy.app_lock_enabled',
-      'privacy.quiet_mode',
-    ]));
+    expect(
+        lumenKeychainKeys,
+        containsAll([
+          'privacy.pseudonym_map',
+          'privacy.forgotten_names',
+          'privacy.forget_marker',
+          'privacy.app_lock_enabled',
+          'privacy.quiet_mode',
+        ]));
   });
 
   group('the native flag', () {

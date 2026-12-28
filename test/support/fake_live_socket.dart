@@ -18,7 +18,13 @@ class FakeLiveSocket extends StreamChannelMixin<dynamic>
   void serverSends(Map<String, dynamic> message) =>
       _incoming.add(jsonEncode(message));
 
-  void serverCloses() => _incoming.close();
+  /// Closes from the far end. [code] is null when the network went, rather
+  /// than the server saying goodbye.
+  void serverCloses([int? code = 1000, String? reason = 'test']) {
+    closeCode = code;
+    closeReason = reason;
+    _incoming.close();
+  }
 
   Map<String, dynamic> get setup => sent.first['setup'] as Map<String, dynamic>;
 
@@ -52,10 +58,10 @@ class FakeLiveSocket extends StreamChannelMixin<dynamic>
   String? get protocol => null;
 
   @override
-  int? get closeCode => 1000;
+  int? closeCode;
 
   @override
-  String? get closeReason => 'test';
+  String? closeReason;
 }
 
 class FakeLiveSink implements WebSocketSink {

@@ -10,6 +10,7 @@ import 'package:lumen/security/app_lock_provider.dart';
 import 'package:lumen/services/memory_control_service.dart';
 import 'package:lumen/theme/lumen_colors.dart';
 import 'package:lumen/theme/lumen_text.dart';
+import '../../widgets/lumen_ui.dart';
 
 /// LM-49: the confirmation for "Forget [name]". Lists what will be removed,
 /// from the server's own count (`forget_entity_preview`), before anything is
@@ -145,8 +146,7 @@ class _ForgetEntityScreenState extends ConsumerState<ForgetEntityScreen> {
               ),
               if (sample.isNotEmpty) ...[
                 const SizedBox(height: 12),
-                Text('For example:',
-                    style: TextStyle(color: colors.mutedForeground)),
+                Text('For example:', style: lumenText(context, size: 17)),
                 for (final passage in sample)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
@@ -210,7 +210,7 @@ class _ForgetEntityScreenState extends ConsumerState<ForgetEntityScreen> {
                     'Lumen.'
                 : 'Erasing ${widget.name} from your transcripts…',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 15, height: 1.4, color: colors.ink),
+            style: lumenText(context, size: 17, color: colors.ink),
           ),
           const SizedBox(height: 16),
           if (!paused) ...[
@@ -220,7 +220,7 @@ class _ForgetEntityScreenState extends ConsumerState<ForgetEntityScreen> {
               remaining == null
                   ? 'Starting'
                   : '${run!.total} replaced, $remaining left to check',
-              style: TextStyle(fontSize: 13, color: colors.mutedForeground),
+              style: lumenText(context, size: 15),
             ),
           ] else
             FilledButton(
@@ -236,7 +236,6 @@ class _ForgetEntityScreenState extends ConsumerState<ForgetEntityScreen> {
   Widget build(BuildContext context) {
     final colors = context.lumenColors;
     return Scaffold(
-      appBar: AppBar(title: Text('Forget ${widget.name}?')),
       body: SafeArea(
         child: _eraseJob != null
             ? _eraseProgress(colors)
@@ -270,7 +269,7 @@ class _ForgetEntityScreenState extends ConsumerState<ForgetEntityScreen> {
           children: [
             Text(text,
                 textAlign: TextAlign.center,
-                style: TextStyle(color: colors.mutedForeground)),
+                style: lumenText(context, size: 17)),
             if (retry != null)
               TextButton(onPressed: retry, child: const Text('Try again')),
           ],
@@ -303,9 +302,14 @@ class _ForgetEntityScreenState extends ConsumerState<ForgetEntityScreen> {
   Widget _content(ForgetPreview preview, LumenColors colors) {
     final name = widget.name;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+      padding: const EdgeInsets.fromLTRB(24, 48, 24, 28),
       children: [
-        Text('THIS WILL REMOVE',
+        Semantics(
+          header: true,
+          child: Text('Forget $name?', style: lumenTitle(context)),
+        ),
+        const SizedBox(height: 22),
+        Text('This will remove',
             style: LumenText.eyebrow(colors.mutedForeground)),
         const SizedBox(height: 10),
         for (final line in _lines(preview))
@@ -314,11 +318,13 @@ class _ForgetEntityScreenState extends ConsumerState<ForgetEntityScreen> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('•  ', style: TextStyle(color: colors.mutedForeground)),
+                const Padding(
+                  padding: EdgeInsets.only(top: 9, right: 12),
+                  child: LightDot(),
+                ),
                 Expanded(
                   child: Text(line,
-                      style: TextStyle(
-                          fontSize: 15, height: 1.4, color: colors.ink)),
+                      style: lumenText(context, size: 17, color: colors.ink)),
                 ),
               ],
             ),
@@ -331,16 +337,14 @@ class _ForgetEntityScreenState extends ConsumerState<ForgetEntityScreen> {
           // Sealed accounts always replace the name in saved words, so the
           // old "your past conversations keep your words" does not apply.
           '${ref.watch(sealedAccountProvider) ? '' : ' Your past conversations keep your words for you to read; Lumen reads them with the name replaced.'}',
-          style: TextStyle(
-              fontSize: 13, height: 1.4, color: colors.mutedForeground),
+          style: lumenText(context, size: 15),
         ),
         if (!preview.eraseAvailable) ...[
           const SizedBox(height: 12),
           Text(
             'Erasing the name from your saved transcripts is not available '
             'for one-word names, because it could change other words too.',
-            style: TextStyle(
-                fontSize: 13, height: 1.4, color: colors.mutedForeground),
+            style: lumenText(context, size: 15),
           ),
         ] else if (ref.watch(sealedAccountProvider)) ...[
           const SizedBox(height: 12),
@@ -356,8 +360,7 @@ class _ForgetEntityScreenState extends ConsumerState<ForgetEntityScreen> {
                     "own words and can't be undone."
                 : 'The name is always replaced with "someone" in your saved '
                     'words, as it was saved. No saved passage names them now.',
-            style: TextStyle(
-                fontSize: 13, height: 1.4, color: colors.mutedForeground),
+            style: lumenText(context, size: 15),
           ),
         ] else if (preview.transcriptPassages > 0) ...[
           const SizedBox(height: 12),
@@ -368,7 +371,7 @@ class _ForgetEntityScreenState extends ConsumerState<ForgetEntityScreen> {
                 ? null
                 : (on) => setState(() => _eraseTranscripts = on),
             title: Text('Also erase $name from my saved transcripts',
-                style: TextStyle(fontSize: 15, color: colors.ink)),
+                style: lumenText(context, color: colors.ink)),
             subtitle: Text(
               'Replaces the name, as it was saved, with "someone" in '
               '${preview.transcriptPassages}'
@@ -377,8 +380,7 @@ class _ForgetEntityScreenState extends ConsumerState<ForgetEntityScreen> {
               'of what you and Lumen said. A nickname or first name alone '
               "stays. This permanently edits your own words and can't be "
               'undone.',
-              style: TextStyle(
-                  fontSize: 13, height: 1.4, color: colors.mutedForeground),
+              style: lumenText(context, size: 15),
             ),
           ),
         ],
@@ -386,34 +388,25 @@ class _ForgetEntityScreenState extends ConsumerState<ForgetEntityScreen> {
           const SizedBox(height: 12),
           Text(ForgetPendingException.message,
               key: const Key('forgetUnfinished'),
-              style: TextStyle(color: colors.destructive)),
+              style: lumenText(context, color: colors.destructive)),
         ],
         if (_failed) ...[
           const SizedBox(height: 12),
           Text("Couldn't forget $name. Try again.",
-              style: TextStyle(color: colors.destructive)),
+              style: lumenText(context, color: colors.destructive)),
         ],
         const SizedBox(height: 24),
-        FilledButton(
-          style: FilledButton.styleFrom(
-            minimumSize: const Size.fromHeight(48),
-            backgroundColor: colors.destructive,
-            foregroundColor: colors.destructiveForeground,
-          ),
-          onPressed: _forgetting ? null : _forget,
-          child: _forgetting
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2))
-              : Text('Forget $name'),
+        LumenButton(
+          label: 'Forget $name',
+          kind: LumenButtonKind.danger,
+          busy: _forgetting,
+          onPressed: _forget,
         ),
-        const SizedBox(height: 8),
-        TextButton(
-          style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+        const SizedBox(height: 6),
+        LumenLink(
+          label: 'Cancel',
           onPressed:
               _forgetting ? null : () => Navigator.of(context).pop(false),
-          child: const Text('Cancel'),
         ),
       ],
     );

@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../audio/voice_engine.dart' show MicPermission;
 import '../../crypto/lumen_crypto.dart' show KeyFailure, KeyManagementException;
 import '../../crypto_ui/key_gate.dart';
+import '../../env.dart';
+import '../../first_run/billing.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/key_setup_provider.dart';
 import '../../providers/privacy_screen_provider.dart';
@@ -13,6 +15,7 @@ import '../../security/app_lock.dart' show AppLockStatus;
 import '../../security/app_lock_provider.dart';
 import '../../services/key_setup_service.dart' show KeyStatus;
 import '../privacy/who_hears_you_screen.dart';
+import '../first_run/paywall_screen.dart';
 import 'microphone_screen.dart';
 
 /// One run's answer, and whether anyone still wants it.
@@ -39,7 +42,7 @@ class _Guard {
 final _guardProvider = Provider<_Guard>((_) => _Guard());
 
 /// The one way to a conversation: "Who hears you", then this account's keys,
-/// then the microphone, each skipping itself once done. True when everything
+/// then the microphone (or the choice to type), each skipping itself once done. True when everything
 /// is in place; false when the person stopped, a check failed, nobody is
 /// signed in, the account changed on the way, or another call is already at
 /// it. A caller checks it is still mounted before starting. It begins only
@@ -142,6 +145,8 @@ class _StepsState extends ConsumerState<_Steps> {
     // be shown or recorded as seen.
     await _lockLifted();
     if (!mounted || _dropped) return false;
+    if (!await _hasPlan()) return false;
+    if (!mounted || _dropped) return false;
     // Once per account. Nothing is shown (and nothing waits) once it has been
     // seen, or when the profile read failed: privacy copy never blocks the mic.
     if (await shouldShowPrivacyScreen(ref)) {
@@ -163,7 +168,7 @@ class _StepsState extends ConsumerState<_Steps> {
     if (!mounted || _dropped) return false;
     final permission = await ref.read(micPermissionProvider)();
     if (!mounted || _dropped) return false;
-    if (permission != MicPermission.granted) {
+    if (permission != MicPermission.granted && !ref.read(typeInsteadProvider)) {
       final allowed = await Navigator.of(context).push<bool>(MaterialPageRoute(
         fullscreenDialog: true,
         builder: (_) => MicrophoneScreen(
@@ -176,6 +181,24 @@ class _StepsState extends ConsumerState<_Steps> {
     // The lock or its shield may have closed during any of the waits above.
     await _lockLifted();
     return mounted && !_dropped;
+  }
+
+  /// True at once unless the build sells plans and this account has none.
+  Future<bool> _hasPlan() async {
+    if (!Env.billingEnabled) return true;
+    // Asked again after a no: they may have paid since.
+    if (ref.read(mayTalkProvider).valueOrNull == false) {
+      ref.invalidate(mayTalkProvider);
+    }
+    if (await ref.read(mayTalkProvider.future)) return true;
+    if (!mounted || _dropped) return false;
+    await _lockLifted();
+    if (!mounted || _dropped) return false;
+    return await Navigator.of(context).push<bool>(MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => const PaywallScreen(forAccount: true),
+        )) ??
+        false;
   }
 
   /// Done once the app lock is open and its shield down, at once if so already.

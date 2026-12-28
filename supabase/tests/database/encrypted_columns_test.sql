@@ -397,6 +397,7 @@ select set_eq(
             ('follow_ups|owner select|SELECT'), ('follow_ups|owner update|UPDATE'),
             ('journal_entries|owner delete|DELETE'), ('journal_entries|owner insert|INSERT'),
             ('journal_entries|owner select|SELECT'), ('journal_entries|owner update|UPDATE'),
+            ('notebooks|guests hold no notebooks|INSERT'),  -- restrictive (20261223000000)
             ('notebooks|owner delete|DELETE'), ('notebooks|owner insert|INSERT'),
             ('notebooks|owner select|SELECT'), ('notebooks|owner update|UPDATE'),
             ('relations|owner delete|DELETE'), ('relations|owner insert|INSERT'),

@@ -46,7 +46,7 @@ void main() {
     final back = find.bySemanticsLabel('Back, Weekly debrief');
     expect(back, findsOneWidget);
     expect(tester.getSize(back).height, greaterThanOrEqualTo(44));
-    expect(find.byIcon(Icons.chevron_left), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_back_ios_new_rounded), findsOneWidget);
     await tester.tap(back);
     expect(backs, 1);
   });
@@ -82,7 +82,7 @@ void main() {
         375 - 16);
   });
 
-  testWidgets('default padding is 18 top, 16 right, 10 left', (tester) async {
+  testWidgets('default padding is 10 top, 16 right, 14 left', (tester) async {
     await _pump(
       tester,
       ModeHeader(
@@ -92,7 +92,7 @@ void main() {
       ),
     );
     final back = find.bySemanticsLabel('Back, Ask');
-    expect(tester.getTopLeft(back), const Offset(10, 18));
+    expect(tester.getTopLeft(back), const Offset(14, 10));
     expect(tester.getTopRight(find.byKey(const ValueKey('t'))).dx, 402 - 16);
   });
 }

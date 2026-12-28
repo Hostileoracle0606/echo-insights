@@ -63,6 +63,12 @@ Future<void> _pump(
 
 final _tile = find.byKey(const Key('exportJournalTile'));
 
+/// The sheet is longer than the screen.
+Future<void> _toTile(WidgetTester tester) async {
+  await tester.ensureVisible(_tile);
+  await tester.pump();
+}
+
 void main() {
   testWidgets('a failed re-auth fetches and shares nothing', (tester) async {
     var rpcCalls = 0;
@@ -76,6 +82,7 @@ void main() {
         return _fixture;
       },
     );
+    await _toTile(tester);
     await tester.tap(_tile);
     await tester.pumpAndSettle();
     expect(rpcCalls, 0);
@@ -94,6 +101,7 @@ void main() {
       rpc: (fn, params) async => _fixture,
     );
 
+    await _toTile(tester);
     await tester.runAsync(() async {
       await tester.tap(_tile);
       // Let the RPC, the isolate build and the share call run.
@@ -121,6 +129,7 @@ void main() {
       share: (vault, {Rect? origin}) async {},
       rpc: (fn, params) async => throw const KeysMissingException(),
     );
+    await _toTile(tester);
     await tester.runAsync(() async {
       await tester.tap(_tile);
       await Future<void>.delayed(const Duration(milliseconds: 200));
@@ -138,6 +147,7 @@ void main() {
       share: (vault, {Rect? origin}) async {},
       rpc: (fn, params) async => throw StateError('my private journal words'),
     );
+    await _toTile(tester);
     await tester.tap(_tile);
     await tester.pumpAndSettle();
 

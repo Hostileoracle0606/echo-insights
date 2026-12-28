@@ -39,7 +39,7 @@ class _FirstSetupPromptState extends ConsumerState<FirstSetupPrompt> {
     if (hasNotebooks) return;
 
     // Given up once this screen has gone, or New notebook was tapped while no
-    // step was covering it: that notebook's own gate takes over.
+    // step was covering it: that one gets ready by itself.
     bool wanted() => mounted && !ref.read(creatingNotebookProvider);
     final ready =
         await prepareForConversation(context, ref, stillWanted: wanted);
@@ -67,7 +67,7 @@ class _FirstSetupPromptState extends ConsumerState<FirstSetupPrompt> {
       return;
     }
     // One asked for meanwhile is refused by [openNewNotebook] itself.
-    await openNewNotebook(context, ref);
+    await openNewNotebook(context, ref, prepared: true);
   }
 
   @override

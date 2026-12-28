@@ -7,6 +7,7 @@ import '../security/app_lock_provider.dart';
 import '../services/transcript_retention_service.dart';
 import '../theme/lumen_colors.dart';
 import '../theme/lumen_text.dart';
+import 'lumen_ui.dart';
 
 String retentionLabel(int? days) => days == null ? 'Forever' : '$days days';
 
@@ -80,30 +81,21 @@ class _TranscriptRetentionSheetState
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.lumenColors;
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
+        padding: const EdgeInsets.fromLTRB(24, 32, 24, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               'Keep transcripts for…',
-              style: Theme.of(context)
-                  .textTheme
-                  .titleLarge
-                  ?.copyWith(fontSize: 20),
+              style: lumenTitle(context, size: 30),
             ),
             const SizedBox(height: 8),
             Text(
               'Cards and what Lumen remembers stay.',
-              style: TextStyle(
-                fontFamily: LumenText.sansFontFamily,
-                fontSize: 14,
-                height: 1.45,
-                color: colors.mutedForeground,
-              ),
+              style: lumenText(context),
             ),
             const SizedBox(height: 12),
             const TranscriptRetentionChoices(),
@@ -292,12 +284,13 @@ class _Option extends StatelessWidget {
                   label,
                   style: TextStyle(
                     fontFamily: LumenText.sansFontFamily,
-                    fontSize: 16,
+                    fontSize: 17,
                     color: colors.ink,
                   ),
                 ),
               ),
-              if (selected) Icon(Icons.check, size: 20, color: colors.amber),
+              if (selected)
+                Icon(Icons.check_rounded, size: 22, color: colors.amber),
             ],
           ),
         ),

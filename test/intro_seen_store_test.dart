@@ -9,45 +9,65 @@ void main() {
   setUp(() => dir = Directory.systemTemp.createTempSync('intro_seen'));
   tearDown(() => dir.deleteSync(recursive: true));
 
-  test('a missing file reads false', () async {
+  test('a missing file is nowhere', () async {
     expect(await FileIntroSeenStore(directoryProvider: () async => dir).read(),
-        isFalse);
+        IntroProgress.none);
   });
 
-  test('write then read is true, in a file named intro_seen', () async {
+  test('what is written is read back, in a file named intro_seen', () async {
     final store = FileIntroSeenStore(directoryProvider: () async => dir);
-    await store.write();
-    expect(await store.read(), isTrue);
+    for (final progress in [
+      IntroProgress.introduction,
+      IntroProgress.account,
+    ]) {
+      await store.write(progress);
+      expect(await store.read(), progress);
+    }
     expect(File('${dir.path}/intro_seen').existsSync(), isTrue);
   });
 
-  test('a directory that cannot be found reads false and write completes',
+  test('a file from an older version means an account', () async {
+    File('${dir.path}/intro_seen').writeAsStringSync('1');
+    expect(await FileIntroSeenStore(directoryProvider: () async => dir).read(),
+        IntroProgress.account);
+  });
+
+  test('a directory that cannot be found is nowhere and write completes',
       () async {
     final store = FileIntroSeenStore(
         directoryProvider: () async => throw const FileSystemException('no'));
-    expect(await store.read(), isFalse);
-    await store.write();
+    expect(await store.read(), IntroProgress.none);
+    await store.write(IntroProgress.account);
   });
 
-  test('mark sets value before the write finishes', () async {
+  test('marking takes effect before the write finishes', () async {
     final gate = Completer<void>();
     final store = _SlowStore(gate.future);
     final seen = IntroSeen(store);
-    expect(seen.value, isFalse);
-    final done = seen.mark();
-    expect(seen.value, isTrue);
+    expect(seen.onlyIntroduction, isFalse);
+    final done = seen.markIntroduction();
+    expect(seen.onlyIntroduction, isTrue);
     expect(store.written, isFalse);
     gate.complete();
     await done;
     expect(store.written, isTrue);
   });
 
-  test('load reads the store, and a throwing store loads as not seen',
-      () async {
+  test('watching it again never forgets an account', () async {
     final file = FileIntroSeenStore(directoryProvider: () async => dir);
-    await file.write();
-    expect((await IntroSeen.load(file)).value, isTrue);
-    expect((await IntroSeen.load(_ThrowingStore())).value, isFalse);
+    final seen = IntroSeen(file);
+    await seen.markAccount();
+    await seen.markIntroduction();
+    expect(seen.hadAccount, isTrue);
+    expect(await file.read(), IntroProgress.account);
+  });
+
+  test('load reads the store, and a throwing store loads as nowhere', () async {
+    final file = FileIntroSeenStore(directoryProvider: () async => dir);
+    await file.write(IntroProgress.account);
+    expect((await IntroSeen.load(file)).hadAccount, isTrue);
+    final broken = await IntroSeen.load(_ThrowingStore());
+    expect(broken.hadAccount || broken.onlyIntroduction, isFalse);
   });
 }
 
@@ -56,9 +76,9 @@ class _SlowStore implements IntroSeenStore {
   final Future<void> _gate;
   bool written = false;
   @override
-  Future<bool> read() async => false;
+  Future<IntroProgress> read() async => IntroProgress.none;
   @override
-  Future<void> write() async {
+  Future<void> write(IntroProgress progress) async {
     await _gate;
     written = true;
   }
@@ -66,7 +86,7 @@ class _SlowStore implements IntroSeenStore {
 
 class _ThrowingStore implements IntroSeenStore {
   @override
-  Future<bool> read() async => throw StateError('x');
+  Future<IntroProgress> read() async => throw StateError('x');
   @override
-  Future<void> write() async {}
+  Future<void> write(IntroProgress progress) async {}
 }

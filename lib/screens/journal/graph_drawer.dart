@@ -66,9 +66,7 @@ class GraphDrawer extends ConsumerWidget {
             ),
             Divider(height: 1, color: colors.border),
             Expanded(
-              child: count == 0
-                  ? _empty(colors)
-                  : _list(state, colors),
+              child: count == 0 ? _empty(colors) : _list(state, colors),
             ),
             Divider(height: 1, color: colors.border),
             const _ExportFooter(),
@@ -86,7 +84,7 @@ class GraphDrawer extends ConsumerWidget {
           "No entities yet.\nStart talking and they'll appear here.",
           textAlign: TextAlign.center,
           style: TextStyle(
-            fontSize: 14,
+            fontSize: 16,
             height: 1.5,
             color: colors.mutedForeground,
           ),
@@ -123,9 +121,9 @@ class GraphDrawer extends ConsumerWidget {
 
   Widget _sectionLabel(String label, LumenColors colors) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
+      padding: const EdgeInsets.fromLTRB(24, 20, 24, 6),
       child: Text(
-        label.toUpperCase(),
+        label,
         style: LumenText.eyebrow(colors.mutedForeground),
       ),
     );
@@ -139,7 +137,7 @@ class GraphDrawer extends ConsumerWidget {
     return InkWell(
       onTap: () => onEntityTap(entity.id),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
         child: Row(
           children: [
             Container(
@@ -156,7 +154,7 @@ class GraphDrawer extends ConsumerWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontFamily: LumenText.sansFontFamily,
-                  fontSize: 15,
+                  fontSize: 17,
                   color: colors.ink,
                 ),
               ),
@@ -166,7 +164,7 @@ class GraphDrawer extends ConsumerWidget {
               '${entity.mentions} $unit',
               style: TextStyle(
                 fontFamily: LumenText.sansFontFamily,
-                fontSize: 12,
+                fontSize: 13,
                 color: colors.mutedForeground,
               ),
             ),
@@ -201,9 +199,8 @@ class _ExportFooterState extends ConsumerState<_ExportFooter> {
     final state = ref.read(journalProvider);
     final share = ref.read(shareVaultProvider);
     final box = context.findRenderObject() as RenderBox?;
-    final origin = box == null
-        ? null
-        : box.localToGlobal(Offset.zero) & box.size;
+    final origin =
+        box == null ? null : box.localToGlobal(Offset.zero) & box.size;
     try {
       // Let the spinner paint before the synchronous build runs.
       await WidgetsBinding.instance.endOfFrame;
@@ -223,7 +220,7 @@ class _ExportFooterState extends ConsumerState<_ExportFooter> {
     final empty = state.entities.isEmpty && state.entries.isEmpty;
     final labelStyle = TextStyle(
       fontFamily: LumenText.sansFontFamily,
-      fontSize: 15,
+      fontSize: 16,
       fontWeight: FontWeight.w500,
       color: empty ? colors.mutedForeground : colors.ink,
     );
@@ -250,7 +247,8 @@ class _ExportFooterState extends ConsumerState<_ExportFooter> {
                       color: colors.mutedForeground,
                     ),
                   )
-                : Icon(Icons.ios_share, size: 20, color: labelStyle.color),
+                : Icon(Icons.ios_share_rounded,
+                    size: 20, color: labelStyle.color),
             label: Text(
               _busy ? 'Building export…' : 'Export notebook',
               style: labelStyle,

@@ -4,8 +4,9 @@ import 'package:go_router/go_router.dart';
 
 import '../../providers/opening_prep_provider.dart';
 import '../../providers/supabase_provider.dart';
-import '../welcome/scene_parts.dart';
+import '../../widgets/lumen_ui.dart';
 import 'auth_error.dart';
+import 'auth_page.dart';
 import 'social_sign_in.dart';
 
 class SignupScreen extends ConsumerStatefulWidget {
@@ -62,30 +63,19 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: ScenePage(
-        safeTop: MediaQuery.paddingOf(context).top,
-        topPadding: isShortPhone(context) ? 16 : 40,
-        top: [
-          Semantics(
-            header: true,
-            liveRegion: _checkEmail,
-            child: Text(
-              _checkEmail ? 'Check your email, then sign in' : 'Create Lumen',
-              style: introTitle(context),
-            ),
-          ),
-          const SizedBox(height: 24),
-        ],
-        bottom: _checkEmail ? _confirmation(context) : _form(context),
-      ),
+    return AuthPage(
+      title: _checkEmail ? 'Check your email, then sign in' : 'Make it yours.',
+      titleSize: _checkEmail ? 36 : 50,
+      changed: _checkEmail,
+      intro: _checkEmail ? null : 'An account keeps what we talk about.',
+      children: _checkEmail ? _confirmation(context) : _form(context),
     );
   }
 
   List<Widget> _confirmation(BuildContext context) => [
-        IntroButton(
+        LumenButton(
           label: 'Sign in',
-          onPressed: () => context.go('/auth/login'),
+          onPressed: () => context.pushReplacement('/auth/login'),
         ),
       ];
 
@@ -110,25 +100,18 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
           decoration: const InputDecoration(labelText: 'Confirm password'),
           onSubmitted: (_) => _submit(),
         ),
-        if (_error != null) ...[
-          const SizedBox(height: 12),
-          Text(
-            _error!,
-            style: introText(context,
-                size: 14, color: Theme.of(context).colorScheme.error),
-          ),
-        ],
+        if (_error != null) AuthErrorText(_error!),
         const SizedBox(height: 24),
-        IntroButton(
+        LumenButton(
           key: const Key('signupSubmit'),
           label: 'Create account',
           busy: _loading,
           onPressed: _submit,
         ),
         const SizedBox(height: 6),
-        IntroTextButton(
+        LumenLink(
           label: 'Sign in',
-          onPressed: () => context.go('/auth/login'),
+          onPressed: () => context.pushReplacement('/auth/login'),
         ),
       ];
 }

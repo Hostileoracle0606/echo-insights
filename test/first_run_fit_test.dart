@@ -19,7 +19,6 @@ import 'package:lumen/providers/opening_prep_provider.dart';
 import 'package:lumen/providers/supabase_provider.dart';
 import 'package:lumen/screens/privacy/who_hears_you_screen.dart';
 import 'package:lumen/screens/setup/microphone_screen.dart';
-import 'package:lumen/screens/welcome/welcome_screen.dart';
 import 'package:lumen/security/app_lock_provider.dart';
 import 'package:lumen/services/session_brief_service.dart';
 import 'package:lumen/services/supabase_service.dart';
@@ -191,64 +190,8 @@ void main() {
         lockAuthenticatorProvider.overrideWithValue(FakeAuthenticator()),
       ];
 
-  testWidgets('scrolled, the microphone\'s light stays below the status bar',
-      (tester) async {
-    await _mount(tester, _screen(const MicrophoneScreen(refused: false)),
-        scale: 2, overrides: unlocked());
-
-    expect(
-        find.byWidgetPredicate((w) =>
-            w is CustomPaint && '${w.painter.runtimeType}' == '_LightPainter'),
-        paints
-          ..clipRect(
-              rect: Rect.fromLTRB(0, _statusBar, _phone.width, _phone.height)));
-    await tester.pumpWidget(const SizedBox());
-  });
-
   for (final scale in [1.0, 2.0]) {
     group('at ${(scale * 100).round()}% text', () {
-      testWidgets('the five welcome scenes', (tester) async {
-        final semantics = tester.ensureSemantics();
-        await _mount(tester,
-            MaterialApp(theme: LumenTheme.light(), home: const WelcomeScreen()),
-            scale: scale);
-        const next = Key('welcomeNext');
-        Future<void> goOn() async {
-          await tester.ensureVisible(find.byKey(next));
-          await tester.pump();
-          await tester.tap(find.byKey(next));
-          await _wait(tester);
-        }
-
-        await _fits(tester, find.byKey(next), 'opening');
-        await goOn();
-
-        // A tap says the whole thought; the button comes once it is answered.
-        await tester.ensureVisible(find.byKey(const Key('talkLight')));
-        await tester.pump();
-        await tester.tap(find.byKey(const Key('talkLight')));
-        await _wait(tester, 10);
-        await _fits(tester, find.byKey(next), 'talk');
-        await goOn();
-
-        await _fits(tester, find.byKey(next), 'remember');
-        await goOn();
-
-        await _fits(tester, find.byKey(next), 'return');
-        await goOn();
-
-        await _fits(tester, find.byKey(next), 'forget');
-        // Asked about a memory: Keep and Forget take the cross's place.
-        final cross = find.bySemanticsLabel('Remove Maya');
-        await tester.ensureVisible(cross);
-        await tester.pump();
-        await tester.tap(cross);
-        await _wait(tester, 1);
-        await _fits(tester, find.byKey(next), 'forget, asking');
-        semantics.dispose();
-        await tester.pumpWidget(const SizedBox());
-      });
-
       testWidgets('who hears you', (tester) async {
         final semantics = tester.ensureSemantics();
         await _mount(
@@ -266,10 +209,11 @@ void main() {
         for (final release in [false, true]) {
           final semantics = tester.ensureSemantics();
           final keys = FakeKeyManager();
+          await tester.runAsync(() => keys.createAccountKeys(fakeUserId));
           final controller = RecoverySetupController(
             keyManager: keys,
-            userId: fakeUserId,
-            onComplete: (_) async {},
+            reauth: (_) async => true,
+            onComplete: () async {},
           );
           await _mount(
               tester,
@@ -388,18 +332,6 @@ void main() {
           await tester.tap(find.byKey(button));
           await _wait(tester);
         }
-
-        testWidgets('start', (tester) async {
-          final semantics = tester.ensureSemantics();
-          await open(tester, '/auth/start');
-
-          await _fits(
-              tester, find.byKey(const Key('appleSignInButton')), 'start');
-          await _fits(
-              tester, find.byKey(const Key('startHaveAccount')), 'start');
-          semantics.dispose();
-          await tester.pumpWidget(const SizedBox());
-        });
 
         for (final (location, button) in const [
           ('/auth/login', Key('loginSubmit')),
