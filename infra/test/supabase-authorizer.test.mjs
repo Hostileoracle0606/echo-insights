@@ -78,3 +78,13 @@ test("fails, rather than denies, when Supabase can't answer", async () => {
   });
   await assert.rejects(unreachable(signedIn), /Supabase/);
 });
+
+test("marks someone in their first conversation as a guest", async () => {
+  const authorize = authorizerAnswering(async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ id: "guest-1", is_anonymous: true }),
+  }));
+
+  assert.deepEqual((await authorize(signedIn)).context, { userId: "guest-1", isGuest: "true" });
+});

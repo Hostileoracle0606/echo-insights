@@ -10,6 +10,26 @@ const _files = [
   'lib/screens/privacy/who_hears_you_screen.dart',
   'src/routes/security.tsx',
   'src/routes/privacy.tsx',
+  // The first run: the introduction, the first conversation, the plans, the
+  // account screens, setup and the key.
+  'lib/screens/welcome/welcome_screen.dart',
+  'lib/screens/welcome/kept_private_screen.dart',
+  'lib/screens/welcome/film/film_controller.dart',
+  'lib/screens/welcome/film/film_ends.dart',
+  'lib/screens/welcome/film/film_panes.dart',
+  'lib/screens/welcome/film/film_parts.dart',
+  'lib/screens/first_run/first_card_screen.dart',
+  'lib/screens/first_run/first_conversation_screen.dart',
+  'lib/screens/first_run/keep_screen.dart',
+  'lib/screens/first_run/paywall_screen.dart',
+  'lib/screens/first_run/save_screen.dart',
+  'lib/screens/auth/signup_screen.dart',
+  'lib/screens/auth/login_screen.dart',
+  'lib/screens/auth/social_sign_in.dart',
+  'lib/screens/auth/auth_error.dart',
+  'lib/screens/setup/key_explanation.dart',
+  'lib/screens/setup/microphone_screen.dart',
+  'lib/crypto_ui/recovery_copy.dart',
 ];
 
 const _banned = [
@@ -24,10 +44,14 @@ const _banned = [
 void main() {
   for (final path in _files) {
     test('$path has no banned phrase', () {
-      // Normalise curly quotes so "can’t read" can't slip past.
-      final text = File(
-        path,
-      ).readAsStringSync().toLowerCase().replaceAll('’', "'");
+      // Normalise curly and escaped quotes, and join a sentence written over
+      // two Dart strings, so "can’t read" can't slip past.
+      final text = File(path)
+          .readAsStringSync()
+          .toLowerCase()
+          .replaceAll('’', "'")
+          .replaceAll(r"\'", "'")
+          .replaceAll(RegExp(r"""['"]\s*\n\s*['"]"""), '');
       for (final phrase in _banned) {
         final offending =
             text.split('\n').where((l) => l.contains(phrase)).toList();

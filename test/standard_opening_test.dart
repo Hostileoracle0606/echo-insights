@@ -116,6 +116,41 @@ void main() {
         'asked about')), reason: 'no longer unconditional');
   });
 
+  test('what Lumen knows is not raised before they bring it up', () {
+    final opening = geminiLiveSystemInstruction
+        .split('SESSION OPENING:')
+        .last
+        .split('SILENCE:')
+        .first;
+    expect(opening, contains("don't mention anything from `focus`"));
+    expect(opening, contains('that thread is finished'));
+    expect(opening, contains('[time away]'));
+  });
+
+  test('how long it has been, in plain words', () {
+    expect(timeAway(null), isNull);
+    expect(timeAway(const Duration(seconds: 50)), isNull);
+    expect(timeAway(const Duration(minutes: -5)), isNull);
+    expect(timeAway(const Duration(minutes: 3)), 'only a few minutes');
+    expect(timeAway(const Duration(minutes: 60)), 'about an hour');
+    expect(timeAway(const Duration(hours: 5)), 'about 5 hours');
+    expect(timeAway(const Duration(hours: 26)), 'about a day');
+    expect(timeAway(const Duration(days: 3)), 'about 3 days');
+    expect(timeAway(const Duration(days: 21)), 'about 3 weeks');
+    expect(timeAway(const Duration(days: 90)), 'about 3 months');
+    expect(
+      openingContext(
+        openingLine: 'Hey, good to see you.',
+        briefAlreadyRaised: false,
+        graphSummary: const {'entityCount': 0},
+        sinceLastTalk: const Duration(days: 3),
+      ),
+      '[opening said] "Hey, good to see you."\n'
+      '[time away] It has been about 3 days since you last talked.\n'
+      '[graph summary] {"entityCount":0}',
+    );
+  });
+
   test('the opening context: what was said, the brief, then the graph', () {
     final brief = SessionBrief(
       focus: const ['Maya'],

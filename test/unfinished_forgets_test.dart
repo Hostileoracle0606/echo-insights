@@ -3,14 +3,19 @@
 // cleared only when the Forget succeeds.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lumen/providers/journal_provider.dart' show turnJournalServiceProvider;
-import 'package:lumen/providers/supabase_provider.dart' show unfinishedForgetsProvider;
+import 'package:lumen/providers/words_pending_provider.dart';
+import 'package:lumen/providers/journal_provider.dart'
+    show turnJournalServiceProvider;
+import 'package:lumen/providers/supabase_provider.dart'
+    show unfinishedForgetsProvider;
 import 'package:lumen/providers/voice_services_provider.dart'
     show accountLocalCleanupProvider, deletedAccountCleanupProvider;
 import 'package:lumen/services/forget_drops.dart';
 import 'package:lumen/services/pseudonym_store.dart';
 import 'package:lumen/services/turn_journal_service.dart';
 import 'package:lumen/services/unfinished_forgets.dart';
+
+import 'support/memory_words_pending.dart';
 
 class _Mem implements PseudonymStore {
   String? value;
@@ -35,7 +40,8 @@ void main() {
   late _Mem disk;
   String? user = 'u1';
   // An "app run" is a new store object over the same disk.
-  UnfinishedForgetStore run() => UnfinishedForgetStore(disk, userId: () => user);
+  UnfinishedForgetStore run() =>
+      UnfinishedForgetStore(disk, userId: () => user);
 
   setUp(() {
     disk = _Mem();
@@ -43,7 +49,8 @@ void main() {
   });
 
   test('a marker written by one app run is read by the next', () async {
-    await run().add(const UnfinishedForget(entityId: 'maya-chen', names: ['Maya Chen']));
+    await run().add(
+        const UnfinishedForget(entityId: 'maya-chen', names: ['Maya Chen']));
     final after = await run().list();
     expect(after.single.entityId, 'maya-chen');
     expect(after.single.names, ['Maya Chen']);
@@ -53,13 +60,15 @@ void main() {
       () async {
     final store = run();
     await store.add(const UnfinishedForget(entityId: 'a', names: ['A B']));
-    await store.add(const UnfinishedForget(entityId: 'a', names: ['A B', 'Ann B']));
+    await store
+        .add(const UnfinishedForget(entityId: 'a', names: ['A B', 'Ann B']));
     expect((await store.list()).single.names, ['A B', 'Ann B']);
     await store.remove('a');
     expect(await store.list(), isEmpty);
   });
 
-  test('markers belong to the account: another account neither sees nor '
+  test(
+      'markers belong to the account: another account neither sees nor '
       'clears them', () async {
     await run().add(const UnfinishedForget(entityId: 'a', names: ['A B']));
     user = 'u2';
@@ -85,21 +94,27 @@ void main() {
       () async {
     await run().add(const UnfinishedForget(entityId: 'a', names: ['A B']));
     var journalCleared = false;
+    final words = MemoryWordsPending()..ids.add('u1');
     final container = ProviderContainer(overrides: [
       accountLocalCleanupProvider.overrideWithValue(() async {}),
-      turnJournalServiceProvider.overrideWithValue(_Journal(() => journalCleared = true)),
+      turnJournalServiceProvider
+          .overrideWithValue(_Journal(() => journalCleared = true)),
       unfinishedForgetsProvider.overrideWithValue(run()),
+      wordsPendingStoreProvider.overrideWithValue(words),
     ]);
     addTearDown(container.dispose);
     await container.read(deletedAccountCleanupProvider)();
     expect(journalCleared, isTrue);
+    expect(words.ids, isEmpty);
     expect(disk.value, isNull, reason: 'the names are gone with the account');
   });
 
   group('runUnfinishedForgets', () {
-    test('offline: the marker stays, across restarts, until a run succeeds; '
+    test(
+        'offline: the marker stays, across restarts, until a run succeeds; '
         'then it is cleared', () async {
-      await run().add(const UnfinishedForget(entityId: 'maya-chen', names: ['Maya Chen']));
+      await run().add(
+          const UnfinishedForget(entityId: 'maya-chen', names: ['Maya Chen']));
       var online = false;
       final seen = <String>[];
       Future<void> finish(UnfinishedForget f) async {
@@ -122,7 +137,8 @@ void main() {
       expect(seen, hasLength(3));
     });
 
-    test('one that cannot finish does not stop the next, and an unexpected '
+    test(
+        'one that cannot finish does not stop the next, and an unexpected '
         'error keeps the marker too', () async {
       final store = run();
       await store.add(const UnfinishedForget(entityId: 'a', names: ['A B']));

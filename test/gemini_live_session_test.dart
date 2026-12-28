@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumen/services/gemini_live_client.dart';
+import 'package:lumen/services/lumen_unavailable.dart';
 import 'support/fake_live_socket.dart';
 
 void main() {
@@ -191,7 +192,7 @@ void main() {
     await client.connect();
     sockets.single.serverCloses();
 
-    await expectLater(client.whenSetupComplete, throwsStateError);
+    await expectLater(client.whenSetupComplete, throwsA(isA<LumenUnavailable>()));
   });
 
   test('audio stream end is sent when the mic pauses', () async {

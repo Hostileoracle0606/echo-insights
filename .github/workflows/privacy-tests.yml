@@ -47,6 +47,8 @@ jobs:
           supabase/functions/retrieve-memory/
           supabase/functions/embed-entities/
           supabase/functions/delete-account/
+          supabase/functions/billing/
+          supabase/functions/stripe-webhook/
 
   # Must start FRESH (no cached volumes or images of a previous stack): GoTrue
   # creates the auth.* tables on boot, and the deletion guard test inspects them

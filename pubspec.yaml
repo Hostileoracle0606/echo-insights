@@ -46,6 +46,8 @@ dependencies:
   path_provider: ^2.1.4
   archive: ^4.5.2
   share_plus: ^13.3.1
+  # Stripe's payment page opens in Safari.
+  url_launcher: ^6.3.2
   local_auth: ^3.0.2
   flutter_secure_storage: ^11.2.0
   # LM-90: AES-256-GCM (CryptoKit on iOS via cryptography_flutter), HKDF, Argon2id.

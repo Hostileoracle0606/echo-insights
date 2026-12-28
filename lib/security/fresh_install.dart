@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../first_run/first_run_store.dart';
 import '../services/deletion_pending_store.dart';
 import '../services/pseudonym_store.dart';
 import 'app_lock.dart';
@@ -44,8 +45,9 @@ class NativeInstallFlag implements InstallFlag {
 
 /// The Lumen Keychain items that hold real names or privacy choices: the
 /// name map, the forgotten-name hashes, the forget marker, the app-lock
-/// and quiet-mode switches, and the "deletion pending" marker (a reinstall
-/// must never resend an old deletion under a new sign-in).
+/// and quiet-mode switches, the "deletion pending" marker (a reinstall must
+/// never resend an old deletion under a new sign-in), and a first conversation
+/// waiting for an account.
 const lumenKeychainKeys = <String>[
   KeychainPseudonymStore.mapKey,
   KeychainPseudonymStore.forgottenKey,
@@ -53,6 +55,7 @@ const lumenKeychainKeys = <String>[
   lockEnabledKey,
   quietModeKey,
   KeychainDeletionPendingStore.key,
+  KeychainFirstRunStore.key,
 ];
 
 /// On the first launch after an install, deletes every item in

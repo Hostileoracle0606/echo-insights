@@ -54,7 +54,7 @@ create extension if not exists pgtap;
 begin;
 -- 28 inventory tables: #60's brief_name_hashes, LM-92's three key tables and
 -- Mem0's rebuild flag; +2: the exempt Mem0 erase queue's column pin.
-select plan(2 + 3 * 28 + 2 + 2 + 3 * 7 + 3);
+select plan(2 + 3 * 30 + 2 + 2 + 3 * 7 + 3);
 
 -- ── inventory: table → predicate selecting one user's rows ─────────────────
 -- Placeholders: %U% user id, %N% that user's notebook id, %S% runtime session id.
@@ -87,6 +87,8 @@ insert into inventory values
   ('key_bundles',                  'user_id = ''%U%'''),
   ('wrapped_keys',                 'user_id = ''%U%'''),
   ('forget_entries',               'user_id = ''%U%'''),
+  ('guest_conversations',          'user_id = ''%U%'''),
+  ('plans',                        'user_id = ''%U%'''),
   -- owned through a notebook / session only (no user_id): cascade from notebooks
   ('notebook_commit_requests',     'notebook_id = ''%N%'''),
   ('conversation_runtime_inbox',   'session_id = ''%S%'''),
@@ -253,6 +255,10 @@ insert into public.forget_entries (user_id, key_id, payload)
   select uid, k.key_id,
          '\x01'::bytea || decode(replace(k.key_id::text, '-', ''), 'hex') || decode(repeat('ab', 44), 'hex')
     from who join public.wrapped_keys k on k.user_id = who.uid;
+insert into public.guest_conversations (user_id, starts)
+  select uid, 1 from who;
+insert into public.plans (user_id, customer_id)
+  select uid, 'cus_' || name from who;
 insert into public.retrieve_rate_limits (scope, window_start, count)
   select s, now(), 1 from who, unnest(array['user:' || uid, 'notebook:' || nid]) s;
 

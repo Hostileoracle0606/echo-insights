@@ -37,10 +37,36 @@ import 'package:lumen/services/memory_control_service.dart';
 import 'package:lumen/services/notebook_commit_service.dart';
 import 'package:lumen/services/session_card_service.dart';
 import 'package:lumen/theme/lumen_theme.dart';
+import 'package:lumen/crypto/lumen_crypto.dart' show FakeKeyManager;
+import 'package:lumen/crypto_ui/recovery_setup_controller.dart';
+import 'package:lumen/crypto_ui/recovery_setup_screen.dart';
+import 'package:lumen/screens/auth/forgot_screen.dart';
+import 'package:lumen/screens/auth/login_screen.dart';
+import 'package:lumen/screens/auth/new_password_screen.dart';
+import 'package:lumen/screens/auth/signup_screen.dart';
+import 'package:lumen/first_run/billing.dart';
+import 'package:lumen/first_run/first_run.dart';
+import 'package:lumen/first_run/guest_conversation.dart';
+import 'package:lumen/logic/turn_state.dart' show Speaker;
+import 'package:lumen/screens/dashboard/delete_account_screen.dart';
+import 'package:lumen/screens/dashboard/privacy_sheet.dart';
+import 'package:lumen/screens/first_run/first_card_screen.dart';
+import 'package:lumen/screens/first_run/first_conversation_screen.dart';
+import 'package:lumen/screens/first_run/paywall_screen.dart';
+import 'package:lumen/screens/first_run/save_screen.dart';
+import 'package:lumen/screens/privacy/shared_log_screen.dart';
+import 'package:lumen/screens/welcome/film/film_controller.dart';
+import 'package:lumen/screens/welcome/kept_private_screen.dart';
+import 'package:lumen/screens/privacy/who_hears_you_screen.dart';
+import 'package:lumen/screens/setup/microphone_screen.dart';
+import 'package:lumen/screens/welcome/welcome_screen.dart';
+import 'package:lumen/security/app_lock_provider.dart';
 import 'package:lumen/widgets/context_tile.dart';
 import 'package:lumen/widgets/graph_legend.dart';
 import 'package:lumen/widgets/mode_header.dart';
 import 'package:lumen/widgets/result_card.dart';
+
+import 'app_lock_test.dart' show FakeAuthenticator, MemoryStore;
 
 Future<void> _loadFont(String family, String path) async {
   final bytes = await File(path).readAsBytes();
@@ -68,7 +94,9 @@ Future<void> _writeBoundaryPng(
     image.dispose();
     return data;
   });
-  final file = File('docs/assets/preview-$name.png');
+  // PREVIEW_DIR sends them somewhere else, to look without changing the repo's.
+  final dir = Platform.environment['PREVIEW_DIR'] ?? 'docs/assets';
+  final file = File('$dir/preview-$name.png');
   file.writeAsBytesSync(bytes!.buffer.asUint8List());
   // ignore: avoid_print
   print('WROTE ${file.absolute.path}');
@@ -168,8 +196,10 @@ Future<void> _captureCard(
   required Future<SessionCard?> Function() close,
   double height = 874,
 }) async {
-  await tester.binding.setSurfaceSize(Size(402, height));
-  addTearDown(() => tester.binding.setSurfaceSize(null));
+  tester.view
+    ..devicePixelRatio = 1
+    ..physicalSize = Size(402, height);
+  addTearDown(tester.view.reset);
   final key = GlobalKey();
   await tester.pumpWidget(
     ProviderScope(
@@ -343,16 +373,178 @@ Widget _cardSlot(Widget child) => Padding(
       child: Align(alignment: Alignment.topCenter, child: child),
     );
 
+// The first run at iPhone 17 size, status bar and home indicator included.
+Future<void> _phone(WidgetTester tester, GlobalKey key, Widget home,
+    {List<Override> overrides = const []}) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = const Size(402, 874);
+  const insets = FakeViewPadding(top: 62, bottom: 34);
+  tester.view.padding = insets;
+  tester.view.viewPadding = insets;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(RepaintBoundary(
+    key: key,
+    child: ProviderScope(
+      overrides: [
+        privacyPreferenceStoreProvider.overrideWithValue(MemoryStore()),
+        lockAuthenticatorProvider.overrideWithValue(FakeAuthenticator()),
+        ...overrides,
+      ],
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: LumenTheme.light(),
+        home: home,
+      ),
+    ),
+  ));
+  await _pass(tester);
+}
+
+/// Lights ring for ever, so time is stepped rather than settled.
+Future<void> _pass(WidgetTester tester, [int seconds = 3]) async {
+  for (var i = 0; i < seconds * 20; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+/// A first conversation part-way through, with nothing behind it.
+class _PreviewTalk extends ChangeNotifier implements GuestConversation {
+  _PreviewTalk(this.run);
+  @override
+  final FirstRun run;
+  @override
+  GuestPhase get phase => GuestPhase.talking;
+  @override
+  Duration get left => const Duration(minutes: 2);
+  @override
+  double get fraction => 2 / 3;
+  @override
+  bool get hasMic => true;
+  @override
+  bool get said => true;
+  @override
+  bool get speaking => false;
+  @override
+  Future<void> start() async {}
+  @override
+  final List<GuestLine> lines = [
+    GuestLine(Speaker.user)
+      ..text = "I keep meaning to call my dad and I don't.",
+    GuestLine(Speaker.assistant)
+      ..text = 'It sounds like it matters to you. What gets in the way?',
+    GuestLine(Speaker.user)..text = "Honestly, I don't know where to start.",
+  ];
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   setUpAll(() async {
     await _loadFont('Inter', 'assets/fonts/Inter.ttf');
     await _loadFont('Fraunces', 'assets/fonts/Fraunces.ttf');
+    // Apple's sign-in button names the system font, which tests do not have.
+    await _loadFont('.SF Pro Text', 'assets/fonts/Inter.ttf');
     // Material icon glyphs (otherwise render as tofu boxes in tests). Path is
     // the local Flutter SDK cache; skip gracefully if it moves.
     const materialIcons =
         '/opt/homebrew/share/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf';
     if (File(materialIcons).existsSync()) {
       await _loadFont('MaterialIcons', materialIcons);
+    }
+  });
+
+  testWidgets('First run: the introduction', (tester) async {
+    final key = GlobalKey();
+    await _phone(tester, key, const WelcomeScreen());
+    final film = tester.widget<FilmScope>(find.byType(FilmScope)).notifier!;
+    for (final pane in Pane.values) {
+      film.jump(pane.rest);
+      await _pass(tester, 1);
+      await _writeBoundaryPng(tester, key,
+          'film-${pane.index.toString().padLeft(2, '0')}-${pane.name}',
+          pixelRatio: 2);
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('First run: the first conversation and after', (tester) async {
+    final run = FirstRun(null)
+      ..finished(
+        const FirstCard(
+          title: 'Calling Dad',
+          summary: "You've been putting off calling your dad since the move, "
+              'and you miss how easy it used to be.',
+          question: 'What would you like to tell him first?',
+        ),
+        const [],
+      );
+    final overrides = [
+      firstRunProvider.overrideWithValue(run),
+      guestConversationProvider.overrideWith((ref) => _PreviewTalk(run)),
+      plansProvider.overrideWith((_) async => const {
+            PlanKind.yearly: Price(cents: 5999, currency: 'usd'),
+            PlanKind.monthly: Price(cents: 999, currency: 'usd'),
+          }),
+    ];
+    for (final (name, screen) in <(String, Widget)>[
+      ('1-conversation', const FirstConversationScreen()),
+      ('2-card', const FirstCardScreen()),
+      ('3-plans', const PaywallScreen()),
+      ('4-save', const SaveScreen()),
+    ]) {
+      final key = GlobalKey();
+      await _phone(tester, key, screen, overrides: overrides);
+      await _writeBoundaryPng(tester, key, 'first-$name', pixelRatio: 2);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('Privacy and account', (tester) async {
+    for (final (name, screen) in <(String, Widget)>[
+      ('kept', const KeptPrivateScreen()),
+      ('shared-log', const SharedLogScreen()),
+      ('delete-account', const DeleteAccountScreen()),
+      (
+        'sheet',
+        const Scaffold(
+          body: Align(alignment: Alignment.bottomCenter, child: PrivacySheet()),
+        ),
+      ),
+    ]) {
+      final key = GlobalKey();
+      await _phone(tester, key, screen);
+      await _writeBoundaryPng(tester, key, 'privacy-$name', pixelRatio: 2);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('First run: account and setup', (tester) async {
+    final controller = RecoverySetupController(
+      keyManager: FakeKeyManager(),
+      reauth: (_) async => true,
+      onComplete: () async {},
+    );
+    addTearDown(controller.dispose);
+    for (final (name, screen) in <(String, Widget)>[
+      ('6-sign-up', const SignupScreen()),
+      ('6-sign-in', const LoginScreen()),
+      ('6-forgot', const ForgotScreen(email: 'maya@example.com')),
+      ('6-new-password', const NewPasswordScreen()),
+      (
+        '7-who-hears-you',
+        const WhoHearsYouScreen(firstTime: true, continueLabel: 'Got it'),
+      ),
+      (
+        '8-key',
+        RecoverySetupScreen(controller: controller, releaseMode: false),
+      ),
+      ('9-microphone', const MicrophoneScreen(refused: false)),
+      ('9-microphone-refused', const MicrophoneScreen(refused: true)),
+    ]) {
+      final key = GlobalKey();
+      await _phone(tester, key, screen);
+      await _writeBoundaryPng(tester, key, 'first-run-$name', pixelRatio: 2);
+      await tester.pumpWidget(const SizedBox());
     }
   });
 
@@ -391,7 +583,7 @@ void main() {
       tester,
       name: 'voice-dock-idle',
       width: 402,
-      height: 120,
+      height: 170,
       child: _dockSlice(
         VoiceDock(
           mode: DockMode.idle,
@@ -693,8 +885,10 @@ void main() {
 
   // The notebooks dashboard: welcome hero + time-grouped notebook cards.
   testWidgets('Dashboard', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(402, 874));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(402, 874);
+    addTearDown(tester.view.reset);
     final key = GlobalKey();
     await tester.pumpWidget(
       ProviderScope(
@@ -730,8 +924,10 @@ void main() {
   testWidgets('JournalScreen integrated', (tester) async {
     // Phone-portrait surface, else the default 800x600 test window's tight
     // constraints squash the SizedBox into landscape.
-    await tester.binding.setSurfaceSize(const Size(402, 874));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(402, 874);
+    addTearDown(tester.view.reset);
     final key = GlobalKey();
     await tester.pumpWidget(
       ProviderScope(
@@ -768,8 +964,10 @@ void main() {
   testWidgets('Graph with drawer in context', (tester) async {
     // Phone-portrait surface so the SizedBox isn't squashed by the default
     // 800x600 test window (tight constraints would otherwise win).
-    await tester.binding.setSurfaceSize(const Size(402, 874));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(402, 874);
+    addTearDown(tester.view.reset);
     final key = GlobalKey();
     await tester.pumpWidget(
       MaterialApp(
@@ -878,7 +1076,7 @@ void main() {
       tester,
       name: 'result-card-prep',
       width: 402,
-      height: 300,
+      height: 350,
       child: _cardSlot(
         ResultCard(
           eyebrow: 'Bring these up.',

@@ -18,7 +18,7 @@ class ModeHeader extends StatelessWidget {
     required this.title,
     required this.onBack,
     this.trailing,
-    this.padding = const EdgeInsets.fromLTRB(10, 18, 16, 0),
+    this.padding = const EdgeInsets.fromLTRB(14, 10, 16, 0),
   });
 
   @override
@@ -44,15 +44,16 @@ class ModeHeader extends StatelessWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.chevron_left, size: 24, color: colors.ink),
-                        const SizedBox(width: 3),
+                        Icon(Icons.arrow_back_ios_new_rounded,
+                            size: 18, color: colors.mutedForeground),
+                        const SizedBox(width: 9),
                         Flexible(
                           child: Text(
                             title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: LumenText.display(
-                              size: 19,
+                              size: 20,
                               color: colors.ink,
                             ),
                           ),

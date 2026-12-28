@@ -53,10 +53,10 @@ void main() {
         onMuteTap: () => taps++,
       ),
     );
-    expect(find.byIcon(Icons.volume_up), findsOneWidget);
-    expect(find.byIcon(Icons.volume_off), findsNothing);
+    expect(find.byIcon(Icons.volume_up_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.volume_off_rounded), findsNothing);
     expect(find.bySemanticsLabel('Mute Lumen'), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.volume_up));
+    await tester.tap(find.byIcon(Icons.volume_up_rounded));
     expect(taps, 1);
   });
 
@@ -70,8 +70,8 @@ void main() {
         onMuteTap: () {},
       ),
     );
-    expect(find.byIcon(Icons.volume_off), findsOneWidget);
-    expect(find.byIcon(Icons.volume_up), findsNothing);
+    expect(find.byIcon(Icons.volume_off_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.volume_up_rounded), findsNothing);
     expect(find.bySemanticsLabel('Unmute Lumen'), findsOneWidget);
   });
 
@@ -110,8 +110,7 @@ void main() {
       if (File(icons).existsSync()) await _loadFont('MaterialIcons', icons);
     });
 
-    testWidgets('back, mute and stats fit with no overflow',
-        (tester) async {
+    testWidgets('back, mute and stats fit with no overflow', (tester) async {
       var homes = 0;
       await _pump(
         tester,

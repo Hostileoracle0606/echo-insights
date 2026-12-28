@@ -34,7 +34,7 @@ void main() {
         body: 'You said the CI fix would free up Fridays.',
       ),
     );
-    expect(find.text('SINCE LAST TIME'), findsOneWidget);
+    expect(find.text('Since last time'), findsOneWidget);
     expect(find.text('You said the CI fix would free up Fridays.'),
         findsOneWidget);
     final icon = tester.widget<Icon>(find.byIcon(Icons.chat_bubble_outline));
@@ -51,7 +51,7 @@ void main() {
     final deco = box.decoration! as BoxDecoration;
     expect(deco.color, LumenColors.light.muted);
     expect(deco.boxShadow, isNull);
-    expect(deco.borderRadius, BorderRadius.circular(14));
+    expect(deco.borderRadius, BorderRadius.circular(22));
   });
 
   testWidgets('ContextList renders items, notes and dots', (tester) async {
@@ -59,13 +59,13 @@ void main() {
       tester,
       const ContextList(eyebrow: 'Lumen will remember', items: _items),
     );
-    expect(find.text('LUMEN WILL REMEMBER'), findsOneWidget);
+    expect(find.text('Lumen will remember'), findsOneWidget);
     expect(find.textContaining('Priya'), findsOneWidget);
     expect(find.textContaining('paired on CI'), findsOneWidget);
     expect(find.byKey(const ValueKey('context-dot-filled')), findsNWidgets(2));
     expect(find.byKey(const ValueKey('context-dot-open')), findsOneWidget);
     // No onRemove, no remove buttons.
-    expect(find.byIcon(Icons.close), findsNothing);
+    expect(find.byIcon(Icons.close_rounded), findsNothing);
   });
 
   testWidgets('remove fires with the right item; each has its own label',
@@ -123,7 +123,7 @@ void main() {
     );
     expect(find.bySemanticsLabel('Remove Priya'), findsOneWidget);
     expect(find.bySemanticsLabel('Remove Staging DB access'), findsNothing);
-    expect(find.byIcon(Icons.close), findsOneWidget);
+    expect(find.byIcon(Icons.close_rounded), findsOneWidget);
     // It keeps the list's 44pt rhythm.
     expect(
       tester

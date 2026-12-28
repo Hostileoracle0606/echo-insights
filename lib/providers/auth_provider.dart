@@ -4,12 +4,18 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../env.dart';
 import 'supabase_provider.dart';
 
+/// The signed-in user, or null. Someone in their first conversation has an
+/// anonymous Supabase user before they have an account (first_run.dart): to
+/// the app that is signed out.
+User? accountOf(User? user) => user == null || user.isAnonymous ? null : user;
+
 final authProvider = StreamProvider<User?>((ref) {
   if (Env.supabaseUrl.isEmpty || Env.supabaseAnonKey.isEmpty) {
     return Stream<User?>.value(null);
   }
   final client = ref.watch(supabaseClientProvider);
-  return client.auth.onAuthStateChange.map((event) => event.session?.user);
+  return client.auth.onAuthStateChange
+      .map((event) => accountOf(event.session?.user));
 });
 
 /// The signed-in user's first name for greetings, or '' when there's no good

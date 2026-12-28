@@ -1,6 +1,5 @@
 // LM-91 controllers: setup, re-entry, show-later. FakeKeyManager throughout.
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumen/crypto/lumen_crypto.dart';
@@ -20,24 +19,31 @@ Future<List<String>> _paper(KeyManager keys) async =>
 void main() {
   group('setup', () {
     late FakeKeyManager keys;
-    late List<AccountKeys> completed;
+    late int completed;
     late RecoverySetupController c;
 
-    setUp(() {
+    setUp(() async {
       keys = FakeKeyManager();
-      completed = [];
+      await keys.createAccountKeys(_user);
+      completed = 0;
       c = RecoverySetupController(
         keyManager: keys,
-        userId: _user,
-        onComplete: (k) async => completed.add(k),
+        reauth: (_) async => true,
+        onComplete: () async => completed++,
         random: Random(1),
       );
     });
 
-    test('nothing exists before the explanation is accepted', () {
-      expect(c.step, RecoverySetupStep.explain);
+    test('no words before Face ID or the passcode', () async {
       expect(c.words, isEmpty);
-      expect(keys.vault.hasBlobFor(_user), isFalse);
+      final refused = RecoverySetupController(
+          keyManager: keys,
+          reauth: (_) async => false,
+          onComplete: () async {});
+      await refused.start();
+      expect(refused.step, RecoverySetupStep.explain);
+      expect(refused.words, isEmpty);
+      expect(refused.error, RecoveryCopy.showDenied);
     });
 
     test('words appear only on the phrase step', () async {
@@ -64,7 +70,7 @@ void main() {
       expect(await c.submitConfirmation(['', '', '']), isFalse);
       expect(await c.submitConfirmation(['a', 'b']), isFalse);
       expect(await c.submitConfirmation([]), isFalse);
-      expect(completed, isEmpty);
+      expect(completed, 0);
       expect(c.step, RecoverySetupStep.confirm);
       expect(c.confirmWrong, isTrue);
     });
@@ -77,7 +83,7 @@ void main() {
         for (final i in c.confirmPositions) '  ${paper[i].toUpperCase()} ',
       ];
       expect(await c.submitConfirmation(answers), isTrue);
-      expect(completed.length, 1);
+      expect(completed, 1);
       expect(c.step, RecoverySetupStep.done);
       expect(c.words, isEmpty);
     });
@@ -96,7 +102,7 @@ void main() {
       }
       expect(seen.length, 1, reason: 'no signal about which word was wrong');
       expect(RecoveryCopy.confirmWrong, isNot(contains('word 1')));
-      expect(completed, isEmpty);
+      expect(completed, 0);
     });
 
     test('showing the words again keeps the same phrase', () async {
@@ -107,11 +113,12 @@ void main() {
       expect(c.words, first);
     });
 
-    test('a failing upload keeps the person on the confirm step', () async {
+    test('a failure to record it keeps the person on the confirm step',
+        () async {
       final bad = RecoverySetupController(
         keyManager: keys,
-        userId: _user,
-        onComplete: (_) async => throw StateError('offline'),
+        reauth: (_) async => true,
+        onComplete: () async => throw StateError('no space'),
       );
       await bad.start();
       final paper = await _paper(keys);
@@ -119,16 +126,18 @@ void main() {
       final answers = [for (final i in bad.confirmPositions) paper[i]];
       expect(await bad.submitConfirmation(answers), isFalse);
       expect(bad.step, RecoverySetupStep.confirm);
-      expect(bad.error, RecoveryCopy.setupFailed);
+      expect(bad.error, RecoveryCopy.confirmFailed);
     });
 
-    test('no Secure Enclave: fixed copy, still on the explanation', () async {
-      final noSe = FakeKeyManager(vault: _NoEnclaveVault());
+    test('no key on this phone: fixed copy, still on the explanation',
+        () async {
       final cc = RecoverySetupController(
-          keyManager: noSe, userId: _user, onComplete: (_) async {});
+          keyManager: FakeKeyManager(),
+          reauth: (_) async => true,
+          onComplete: () async {});
       await cc.start();
       expect(cc.step, RecoverySetupStep.explain);
-      expect(cc.error, RecoveryCopy.setupUnavailable);
+      expect(cc.error, RecoveryCopy.showFailed);
     });
   });
 
@@ -295,10 +304,4 @@ class _CountingKeys extends FakeKeyManager {
     phraseReads++;
     return super.recoveryPhrase();
   }
-}
-
-class _NoEnclaveVault extends InMemoryDeviceKeyVault {
-  @override
-  Future<void> save(String userId, Uint8List secrets) =>
-      throw KeyManagementException(KeyFailure.secureEnclaveUnavailable);
 }

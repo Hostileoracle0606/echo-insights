@@ -9,6 +9,18 @@ verify_jwt = true
 [functions.embed-entities]
 verify_jwt = false
 
+# Checks who is asking itself; a GET is Stripe's page sending someone back.
+[functions.billing]
+verify_jwt = false
+
+# Stripe signs its own requests.
+[functions.stripe-webhook]
+verify_jwt = false
+
+[auth]
+# The first conversation happens before there is an account.
+enable_anonymous_sign_ins = true
+
 # Local-dev-only port overrides: this machine already runs another Supabase
 # project's local stack on the CLI defaults (54321-54327). Shifted by +1000 to
 # avoid colliding with it — has no effect on the linked remote project.

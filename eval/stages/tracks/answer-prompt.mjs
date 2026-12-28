@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const PROMPT_SHA256 = '0e7bb43120db72f69cbda1cbcc005c2e723867002f3038a87e53306547e577ec';
+export const PROMPT_SHA256 = 'fab8c7deba16618930d88b6c10120bd3548d830cf3629d096f99a6312c1a216e';
 const source = join(resolve(dirname(fileURLToPath(import.meta.url)), '../../..'), 'lib/logic/conversation_policy.dart');
 
 export function productionAnswerPrompt() {

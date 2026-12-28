@@ -22,12 +22,12 @@ void main() {
     expect(theme.extension<LumenSurface>(), isNotNull);
   });
 
-  test('LumenSurface exposes the radius scale and warm shadows', () {
+  test('LumenSurface exposes the radius scale and hard card edge', () {
     final s = theme.extension<LumenSurface>()!;
     expect(s.radiusSm, 4);
     expect(s.radiusLg, 8);
-    expect(s.radius2xl, 16);
-    expect(s.shadowPaper.length, 2);
+    expect(s.radius2xl, 24);
+    expect(s.shadowPaper.single.blurRadius, 0);
     expect(s.shadowInk.length, 1);
   });
 
@@ -35,11 +35,11 @@ void main() {
     expect(theme.textTheme.displayLarge!.fontFamily, 'Fraunces');
   });
 
-  test('LumenSurface radiusTile is 14 and survives copyWith and lerp', () {
+  test('LumenSurface radiusTile is 22 and survives copyWith and lerp', () {
     final s = theme.extension<LumenSurface>()!;
-    expect(s.radiusTile, 14);
-    expect(s.copyWith(radiusXl: 1).radiusTile, 14);
+    expect(s.radiusTile, 22);
+    expect(s.copyWith(radiusXl: 1).radiusTile, 22);
     expect(s.copyWith(radiusTile: 20).radiusTile, 20);
-    expect(s.lerp(s.copyWith(radiusTile: 20), 0.5).radiusTile, 17);
+    expect(s.lerp(s.copyWith(radiusTile: 20), 0.5).radiusTile, 21);
   });
 }

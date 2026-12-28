@@ -14,6 +14,7 @@ import 'package:lumen/screens/journal/wikilink.dart';
 import 'package:lumen/theme/lumen_colors.dart';
 import 'package:lumen/theme/lumen_text.dart';
 import 'package:lumen/widgets/beta_badge.dart';
+import '../../widgets/lumen_ui.dart';
 
 Future<void> showEntityNoteSheet(BuildContext context, String entityId) {
   return showModalBottomSheet<void>(
@@ -80,17 +81,10 @@ class _EntityNoteSheetState extends ConsumerState<EntityNoteSheet> {
       builder: (context, scrollController) {
         return DecoratedBox(
           decoration: BoxDecoration(
-            color: colors.card,
+            color: colors.paper,
             borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(16),
+              top: Radius.circular(28),
             ),
-            boxShadow: [
-              BoxShadow(
-                blurRadius: 30,
-                color: Colors.black.withValues(alpha: 0.18),
-                offset: const Offset(0, -12),
-              ),
-            ],
           ),
           child: entity == null
               ? _unavailable(scrollController, colors)
@@ -105,7 +99,7 @@ class _EntityNoteSheetState extends ConsumerState<EntityNoteSheet> {
       children: [
         if (_canGoBack)
           IconButton(
-            icon: const Icon(Icons.chevron_left),
+            icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
             color: colors.mutedForeground,
             tooltip: 'Back',
             onPressed: _back,
@@ -114,7 +108,7 @@ class _EntityNoteSheetState extends ConsumerState<EntityNoteSheet> {
           const SizedBox(width: 48, height: 48),
         const Spacer(),
         IconButton(
-          icon: const Icon(Icons.close),
+          icon: const Icon(Icons.close_rounded),
           color: colors.mutedForeground,
           tooltip: 'Close',
           onPressed: () => Navigator.of(context).maybePop(),
@@ -126,7 +120,7 @@ class _EntityNoteSheetState extends ConsumerState<EntityNoteSheet> {
   Widget _unavailable(ScrollController controller, LumenColors colors) {
     return ListView(
       controller: controller,
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
       children: [
         _header(colors),
         const SizedBox(height: 24),
@@ -174,7 +168,7 @@ class _EntityNoteSheetState extends ConsumerState<EntityNoteSheet> {
     return ListView(
       controller: controller,
       padding: EdgeInsets.fromLTRB(
-          16, 8, 16, 28 + MediaQuery.viewInsetsOf(context).bottom),
+          24, 8, 24, 28 + MediaQuery.viewInsetsOf(context).bottom),
       children: [
         _header(colors),
         Row(
@@ -189,20 +183,17 @@ class _EntityNoteSheetState extends ConsumerState<EntityNoteSheet> {
               ),
             ),
             Text(
-              entity.type.name.toUpperCase(),
+              '${entity.type.name[0].toUpperCase()}${entity.type.name.substring(1)}',
               style: LumenText.eyebrow(colors.mutedForeground),
             ),
           ],
         ),
-        const SizedBox(height: 4),
-        Text(
-          entity.name,
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 8),
+        Text(entity.name, style: lumenTitle(context)),
+        const SizedBox(height: 8),
         Text(
           _metaLine(entity),
-          style: TextStyle(fontSize: 12, color: colors.mutedForeground),
+          style: lumenText(context, size: 14),
         ),
         ..._description(entity, colors),
         if (outbound.isNotEmpty) ...[
@@ -233,7 +224,7 @@ class _EntityNoteSheetState extends ConsumerState<EntityNoteSheet> {
                 foregroundColor: WidgetStatePropertyAll(colors.destructive),
               ),
               onPressed: () => _confirmRemove(entity),
-              icon: const Icon(Icons.delete_outline, size: 18),
+              icon: const Icon(Icons.delete_outline_rounded, size: 18),
               label: const Text('Remove from memory'),
             ),
           ),
@@ -279,10 +270,9 @@ class _EntityNoteSheetState extends ConsumerState<EntityNoteSheet> {
           minLines: 2,
           maxLines: 8,
           textCapitalization: TextCapitalization.sentences,
-          style: TextStyle(fontSize: 15, height: 1.5, color: colors.ink),
+          style: lumenText(context, size: 17, color: colors.ink),
           decoration: const InputDecoration(
             labelText: 'Description',
-            border: OutlineInputBorder(),
           ),
         ),
         ListenableBuilder(
@@ -314,7 +304,7 @@ class _EntityNoteSheetState extends ConsumerState<EntityNoteSheet> {
         const SizedBox(height: 14),
         Text(
           entity.description!,
-          style: TextStyle(fontSize: 15, height: 1.5, color: colors.ink),
+          style: lumenText(context, size: 17, color: colors.ink),
         ),
       ],
       Row(
@@ -322,7 +312,7 @@ class _EntityNoteSheetState extends ConsumerState<EntityNoteSheet> {
           if (entity.descriptionSource == 'user')
             Text(
               'Edited by you',
-              style: TextStyle(fontSize: 12, color: colors.mutedForeground),
+              style: lumenText(context, size: 14),
             ),
           const Spacer(),
           Semantics(
@@ -436,9 +426,9 @@ class _EntityNoteSheetState extends ConsumerState<EntityNoteSheet> {
 
   Widget _sectionLabel(String text, LumenColors colors) {
     return Padding(
-      padding: const EdgeInsets.only(top: 18, bottom: 8),
+      padding: const EdgeInsets.only(top: 26, bottom: 8),
       child: Text(
-        text.toUpperCase(),
+        text,
         style: LumenText.eyebrow(colors.mutedForeground),
       ),
     );
@@ -468,10 +458,7 @@ class _EntityNoteSheetState extends ConsumerState<EntityNoteSheet> {
             ? [
                 Text(
                   '$label → ',
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: colors.mutedForeground,
-                  ),
+                  style: lumenText(context, size: 16),
                 ),
                 link,
               ]
@@ -479,10 +466,7 @@ class _EntityNoteSheetState extends ConsumerState<EntityNoteSheet> {
                 link,
                 Text(
                   ' — $label',
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: colors.mutedForeground,
-                  ),
+                  style: lumenText(context, size: 16),
                 ),
               ],
       ),
@@ -497,12 +481,12 @@ class _EntityNoteSheetState extends ConsumerState<EntityNoteSheet> {
         children: [
           Text(
             relativeTime(entry.createdAt),
-            style: TextStyle(fontSize: 12, color: colors.mutedForeground),
+            style: lumenText(context, size: 14),
           ),
           const SizedBox(height: 3),
           Text(
             snippet(entry.text),
-            style: TextStyle(fontSize: 13, height: 1.4, color: colors.ink),
+            style: lumenText(context, color: colors.ink),
           ),
         ],
       ),

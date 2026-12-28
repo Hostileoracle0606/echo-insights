@@ -12,6 +12,7 @@ import 'package:lumen/audio/pcm_capture.dart';
 import 'package:lumen/audio/pcm_player.dart';
 import 'package:lumen/logic/resume_context.dart';
 import 'package:lumen/logic/turn_state.dart' hide CommitCommitted;
+import 'package:lumen/models/entity.dart';
 import 'package:lumen/models/follow_up.dart';
 import 'package:lumen/models/graph_patch.dart';
 import 'package:lumen/models/journal_entry.dart';
@@ -43,6 +44,7 @@ const _otherNotebookId = '5c1d2a9e-7b3f-4e8a-9d61-0f2b7c4e8a13';
 
 class _FakeMic implements MicCapture {
   void Function(Uint8List)? _onChunk;
+  bool allowed = true;
   int starts = 0;
   int stops = 0;
   bool get recording => _onChunk != null;
@@ -50,7 +52,7 @@ class _FakeMic implements MicCapture {
   void speak(int n) => _onChunk?.call(Uint8List.fromList([n, n]));
 
   @override
-  Future<bool> hasPermission() async => true;
+  Future<bool> hasPermission() async => allowed;
 
   @override
   Future<void> start(void Function(Uint8List pcm16) onChunk) async {
@@ -215,6 +217,14 @@ class _EndingNotebooks implements SupabaseService {
   Future<void> endNotebook(String notebookId) async {
     if (failWith != null) throw failWith!;
     ended.add(notebookId);
+  }
+
+  final removed = <String>[];
+
+  @override
+  Future<bool> deleteEmptyNotebook(String notebookId) async {
+    removed.add(notebookId);
+    return true;
   }
 
   @override
@@ -415,6 +425,47 @@ void main() {
   late _Harness h;
   tearDown(() => h.dispose());
 
+  test('without the microphone: typed, and the microphone can come later',
+      () async {
+    h = _Harness();
+    h.mic.allowed = false;
+    final entering = h.journal.enterNotebook(_notebookId);
+    await h.waitForSocket(1);
+    h.socket.serverSends({'setupComplete': <String, dynamic>{}});
+    expect((await entering).succeeded, isTrue);
+    expect(h.journal.status, SessionStatus.paused);
+    expect(h.journal.withoutMic, isTrue);
+    expect(h.mic.starts, 0);
+    expect(h.journal.sendTypedTurn('I saw Maya.'), isTrue);
+
+    expect((await h.journal.resumeMic()).succeeded, isTrue);
+    expect(h.journal.withoutMic, isTrue, reason: 'still not allowed');
+
+    h.mic.allowed = true;
+    expect((await h.journal.resumeMic()).succeeded, isTrue);
+    expect(h.journal.status, SessionStatus.live);
+    expect(h.mic.recording, isTrue);
+    expect(h.sockets, hasLength(1), reason: 'the same conversation');
+  });
+
+  test('only Lumen\'s greeting: nothing is saved and the notebook goes',
+      () async {
+    final notebooks = _EndingNotebooks();
+    h = _Harness(supabase: notebooks);
+    final entering = h.journal.enterNotebook(_notebookId);
+    await h.waitForSocket(1);
+    h.socket.serverSends({'setupComplete': <String, dynamic>{}});
+    await entering;
+    expect(h.journal.transcriptRows, isNotEmpty, reason: 'the greeting');
+
+    final left = await h.journal.leaveNotebook();
+    expect(left.nothingSaved, isTrue);
+    expect(notebooks.removed, [_notebookId]);
+    expect(notebooks.ended, isEmpty);
+    expect(h.transcripts.saved, isEmpty);
+    expect(h.cards.closed, isEmpty);
+  });
+
   test('a session never creates a notebook: no notebook, no session', () async {
     h = _Harness();
 
@@ -449,7 +500,7 @@ void main() {
     expect(context, isNot(contains('[session brief]')));
     expect(context.split('\n').last, startsWith('[graph summary] '));
     expect(_toolNames(JournalNotifier.liveTools),
-        ['get_relevant_memory', 'correct_memory']);
+        ['get_relevant_memory', 'get_questions', 'correct_memory']);
     expect(
       h.journal.transcriptRows
           .where((row) => row.turn.turnId.startsWith('lumen-greeting')),
@@ -901,8 +952,7 @@ void main() {
       });
     // The greeting is saved first; wait for the user's turn.
     for (var i = 0;
-        i < 50 &&
-            !h.transcripts.saved.any((t) => t.role == Speaker.user);
+        i < 50 && !h.transcripts.saved.any((t) => t.role == Speaker.user);
         i++) {
       await Future<void>.delayed(const Duration(milliseconds: 5));
     }
@@ -1008,6 +1058,44 @@ void main() {
     expect(h.cards.closed, isEmpty);
   });
 
+  test('get_questions answers from the graph as it is now', () async {
+    final now = DateTime.now();
+    h = _Harness(
+      state: JournalState.empty().copyWith(entities: {
+        'swimming': Entity(
+          id: 'swimming',
+          name: 'swimming',
+          type: EntityType.activity,
+          metadata: const {},
+          mentions: 1,
+          firstSeen: now,
+          lastSeen: now,
+          questions: const ['What does the water give you?'],
+        ),
+      }),
+      history: const [
+        ConversationTurn(
+          turnId: 'saved-1',
+          role: Speaker.user,
+          text: 'I swam.',
+          createdAt: '2026-12-24T12:00:00.000Z',
+        ),
+      ],
+    );
+    await h.journal.enterNotebook(_notebookId);
+    await h.startLive();
+    h.socket.serverSends({
+      'toolCall': {
+        'functionCalls': [
+          {'id': 'q1', 'name': 'get_questions', 'args': <String, dynamic>{}},
+        ],
+      },
+    });
+    await pumpEventQueue();
+    final answer = h.socket.sent.lastWhere((m) => m['tool_response'] != null);
+    expect(answer.toString(), contains('What does the water give you?'));
+  });
+
   test('an old notebook opens quietly with its saved conversation', () async {
     h = _Harness(history: const [
       ConversationTurn(
@@ -1044,8 +1132,12 @@ void main() {
           ((turn['parts'] as List).single as Map)['text']
         ),
     ];
-    expect(turns.first.$2, startsWith('[graph summary] '),
-        reason: 'the summary leads, then the saved conversation');
+    expect(
+        turns.first.$2,
+        matches(RegExp(r'^\[time away\] It has been about .+ since you last '
+            r'talked\.\n\[graph summary\] ')),
+        reason: 'how long it has been and the summary lead, then the saved '
+            'conversation');
     expect(
       turns.skip(1),
       [
@@ -1198,6 +1290,38 @@ void main() {
     expect((await retrying).succeeded, isTrue);
     expect(h.journal.joining, JoiningPhase.none);
     expect(h.journal.status, SessionStatus.live);
+  });
+
+  test('Gemini refusing the session is not blamed on the connection',
+      () async {
+    h = _Harness();
+
+    final entering = h.journal.enterNotebook(_notebookId);
+    await h.waitForSocket(1);
+    h.socket.serverCloses(1011, 'Your prepayment credits are depleted.');
+    final result = await entering;
+
+    expect(result.succeeded, isFalse);
+    expect(result.message, contains("isn't your connection"));
+    expect(h.journal.joining, JoiningPhase.unavailable);
+
+    final retrying = h.journal.retryJoining();
+    await h.waitForSocket(2);
+    h.socket.serverSends({'setupComplete': <String, dynamic>{}});
+    expect((await retrying).succeeded, isTrue);
+    expect(h.journal.joining, JoiningPhase.none);
+  });
+
+  test('a connection that drops while joining still says so', () async {
+    h = _Harness();
+
+    final entering = h.journal.enterNotebook(_notebookId);
+    await h.waitForSocket(1);
+    h.socket.serverCloses(1006, null);
+    final result = await entering;
+
+    expect(result.message, contains('Check your connection'));
+    expect(h.journal.joining, JoiningPhase.failed);
   });
 
   test('"Open without voice" drops the banner and leaves the mic idle',

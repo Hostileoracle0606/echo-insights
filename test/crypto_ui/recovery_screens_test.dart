@@ -63,17 +63,19 @@ void main() {
     testWidgets('warning before the phrase; phrase; warning at confirmation',
         (tester) async {
       final keys = FakeKeyManager();
+      await tester.runAsync(() => keys.createAccountKeys(_user));
       var completed = 0;
       final c = RecoverySetupController(
           keyManager: keys,
-          userId: _user,
-          onComplete: (_) async => completed++);
+          reauth: (_) async => true,
+          onComplete: () async => completed++);
       await tester.pumpWidget(_app(RecoverySetupScreen(controller: c)));
 
       // 1. Explanation: warning visible, no words anywhere.
       expect(find.text(RecoveryCopy.lossWarning), findsOneWidget);
       expect(find.byKey(const Key('phraseGrid')), findsNothing);
 
+      await tester.ensureVisible(find.byKey(const Key('explainContinue')));
       await tester.runAsync(() async {
         await tester.tap(find.byKey(const Key('explainContinue')));
         await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -140,12 +142,124 @@ void main() {
               const MethodChannel('lumen/secure_screen'), null));
       final c = RecoverySetupController(
           keyManager: FakeKeyManager(),
-          userId: _user,
-          onComplete: (_) async {});
+          reauth: (_) async => true,
+          onComplete: () async {});
       await tester.pumpWidget(_app(RecoverySetupScreen(controller: c)));
       expect(calls.map((m) => m.arguments), [true]);
       await tester.pumpWidget(_app(const SizedBox()));
       expect(calls.map((m) => m.arguments), [true, false]);
+    });
+  });
+
+  group('the explanation step', () {
+    RecoverySetupController controller() => RecoverySetupController(
+        keyManager: FakeKeyManager(),
+        reauth: (_) async => true,
+        onComplete: () async {});
+
+    const title = 'Your conversations have their own key.';
+    const lost = 'What if I lose my phone?';
+    const lostAnswer =
+        'Type your twelve words on the new one and your journal opens again.';
+    const both = 'What if I lose the words too?';
+    const bothAnswer =
+        'Then your saved conversations stay locked for good, even for us. What '
+        'Lumen remembers about people and places is stored separately.';
+
+    testWidgets('the new wording, with two questions that open one at a time',
+        (tester) async {
+      _tall(tester);
+      await tester
+          .pumpWidget(_app(RecoverySetupScreen(controller: controller())));
+      await tester.pumpAndSettle();
+      expect(find.text(title, findRichText: true), findsNothing,
+          reason: 'broken into two lines at normal size');
+      expect(find.text(title.replaceFirst(' have', '\nhave')), findsOneWidget);
+      expect(
+          find.text('It lives on this phone. Twelve words are your spare, so '
+              'grab a pen and paper.'),
+          findsOneWidget);
+      expect(find.text(RecoveryCopy.lossWarning), findsOneWidget);
+      expect(find.text('I have a pen. Show my words'), findsOneWidget);
+      expect(find.text('Not now'), findsOneWidget);
+      expect(find.text(lostAnswer), findsNothing);
+      expect(find.text(bothAnswer), findsNothing);
+
+      await tester.tap(find.text(lost));
+      await tester.pump();
+      expect(find.text(lostAnswer), findsOneWidget);
+      await tester.tap(find.text(both));
+      await tester.pump();
+      expect(find.text(bothAnswer), findsOneWidget);
+      expect(find.text(lostAnswer), findsNothing);
+      await tester.tap(find.text(both));
+      await tester.pump();
+      expect(find.text(bothAnswer), findsNothing);
+    });
+
+    testWidgets(
+        'a release build without the owner approval shows the old '
+        'explanation, with the warning', (tester) async {
+      _tall(tester);
+      await tester.pumpWidget(_app(
+          RecoverySetupScreen(controller: controller(), releaseMode: true)));
+      await tester.pumpAndSettle();
+      expect(find.text(RecoveryCopy.explainTitle), findsOneWidget);
+      for (final p in RecoveryCopy.explainParagraphs) {
+        expect(find.text(p), findsOneWidget);
+      }
+      expect(find.textContaining('have their own key'), findsNothing);
+      expect(find.text(lost), findsNothing);
+      expect(find.text(both), findsNothing);
+      expect(find.text(RecoveryCopy.lossWarning), findsOneWidget);
+      expect(find.byKey(const Key('explainContinue')), findsOneWidget);
+      expect(find.byKey(const Key('explainBack')), findsOneWidget);
+    });
+
+    test('the new wording waits for approval in release builds only', () {
+      final old = RecoveryCopy.explanation(releaseMode: true);
+      expect(old.title, RecoveryCopy.explainTitle);
+      expect(old.paragraphs, RecoveryCopy.explainParagraphs);
+      expect(old.questions, isEmpty);
+      for (final copy in [
+        RecoveryCopy.explanation(releaseMode: true, approved: true),
+        RecoveryCopy.explanation(releaseMode: false),
+      ]) {
+        expect(copy.title, title);
+        expect(copy.questions.map((q) => q.answer), [lostAnswer, bothAnswer]);
+      }
+    });
+
+    testWidgets(
+        'a small phone at 200% text scrolls, without overflow, to '
+        'both buttons', (tester) async {
+      tester.view.physicalSize = const Size(375, 667);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      for (final releaseMode in [false, true]) {
+        await tester.pumpWidget(MaterialApp(
+          theme: LumenTheme.light(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+                textScaler: const TextScaler.linear(2),
+                disableAnimations: true),
+            child: child!,
+          ),
+          home: RecoverySetupScreen(
+              key: ValueKey(releaseMode),
+              controller: controller(),
+              releaseMode: releaseMode),
+        ));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        for (final key in ['explainContinue', 'explainBack']) {
+          await tester.ensureVisible(find.byKey(Key(key)));
+          await tester.pump();
+          expect(find.byKey(Key(key)).hitTestable(), findsOneWidget);
+          expect(tester.getSize(find.byKey(Key(key))).height,
+              greaterThanOrEqualTo(44));
+        }
+      }
     });
   });
 
@@ -281,9 +395,11 @@ void main() {
         () async {
       final printed = await _capturePrints(() async {
         final keys = FakeKeyManager();
-        late AccountKeys done;
+        final done = await keys.createAccountKeys(_user);
         final s = RecoverySetupController(
-            keyManager: keys, userId: _user, onComplete: (k) async => done = k);
+            keyManager: keys,
+            reauth: (_) async => true,
+            onComplete: () async {});
         await s.start();
         final words = [...s.words];
         s.continueToConfirm();
@@ -353,4 +469,5 @@ List<String> printedWords = const [];
 /// line, not a substring, keeps a random word like "hat" from matching the
 /// static copy ("that").
 Finder _phraseLine(String word) => find.byWidgetPredicate((w) =>
-    w is Text && RegExp('^\\d+\\. ${RegExp.escape(word)}\$').hasMatch(w.data ?? ''));
+    w is Text &&
+    RegExp('^\\d+\\. ${RegExp.escape(word)}\$').hasMatch(w.data ?? ''));

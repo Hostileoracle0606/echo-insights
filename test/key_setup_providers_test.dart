@@ -8,7 +8,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumen/crypto/lumen_crypto.dart';
 import 'package:lumen/crypto_ui/recovery_entry_controller.dart';
-import 'package:lumen/crypto_ui/recovery_setup_controller.dart';
 import 'package:lumen/logic/turn_state.dart';
 import 'package:lumen/providers/auth_provider.dart';
 import 'package:lumen/providers/key_manager_provider.dart';
@@ -53,29 +52,19 @@ void main() {
     await container.read(authProvider.future);
 
     // 1. Before setup: the gate says needsSetup, and a save cannot happen.
-    expect(await container.read(keyStatusProvider.future), KeyStatus.needsSetup);
+    expect(
+        await container.read(keyStatusProvider.future), KeyStatus.needsSetup);
     await expectLater(
-        container
-            .read(transcriptStoreProvider)
-            .save(fakeNotebookId, _turn()),
+        container.read(transcriptStoreProvider).save(fakeNotebookId, _turn()),
         throwsA(anything));
     expect(backend.turns, isEmpty);
     expect(backend.bodies.join(), isNot(contains('Priyanka')));
 
-    // 2. The real setup flow: phrase shown, three words confirmed, upload.
-    final service = container.read(keySetupServiceProvider);
-    final setup = RecoverySetupController(
-      keyManager: keys,
-      userId: fakeUserId,
-      onComplete: service.upload,
-    );
-    await setup.start();
-    final words = setup.words;
-    setup.continueToConfirm();
-    final ok = await setup.submitConfirmation(
-        [for (final i in setup.confirmPositions) words[i]]);
-    expect(ok, isTrue,
-        reason: '${setup.error} ${backend.rpcs} ${backend.bodies.last}');
+    // 2. The key is made and saved; its words can be read any time after.
+    await container
+        .read(keySetupServiceProvider)
+        .upload(await keys.createAccountKeys(fakeUserId));
+    final words = (await keys.recoveryPhrase()).words;
     expect(backend.rpcs,
         ['put_key_bundle', 'put_wrapped_key', 'enable_account_encryption']);
     expect(await container.read(keyStatusProvider.notifier).refresh(),

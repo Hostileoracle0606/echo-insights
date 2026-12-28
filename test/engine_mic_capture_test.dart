@@ -70,9 +70,9 @@ void main() {
     expect(engine.requests, 0);
   });
 
-  test('permission not yet granted: prompts and returns the answer', () async {
+  test('permission not yet granted: no, and never a prompt', () async {
     final engine = _FakeEngine(granted: false, grantOnRequest: false);
     expect(await EngineMicCapture(engine).hasPermission(), isFalse);
-    expect(engine.requests, 1);
+    expect(engine.requests, 0);
   });
 }

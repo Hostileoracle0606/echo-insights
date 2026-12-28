@@ -359,3 +359,13 @@ test("no Lambda source prints directly; everything goes through safeLog", async 
     }
   }
 });
+
+test("a guest reaches live-session and nothing else", async () => {
+  const { guardHandler } = await import("../lambda/close-session/safe-log.mjs");
+  const guest = { requestContext: { authorizer: { lambda: { userId: "g", isGuest: "true" } } } };
+  const run = (source, event) => guardHandler(source, async () => "handled", () => "failed")(event);
+
+  assert.equal((await run("close-session", guest)).statusCode, 403);
+  assert.equal(await run("live-session", guest), "handled");
+  assert.equal(await run("close-session", { requestContext: {} }), "handled");
+});

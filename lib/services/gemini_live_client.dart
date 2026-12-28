@@ -7,6 +7,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import '../audio/pcm_player.dart' show geminiOutputSampleRate;
 import '../logic/reply_timer.dart';
 import '../logic/voice_log.dart';
+import 'lumen_unavailable.dart';
 
 typedef OnTranscript = void Function(String text, bool isFinal);
 /// One chunk of agent PCM16 plus the rate it was produced at (from the
@@ -185,8 +186,12 @@ class GeminiLiveClient {
         vlog('client',
             'socket closed (code=$code reason="$reason" byUs=$_closing)');
         if (!_closing) {
-          final error =
-              StateError('Gemini Live closed the connection ($code $reason)');
+          final detail = 'Gemini Live closed the connection ($code $reason)';
+          // Only a server that was reached gives a close code of its own;
+          // 1005, 1006 and none at all are what a dropped network leaves.
+          final dropped = code == null || code == 1005 || code == 1006;
+          final Object error =
+              dropped ? StateError(detail) : LumenUnavailable(detail);
           _failSetup(error);
           onError?.call(error);
         }

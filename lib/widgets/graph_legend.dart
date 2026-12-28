@@ -25,7 +25,7 @@ class _GraphLegendState extends State<GraphLegend> {
       duration: const Duration(milliseconds: 180),
       decoration: BoxDecoration(
         color: colors.card,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: colors.border),
         boxShadow: surface.shadowPaper,
       ),

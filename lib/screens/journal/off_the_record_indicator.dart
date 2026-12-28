@@ -29,10 +29,10 @@ class OffTheRecordIndicator extends StatelessWidget {
       excludeSemantics: true,
       child: Container(
         key: const Key('offTheRecordIndicator'),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
         decoration: BoxDecoration(
           color: colors.highlight,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(20),
           border: Border.all(color: colors.amberSoft),
         ),
         child: Row(
@@ -57,7 +57,7 @@ class OffTheRecordIndicator extends StatelessWidget {
                     'Off the record',
                     style: TextStyle(
                       fontFamily: LumenText.sansFontFamily,
-                      fontSize: 12.5,
+                      fontSize: 13,
                       fontWeight: FontWeight.w600,
                       color: colors.youLabel,
                     ),
@@ -67,7 +67,7 @@ class OffTheRecordIndicator extends StatelessWidget {
                     offTheRecordNote(earlierSaved: earlierSaved),
                     style: TextStyle(
                       fontFamily: LumenText.sansFontFamily,
-                      fontSize: 12,
+                      fontSize: 13,
                       height: 1.3,
                       color: colors.ink,
                     ),

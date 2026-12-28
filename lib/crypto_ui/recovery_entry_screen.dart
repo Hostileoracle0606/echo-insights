@@ -88,7 +88,7 @@ class _RecoveryEntryScreenState extends State<RecoveryEntryScreen> {
             leading: IconButton(
               key: const Key('entryClose'),
               tooltip: RecoveryCopy.back,
-              icon: const Icon(Icons.arrow_back),
+              icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
               onPressed: () => Navigator.of(context).maybePop(false),
             ),
             footer: suggestions.isEmpty

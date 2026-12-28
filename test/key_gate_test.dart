@@ -9,9 +9,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lumen/crypto/lumen_crypto.dart';
 import 'package:lumen/crypto_ui/key_gate.dart';
 import 'package:lumen/crypto_ui/recovery_entry_screen.dart';
-import 'package:lumen/crypto_ui/recovery_setup_screen.dart';
 import 'package:lumen/providers/auth_provider.dart';
 import 'package:lumen/providers/key_manager_provider.dart';
+import 'package:lumen/providers/words_pending_provider.dart';
 import 'package:lumen/providers/key_setup_provider.dart';
 import 'package:lumen/providers/supabase_provider.dart';
 import 'package:lumen/services/key_setup_service.dart';
@@ -21,6 +21,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:lumen/services/notebook_commit_service.dart';
 
 import 'support/fake_key_backend.dart';
+import 'support/memory_words_pending.dart';
 import 'support/sealed_phone.dart';
 
 User _user(String id) => User(
@@ -38,6 +39,7 @@ class _Harness {
   final FakeKeyManager keys;
   bool? gate;
   final outcomes = <RestoreOutcome>[];
+  final words = MemoryWordsPending();
   String scope = 'nb-a';
   bool force = false;
 
@@ -45,6 +47,7 @@ class _Harness {
         overrides: [
           supabaseClientProvider.overrideWithValue(backend.client),
           keyManagerProvider.overrideWithValue(keys),
+          wordsPendingStoreProvider.overrideWithValue(words),
           authProvider.overrideWith((ref) => Stream.value(_user(fakeUserId))),
         ],
         child: MaterialApp(
@@ -54,18 +57,20 @@ class _Harness {
               builder: (context, ref, _) {
                 ref.watch(authProvider); // the signed-in user, as the app has
                 return Column(children: [
-                TextButton(
-                  key: const Key('gate'),
-                  onPressed: () async => gate = await ensureKeysReady(context, ref),
-                  child: const Text('gate'),
-                ),
-                TextButton(
-                  key: const Key('restore'),
-                  onPressed: () async => outcomes.add(
-                      await restoreIfNeeded(context, ref, scope: scope, force: force)),
-                  child: const Text('restore'),
-                ),
-              ]);
+                  TextButton(
+                    key: const Key('gate'),
+                    onPressed: () async =>
+                        gate = await ensureKeysReady(context, ref),
+                    child: const Text('gate'),
+                  ),
+                  TextButton(
+                    key: const Key('restore'),
+                    onPressed: () async => outcomes.add(await restoreIfNeeded(
+                        context, ref,
+                        scope: scope, force: force)),
+                    child: const Text('restore'),
+                  ),
+                ]);
               },
             ),
           ),
@@ -77,11 +82,10 @@ Future<void> _upload(FakeKeyBackend backend, FakeKeyManager keys) async {
   final account = await keys.createAccountKeys(fakeUserId);
   final client = backend.client;
   await KeySetupService(
-          keys: keys,
-          rpc: (fn, [p]) => client.rpc(fn, params: p),
-          readBundle: () async => null,
-          userId: () => fakeUserId)
-      .upload(account);
+      keys: keys,
+      rpc: (fn, [p]) => client.rpc(fn, params: p),
+      readBundle: () async => null,
+      userId: () => fakeUserId).upload(account);
 }
 
 Future<void> _cancelPhraseScreen(WidgetTester t) async {
@@ -91,14 +95,17 @@ Future<void> _cancelPhraseScreen(WidgetTester t) async {
 }
 
 void main() {
-  testWidgets('a failed key check is not cached: the user is told, and the next '
+  testWidgets(
+      'a failed key check is not cached: the user is told, and the next '
       'try works without restarting the app', (t) async {
-    final h = _Harness(FakeKeyBackend()..failBundleRead = true, FakeKeyManager());
+    final h =
+        _Harness(FakeKeyBackend()..failBundleRead = true, FakeKeyManager());
     await t.pumpWidget(h.app());
     await t.pump();
 
     await t.tap(find.byKey(const Key('gate')));
-    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 200)));
     await t.pumpAndSettle();
     expect(h.gate, isFalse);
     expect(find.text("Can't check your keys, try again"), findsOneWidget);
@@ -107,13 +114,18 @@ void main() {
     h.backend.failBundleRead = false;
     await t.pumpAndSettle(const Duration(seconds: 5));
     await t.tap(find.byKey(const Key('gate')));
-    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 200)));
     await t.pumpAndSettle();
-    expect(find.byType(RecoverySetupScreen), findsOneWidget,
-        reason: 'a user with no keys is taken to setup, not stuck on the error');
+    expect(h.gate, isTrue);
+    expect(find.byKey(const Key('gate')), findsOneWidget,
+        reason: 'the key is made without a screen');
+    expect(h.keys.isUnlocked, isTrue);
+    expect(h.words.ids, {fakeUserId}, reason: 'the words are asked for later');
   });
 
-  testWidgets('a phone with no key for an account that has a bundle opens the '
+  testWidgets(
+      'a phone with no key for an account that has a bundle opens the '
       'phrase screen', (t) async {
     final backend = FakeKeyBackend();
     await _upload(backend, FakeKeyManager());
@@ -141,7 +153,8 @@ void main() {
     expect(h.gate, isTrue);
   });
 
-  testWidgets('cancelling the phrase screen is remembered for that notebook: '
+  testWidgets(
+      'cancelling the phrase screen is remembered for that notebook: '
       'it is not opened again and again; another notebook asks once more',
       (t) async {
     final backend = FakeKeyBackend();
@@ -171,7 +184,8 @@ void main() {
     await _cancelPhraseScreen(t);
   });
 
-  testWidgets('an explicit tap (Try again, Export) bypasses a remembered cancel '
+  testWidgets(
+      'an explicit tap (Try again, Export) bypasses a remembered cancel '
       'and clears it', (t) async {
     final backend = FakeKeyBackend();
     await _upload(backend, FakeKeyManager());
@@ -183,7 +197,8 @@ void main() {
     await _cancelPhraseScreen(t);
     await t.tap(find.byKey(const Key('restore')));
     await t.pumpAndSettle();
-    expect(find.byType(RecoveryEntryScreen), findsNothing, reason: 'automatic asks respect the cancel');
+    expect(find.byType(RecoveryEntryScreen), findsNothing,
+        reason: 'automatic asks respect the cancel');
 
     h.force = true;
     await t.tap(find.byKey(const Key('restore')));
@@ -214,16 +229,19 @@ void main() {
 
   testWidgets('a check that fails is reported, not treated as nothing to do',
       (t) async {
-    final h = _Harness(FakeKeyBackend()..failBundleRead = true, FakeKeyManager());
+    final h =
+        _Harness(FakeKeyBackend()..failBundleRead = true, FakeKeyManager());
     await t.pumpWidget(h.app());
     await t.pump();
     await t.tap(find.byKey(const Key('restore')));
-    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 200)));
     await t.pumpAndSettle();
     expect(h.outcomes, [RestoreOutcome.checkFailed]);
   });
 
-  test('signing out or changing user locks the key manager and clears the '
+  test(
+      'signing out or changing user locks the key manager and clears the '
       'notebook key cache', () async {
     final keys = FakeKeyManager();
     await keys.createAccountKeys(fakeUserId);
@@ -264,7 +282,8 @@ void main() {
     expect(keys.isUnlocked, isFalse, reason: 'another account: locked');
     expect(directory.cachedCount, 0);
     expect(await sealer.sealer.hasPending(notebookId, 'waiting'), isFalse,
-        reason: 'sealed changes waiting for an answer belong to the old account');
+        reason:
+            'sealed changes waiting for an answer belong to the old account');
 
     await keys.unlock(fakeUserId); // (no-op for a user without keys)
     auth.add(null);

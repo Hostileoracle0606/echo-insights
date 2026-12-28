@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lumen first run</title>
+<meta name="claude:search" content="Clickable phone prototype of the first-run introduction for Lumen, a journal you talk to. A person holds an amber light to speak, explores a small memory map, drags the light through time, forgets a memory, then meets account, key and microphone steps. Warm paper background, serif headlines, onboarding or welcome flow mockup.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:Fraunces;src:url(../../../assets/fonts/Fraunces.ttf);font-weight:100 900;font-display:block}
+@font-face{font-family:Inter;src:url(../../../assets/fonts/Inter.ttf);font-weight:100 900;font-display:swap}
+:root{color-scheme:light;--paper:#F9F5EC;--ink:#17100C;--amber:#EB881F;--amber-soft:#F2D1AD;--sage:#527D65;--card:#FEFBF6;--secondary:#EAE4DA;--border:#D5CCC1;--muted:#ECE7DF;--mfg:#564B42;--highlight:#FBF1E4;--lumen:#3F6550;--you:#8A4A0C;--body:#3A2A1E;--red:#CC272E;--ease:cubic-bezier(.22,.9,.28,1)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:#E4DBCD;color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+button:focus-visible,input:focus-visible+.focus{outline:2px solid var(--ink);outline-offset:3px}
+.desk{height:100%;display:flex;align-items:center;justify-content:center;gap:clamp(28px,6vw,88px);padding:20px}
+.notes{width:250px;flex:none}
+.notes h1{font:400 28px/1.08 Fraunces,Georgia,serif;font-feature-settings:"ss01";margin:0 0 8px}
+.notes p{margin:0 0 18px;color:var(--mfg);font-size:14px}
+.notes ol{list-style:none;margin:0;padding:0}
+.notes li button{width:100%;text-align:left;padding:9px 0 9px 22px;color:var(--mfg);position:relative;font-size:14px;min-height:38px}
+.notes li button::before{content:"";position:absolute;left:2px;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;background:var(--border);background:#C3B7A7;transition:.3s}
+.notes li .now{color:var(--ink);font-weight:500}.notes li .now::before{background:var(--amber);box-shadow:0 0 0 4px #eb881f33}
+.phone{position:relative;width:390px;height:min(844px,calc(100dvh - 40px));flex:none;background:var(--paper);border-radius:46px;overflow:hidden;box-shadow:0 0 0 9px #17100c,0 40px 80px -30px #17100c80;user-select:none;-webkit-user-select:none}
+.bar{position:absolute;z-index:30;inset:0 0 auto;padding:22px 20px 0;display:flex;align-items:center;gap:10px;height:66px;transition:opacity .4s}
+.bar button{height:44px;display:grid;place-items:center;color:var(--mfg);font-size:14px}
+.bar [hidden]{display:none}.bar .back{width:32px}.bar .skip{margin-left:auto;padding:0 2px}
+.dash{display:flex;gap:5px}.dash i{width:16px;height:3px;border-radius:2px;background:var(--border);transition:.5s var(--ease)}.dash i.f{background:var(--ink)}.dash i.c{width:30px}
+section{position:absolute;inset:0;padding:78px 24px 26px;display:flex;flex-direction:column;visibility:hidden;opacity:0;transition:opacity .28s,visibility 0s .28s}
+section{overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:none}section::-webkit-scrollbar{display:none}#s2{overflow:hidden}
+section.on{visibility:visible;opacity:1;transition:opacity .35s .12s}
+section .r{opacity:0;transform:translateY(22px)}
+section.on .r{opacity:1;transform:none;transition:opacity .6s var(--ease),transform .75s var(--ease);transition-delay:calc(var(--d,0)*85ms + 140ms)}
+h2{font:400 37px/1.04 Fraunces,Georgia,serif;font-feature-settings:"ss01";letter-spacing:-.8px;margin:0 0 10px;text-wrap:balance}
+.sub{margin:0;color:var(--mfg);max-width:36ch;text-wrap:pretty}
+.cta{height:58px;border-radius:29px;background:var(--ink);color:var(--paper);font-weight:500;width:100%;flex:none;transition:transform .2s var(--ease),opacity .4s;display:flex;align-items:center;justify-content:center;gap:9px}
+.cta:active,.chip:active,.soft:active{transform:scale(.975)}
+.cta[disabled]{opacity:0;pointer-events:none;transform:translateY(8px)}
+.soft{height:44px;width:100%;color:var(--mfg);font-size:14px;flex:none}
+.grow{flex:1}
+.serif{font-family:Fraunces,Georgia,serif;font-feature-settings:"ss01"}
+/* the light */
+#dot{position:absolute;z-index:20;left:0;top:0;width:20px;height:20px;border-radius:50%;background:var(--amber);pointer-events:none;transition:transform .85s var(--ease),width .7s var(--ease),height .7s var(--ease),background .4s,box-shadow .5s;display:grid;place-items:center;color:#fff}
+#dot.live{transition:width .3s,height .3s,background .4s,box-shadow .3s}
+#dot svg{width:42%;opacity:0;transition:opacity .3s}#dot.mic svg{opacity:1}
+#dot.halo{box-shadow:0 0 0 7px #f2d1ad}
+#dot.sun{box-shadow:0 0 0 9px #eb881f2e,0 0 46px 20px #eb881f38}
+#dot.hollow{background:var(--card);box-shadow:none}
+#dot::after,#dot::before{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid var(--amber);opacity:0}
+#dot.speak::before{animation:ring 1.5s ease-out infinite}#dot.speak::after{animation:ring 1.5s .5s ease-out infinite}
+@keyframes ring{from{transform:scale(1);opacity:.65}to{transform:scale(var(--ringto,2.6));opacity:0}}
+#dot.idle::before{animation:ring 2.8s 1s ease-out infinite}
+.anchor{display:block;flex:none}
+/* opening */
+#s0{padding-top:0;justify-content:flex-end}
+.word{font:400 clamp(84px,27vw,104px)/.9 Fraunces,Georgia,serif;font-feature-settings:"ss01";letter-spacing:-3.6px;display:flex;align-items:baseline;margin:0 0 22px -4px}
+@media(min-width:700px){.word{font-size:104px}}
+.word button{width:44px;height:44px;margin:0 0 0 -8px;display:grid;place-items:center;transform:translateY(12px);border-radius:50%}
+.said{margin:0 0 auto;padding-top:92px;color:var(--body);font-size:29px;line-height:1.2;letter-spacing:-.4px;max-width:11em}
+.said span{opacity:0;filter:blur(3px);transition:opacity .5s,filter .5s}.said span.v{opacity:1;filter:none}
+.nudge{margin:0 0 6px;text-align:right;font-size:13px;color:var(--mfg);transition:opacity .4s!important}.nudge.off{opacity:0!important}
+/* talk */
+.chips{display:flex;flex-direction:column;gap:8px;margin-top:20px;transition:opacity .4s,max-height .6s var(--ease),margin .6s;max-height:200px}
+.chip{border:1px solid var(--border);background:var(--card);border-radius:16px;min-height:50px;padding:0 16px;text-align:left;display:flex;align-items:center;gap:11px;transition:.25s}
+.chip i{width:18px;height:18px;border-radius:50%;border:1.5px solid var(--border);flex:none;transition:.25s}
+.chip[aria-pressed=true]{border-color:var(--ink)}.chip[aria-pressed=true] i{border:5.5px solid var(--ink)}
+#s1.going .chips{opacity:0;max-height:0;margin:0;pointer-events:none}
+.talk{flex:1;overflow:hidden;padding-top:22px;font-size:20px;line-height:1.42}
+.who{display:flex;align-items:center;gap:7px;font:600 12px/1 Inter,sans-serif;margin:0 0 9px;color:var(--you);opacity:0;transition:.4s}.who.v{opacity:1}
+.who::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--amber)}.who.l{color:var(--lumen);margin-top:22px}.who.l::before{background:var(--sage)}
+.say{margin:0;font-size:17px;line-height:1.5}.say span{opacity:0;filter:blur(3px);transition:opacity .4s,filter .4s}.say span.v{opacity:1;filter:none}
+.reply{margin:0;color:var(--body);opacity:0;transform:translateY(8px);transition:.7s var(--ease);font-size:21px;line-height:1.3}.reply.v{opacity:1;transform:none}
+.dock{height:118px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;flex:none}
+.hold{width:76px;height:76px;border-radius:50%;touch-action:none;display:grid;place-items:center}
+.tip{font-size:13px;color:var(--mfg);height:20px}
+/* memory */
+.map{position:relative;flex:1;margin:4px -24px 0;touch-action:none}
+.map svg{position:absolute;inset:0;width:100%;height:100%}.map line{stroke:#C9BEB0;stroke-width:1.3}
+.node{position:absolute;left:0;top:0;min-height:44px;padding:0 15px 0 12px;border-radius:22px;background:var(--card);border:1px solid var(--border);display:flex;align-items:center;gap:8px;white-space:nowrap;touch-action:none;font-weight:500;font-size:14px;cursor:grab;opacity:0;transition:opacity .5s,border-color .2s,box-shadow .25s}
+.node.v{opacity:1}.node b{width:11px;height:11px;border-radius:50%;background:var(--c);box-shadow:0 0 11px color-mix(in srgb,var(--c) 55%,transparent)}
+.node.sel{border-color:var(--ink);box-shadow:0 7px 0 -1px #e6dfd3;z-index:3}
+.me{position:absolute;font-size:12px;color:var(--mfg);transform:translate(-50%,18px)}
+.fact{background:var(--card);border:1px solid var(--border);border-radius:20px;box-shadow:0 6px 0 #E6E0D6;padding:15px 17px 16px;min-height:106px;margin-bottom:18px;flex:none}
+.fact strong{font:400 21px/1.2 Fraunces,Georgia,serif;display:flex;align-items:center;gap:9px;margin-bottom:5px}
+.fact strong b{width:9px;height:9px;border-radius:50%;background:var(--c)}.fact span{color:var(--mfg);font-size:14px}
+.swap{animation:swap .45s var(--ease)}@keyframes swap{from{opacity:0;transform:translateY(8px)}}
+/* time */
+.sky{position:relative;height:236px;margin:10px -24px 0;flex:0 1 236px;min-height:150px;overflow:hidden}
+.sky svg{position:absolute;inset:0;width:100%;height:100%}
+.sky input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:grab;touch-action:none;z-index:2}
+.stops{display:flex;justify-content:space-between;font-size:13px;color:var(--mfg);margin:9px 0 20px}.stops span{transition:.3s}.stops .c{color:var(--ink);font-weight:600}
+.open{background:var(--card);border:1px solid var(--border);border-radius:20px;box-shadow:0 6px 0 #E6E0D6;padding:16px 18px 18px;min-height:112px;flex:none}
+.open p.who{opacity:1;margin:0 0 10px;color:var(--lumen);font:600 12px/1 Inter,sans-serif}.open .who::before{background:var(--sage)}
+.open p{margin:0;font-size:22px;line-height:1.27;color:var(--body)}
+.fine{font-size:13px;color:var(--mfg);margin:16px 2px 14px}
+/* forget */
+.keep{background:var(--muted);border-radius:18px;padding:5px 5px 5px 16px;margin-top:20px;flex:none}
+.row{display:grid;grid-template-rows:1fr;transition:grid-template-rows .5s var(--ease),opacity .4s,filter .4s}
+.row>div{overflow:hidden;display:flex;align-items:center;gap:11px}
+.row b{width:9px;height:9px;border-radius:50%;background:var(--c);flex:none}.row p{margin:0;flex:1;padding:9px 0;font-size:14px;line-height:1.35}.row small{font-size:13px;color:var(--mfg);display:block}
+.row .x{width:44px;height:44px;flex:none;display:grid;place-items:center;border-radius:50%;color:var(--mfg)}
+.row.ask p small{color:var(--ink)}
+.row .yn{display:none;gap:4px;padding-right:7px}.row.ask .yn{display:flex}.row.ask .x{display:none}
+.yn button{height:36px;padding:0 13px;border-radius:18px;font-size:13px;font-weight:500}.yn .go{background:var(--ink);color:var(--paper)}
+.row.gone{grid-template-rows:0fr;opacity:0;filter:blur(7px)}
+.told{min-height:44px;margin:12px 2px 10px;font-size:14px;color:var(--mfg)}.told:empty{min-height:0}.told b{color:var(--ink);font-weight:500}
+.sw{display:flex;align-items:center;gap:14px;border-top:1px solid var(--border);padding:15px 2px 0;width:100%;text-align:left}
+.sw p{margin:0;flex:1;font-size:14px;line-height:1.4}.sw p b{font-weight:500;font-size:15px;display:block}.sw p span{color:var(--mfg);font-size:13px}
+.track{width:58px;height:34px;border-radius:17px;background:var(--secondary);border:1px solid var(--border);display:flex;align-items:center;padding:4px;flex:none;transition:.4s}.track .anchor{width:24px;height:24px;transition:margin 0s}
+.sw[aria-checked=true] .track{background:var(--ink);border-color:var(--ink)}.sw[aria-checked=true] .anchor{margin-left:24px}
+.link{color:var(--ink);text-decoration:underline;text-decoration-color:var(--border);text-underline-offset:4px;font-size:14px;min-height:44px;align-self:flex-start}
+/* account, key, mic */
+.big{font-size:58px;line-height:.98;letter-spacing:-1.9px;margin-bottom:16px}
+.big .anchor{display:inline-block;width:14px;height:14px;margin-left:3px}
+.alt{height:56px;border-radius:28px;border:1px solid var(--border);background:var(--card);width:100%;font-weight:500;display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:10px;flex:none}
+.alt.k{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.paper{position:relative;background:var(--card);border:1px solid var(--border);border-radius:6px 20px 20px 6px;box-shadow:0 6px 0 #E6E0D6;padding:18px 18px 18px 26px;margin:22px 0 14px;display:grid;grid-template-columns:repeat(3,1fr);gap:15px 15px;flex:none}
+.paper::before{content:"";position:absolute;left:12px;top:0;bottom:0;width:1px;background:#eb881f66}
+.paper span{border-bottom:1.5px solid var(--border);height:25px;font-size:12px;color:var(--mfg);position:relative;overflow:hidden}
+.paper svg{position:absolute;left:17px;bottom:1px;width:62px;height:17px}.paper path{fill:none;stroke:var(--ink);stroke-width:1.5;stroke-linecap:round;stroke-dasharray:120;stroke-dashoffset:120}
+#s6.on .paper path{animation:write .55s calc(var(--i)*.16s + 1s) linear forwards}@keyframes write{to{stroke-dashoffset:0}}
+details{border-top:1px solid var(--border);font-size:14px}details:last-of-type{border-bottom:1px solid var(--border)}
+summary{list-style:none;min-height:46px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;font-weight:500}summary::-webkit-details-marker{display:none}
+summary::after{content:"+";font-size:19px;font-weight:300;color:var(--mfg)}details[open] summary::after{content:"\2212"}details p{margin:0 0 14px;color:var(--mfg)}
+.mid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.mid .anchor{width:104px;height:104px;margin-bottom:44px}
+#s8{padding-bottom:22px}#s8 .hello{font-size:31px;line-height:1.16;letter-spacing:-.4px;color:var(--body);margin:0 0 24px}
+.start{align-self:flex-start;border:1px solid var(--border);background:var(--card);border-radius:22px;min-height:44px;padding:0 17px;margin-bottom:8px;font-size:14px;font-weight:500}
+.pill{align-self:stretch;height:104px;border-radius:28px;border:1px solid var(--border);background:var(--card);box-shadow:0 7px 0 #E6E0D6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;margin-bottom:8px;flex:none}
+.pill em{font-style:normal;font-weight:500;font-size:13px;color:var(--you)}.pill .anchor{width:46px;height:46px}
+/* sheet */
+.scrim{position:absolute;inset:0;background:#17100c66;z-index:40;opacity:0;pointer-events:none;transition:.35s}
+.sheet{position:absolute;z-index:41;inset:auto 0 0;background:var(--paper);border-radius:28px 28px 0 0;padding:26px 24px 28px;transform:translateY(105%);visibility:hidden;transition:transform .5s var(--ease),visibility 0s .5s;max-height:88%;overflow:auto}
+.sheeton .scrim{opacity:1;pointer-events:auto}.sheeton .sheet{transform:none;visibility:visible;transition:transform .5s var(--ease)}
+.sheet h3{font:400 25px/1.1 Fraunces,Georgia,serif;margin:0 0 14px}.sheet dl{margin:0 0 20px}.sheet dt{font-weight:500;margin-top:13px}.sheet dd{margin:2px 0 0;color:var(--mfg);font-size:14px}
+@media(max-width:860px){.notes{display:none}}
+@media(max-width:520px){.desk{padding:0;display:block}body{background:var(--paper)}.phone{width:100%;height:100%;border-radius:0;box-shadow:none}}
+@media(max-height:740px){section{padding-top:66px;padding-bottom:16px}h2{font-size:32px}.sub{font-size:14px}.said{padding-top:62px;font-size:25px}.open{min-height:120px}.open p{font-size:19px}.big{font-size:48px}.paper{gap:9px 14px;margin:14px 0 10px;padding-block:12px}.mid .anchor{width:84px;height:84px}.keep{margin-top:13px}.row p{padding:5px 0}.dock{height:104px}.told{margin:8px 2px 6px}.sw{padding-top:10px}.fact{min-height:92px;margin-bottom:14px}.stops{margin-bottom:12px}.fine{margin-top:12px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01s!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01s!important;transition-delay:0s!important}}
+</style>
+</head>
+<body>
+<div class="desk">
+  <aside class="notes">
+    <h1>Lumen first run</h1>
+    <p>Everything on the phone works. Hold, tap and drag the amber light. The people and stories are made up.</p>
+    <ol id="jump"></ol>
+  </aside>
+  <main class="phone" id="phone">
+    <div class="bar" id="bar">
+      <button class="back" id="back" aria-label="Back"><svg width="11" height="18" viewBox="0 0 11 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2 2 9l7 7"/></svg></button>
+      <div class="dash" id="dash" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <button class="skip" id="skip">Skip</button>
+    </div>
+    <div id="dot" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 15a3.5 3.5 0 0 0 3.500-3.500v-6a3.500 3.500 0 0 0-7 0v6A3.500 3.500 0 0 0 12 15Z"/><path d="M18.500 11.500a6.500 6.500 0 0 1-13 0M12 18v3.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
+
+    <section id="s0" aria-label="Opening">
+      <p class="said serif" id="said" aria-live="polite"></p>
+      <p class="nudge r" id="nudge" style="--d:9">Tap the light to hear it</p>
+      <h2 class="word r"><span>Lumen</span><button id="hear" aria-label="Hear Lumen speak"><i class="anchor" data-size="19" data-cls="idle" style="width:19px;height:19px"></i></button></h2>
+      <p class="sub r" style="--d:1;font-size:18px;line-height:1.42;margin-bottom:30px;max-width:27ch"><b style="font-weight:500;color:var(--ink)">A journal you talk to.</b> It listens, remembers, and picks up where you left off.</p>
+      <button class="cta r" style="--d:2" data-next>Show me</button>
+      <button class="soft r" style="--d:3" data-go="5">I already have an account</button>
+    </section>
+
+    <section id="s1" aria-label="Talk">
+      <h2 class="r">No blank page. Just say it.</h2>
+      <p class="sub r" style="--d:1" id="talksub">Pick a thought, then hold the light and let it out.</p>
+      <div class="chips r" style="--d:2" id="chips"></div>
+      <div class="talk"><p class="who" id="wy">You</p><p class="say" id="say"></p><p class="who l" id="wl">Lumen</p><p class="reply serif" id="reply" aria-live="polite"></p></div>
+      <div class="dock r" style="--d:3"><button class="hold" id="hold" aria-label="Hold to speak"><i class="anchor" data-size="68" data-cls="mic halo idle" style="width:68px;height:68px"></i></button><span class="tip" id="tip">Hold to talk</span></div>
+      <button class="cta" id="n1" data-next disabled>See what it kept</button>
+    </section>
+
+    <section id="s2" aria-label="Remember">
+      <h2 class="r">It remembers who and what matters.</h2>
+      <p class="sub r" style="--d:1">All of this came from what you just said. Tap one, or pull it around.</p>
+      <div class="map" id="map"><svg id="wires"></svg><i class="anchor" id="core" data-size="24" data-cls="halo" style="position:absolute;width:24px;height:24px"></i><span class="me" id="me">You</span></div>
+      <div class="fact r" style="--d:4" id="fact" aria-live="polite"></div>
+      <button class="cta r" style="--d:5" data-next>Then what?</button>
+    </section>
+
+    <section id="s3" aria-label="Return">
+      <h2 class="r">Next time, it picks up the thread.</h2>
+      <p class="sub r" style="--d:1">Drag the light forward.</p>
+      <div class="sky r" style="--d:2" id="sky"><svg id="arc"></svg><input type="range" id="time" min="0" max="100" value="0" aria-label="Move through time"><span class="focus"></span><i class="anchor" id="sun" data-size="38" data-cls="sun" style="position:absolute;width:38px;height:38px"></i></div>
+      <div class="stops r" style="--d:2" id="stops"><span>Today</span><span>Tomorrow</span><span>In a few days</span><span>Next week</span></div>
+      <div class="open r" style="--d:3"><p class="who">Lumen</p><p class="serif" id="line" aria-live="polite"></p></div>
+      <p class="fine r" style="--d:4">When you open a new conversation, Lumen can pick up where you left off. It never messages you in between.</p>
+      <div class="grow"></div>
+      <button class="cta r" style="--d:5" data-next>And if I want it gone?</button>
+    </section>
+
+    <section id="s4" aria-label="Forget">
+      <h2 class="r">It lets go when you ask.</h2>
+      <p class="sub r" style="--d:1;max-width:none">You decide what stays. Try removing something.</p>
+      <div class="keep r" style="--d:2" id="keep"></div>
+      <p class="told" id="told" aria-live="polite"></p>
+      <button class="sw r" style="--d:3" id="off" role="switch" aria-checked="false"><p><b>Off the record</b><span id="offt">Lumen is keeping what matters.</span></p><span class="track"><i class="anchor" data-size="24"></i></span></button>
+      <button class="link r" style="--d:4;margin-top:8px" id="hears">Who hears you?</button>
+      <div class="grow"></div>
+      <button class="cta r" style="--d:5" data-next>Make it mine</button>
+    </section>
+
+    <section id="s5" aria-label="Account">
+      <div class="grow"></div>
+      <h2 class="big r">Your turn<i class="anchor" data-size="14" data-cls="idle"></i></h2>
+      <p class="sub r" style="--d:1;font-size:16px;margin-bottom:34px">Nothing from the introduction was saved.</p>
+      <button class="alt k r" style="--d:2" data-next><svg width="17" height="20" viewBox="0 0 17 20" fill="currentColor"><path d="M13.900 10.600c0-2.100 1.700-3.100 1.800-3.200a3.900 3.900 0 0 0-3-1.700c-1.300-.1-2.500.8-3.200.8-.6 0-1.600-.7-2.700-.7a4 4 0 0 0-3.400 2c-1.400 2.500-.4 6.200 1 8.200.7 1 1.500 2.100 2.600 2 1 0 1.400-.6 2.700-.6 1.200 0 1.600.6 2.700.6s1.800-1 2.500-2c.8-1.100 1.100-2.200 1.100-2.300 0 0-2.100-.8-2.100-3.100ZM11.800 4.400c.6-.7 1-1.700.9-2.700-.9 0-1.900.6-2.500 1.300-.5.6-1 1.600-.9 2.600 1 .1 2-.5 2.500-1.200Z"/></svg>Continue with Apple</button>
+      <button class="alt r" style="--d:4" data-next>Use my email</button>
+      <button class="soft r" style="--d:5" data-next>I already have an account</button>
+    </section>
+
+    <section id="s6" aria-label="Your key">
+      <h2 class="r">Your conversations get their own key.</h2>
+      <p class="sub r" style="--d:1">It lives on this phone. Twelve words are your spare, so grab a pen and paper.</p>
+      <div class="paper r" style="--d:2" id="paper" aria-hidden="true"></div>
+      <div class="r" style="--d:3">
+        <details name="q"><summary>What if I lose my phone?</summary><p>Type your twelve words on the new one and your journal opens again.</p></details>
+        <details name="q"><summary>What if I lose the words too?</summary><p>Then your saved conversations stay locked for good, even for us. What Lumen remembers about people and places is stored separately.</p></details>
+      </div>
+      <div class="grow"></div>
+      <i class="anchor" data-size="0" style="width:1px;height:1px;align-self:center"></i>
+      <button class="cta r" style="--d:4" data-next>I have a pen. Show my words</button>
+      <button class="soft r" style="--d:5" data-next>Not now</button>
+    </section>
+
+    <section id="s7" aria-label="Microphone">
+      <div class="mid"><i class="anchor" data-size="104" data-cls="mic halo idle"></i>
+        <h2 class="r">Lumen listens when the light is on.</h2>
+        <p class="sub r" style="--d:1">Only during a conversation, and you can pause the microphone at any time.</p></div>
+      <button class="cta r" style="--d:2" data-next>Turn on the microphone</button>
+      <button class="soft r" style="--d:3" data-next>Not now</button>
+    </section>
+
+    <section id="s8" aria-label="First conversation">
+      <div class="grow"></div>
+      <p class="who l v r" style="margin-top:0">Lumen</p>
+      <p class="hello serif r">Hi, I'm Lumen. What's on your mind today?</p>
+      <button class="start r" style="--d:2">Something from today</button>
+      <button class="start r" style="--d:3">Someone I keep thinking about</button>
+      <button class="start r" style="--d:4">I don't know where to start</button>
+      <div class="grow"></div>
+      <div class="pill r" style="--d:3"><em id="state">Listening</em><i class="anchor" data-size="46" data-cls="mic halo idle"></i></div>
+      <button class="soft r" style="--d:5" id="again">Play the introduction again</button>
+    </section>
+
+    <div class="scrim" id="scrim"></div>
+    <div class="sheet" id="sheet" role="dialog" aria-label="Who hears you">
+      <h3>Who hears you</h3>
+      <dl><dt>Google</dt><dd>Hears your voice live while you talk, and helps write your cards and notes.</dd>
+      <dt>Amazon</dt><dd>Runs the processing. It keeps the people, places and notes from each turn for about a week.</dd>
+      <dt>Supabase</dt><dd>Stores your journal. Conversations are locked on your phone first. The map of people, places and facts is not, so Lumen can search it.</dd>
+      <dt>Us</dt><dd>Our rule is that we don't read journals. The map could technically be read by people with admin access.</dd></dl>
+      <button class="cta" id="close">Got it</button>
+    </div>
+    <audio id="voice" src="../../../assets/audio/lumen_opening.wav" preload="auto"></audio>
+  </main>
+</div>
+<script>
+{
+const $=i=>document.getElementById(i),phone=$('phone'),dot=$('dot'),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const C={person:'#C97B3A',place:'#5B8A72',project:'#C0A040',event:'#CF6A52',activity:'#4AA39E',emotion:'#B85A8A'};
+const stories=[
+ {chip:"Someone I love is moving away",say:"Maya's moving to Brooklyn next month. I said I'd help her pack, and I'm happy for her. Mostly.",reply:"Mostly. What's the other part?",
+  nodes:[['Maya','person','Moving to Brooklyn next month. You said you would help her pack.'],['Brooklyn','place','Where Maya is going.'],['Packing','activity','Something you offered to do.'],['Mostly happy','emotion','How you feel about Maya leaving.']],
+  lines:["Mostly. What's the other part?","You were mostly happy for Maya. How is it sitting now?","You said you'd help Maya pack. Have you two started?","How are you feeling about Maya going?"]},
+ {chip:"Work is taking over",say:"The Atlas demo is Thursday and it's eaten every evening. Priya keeps covering for me, and I still haven't said thank you.",reply:"What would you want Priya to know?",
+  nodes:[['Priya','person','Has been covering for you. You want to thank Priya.'],['Atlas demo','project','Due Thursday. It has taken your evenings.'],['Thursday','event','The day of the Atlas demo.'],['Evenings','activity','You have been losing them to work.']],
+  lines:["What would you want Priya to know?","Did you find a moment to thank Priya?","How did the Atlas demo go?","Are you getting your evenings back?"]},
+ {chip:"I did something good for myself",say:"I ran by the river with Theo this morning, first time since spring. I'd forgotten how quiet my head gets.",reply:"What was it quiet of?",
+  nodes:[['Theo','person','Ran with you by the river.'],['Running','activity','Your first run since spring.'],['The river','place','Where you ran with Theo.'],['Quiet','emotion','What running does for your head.']],
+  lines:["What was it quiet of?","How did your legs feel after that run?","You said running quiets your head. Have you been out again?","Are you and Theo running together again?"]}];
+const names=['Hear it','Talk','Remember','Return','Forget','Account','Your key','Microphone','First conversation'];
+let cur=-1,pick=0,said=0,done=false,timer=0,nodes=[],raf=0,stop=-1;
+const S=()=>stories[pick],later=(f,t)=>setTimeout(f,calm?0:t);
+$('jump').innerHTML=names.map((n,i)=>`<li><button data-go="${i}">${n}</button></li>`).join('');
+$('paper').innerHTML=Array.from({length:12},(_,i)=>`<span style="--i:${i}">${i+1}<svg viewBox="0 0 62 17"><path d="M2 10c4-7 7-6 6 0s4 4 7-1 6-5 5 0 4 4 7 0 ${i%2?'6-7 8-1 4 3 8-1 5-1 9 0':'5-4 6 1 6 3 9-3 6 5 11 1'}"/></svg></span>`).join('');
+
+/* the light glides to whatever stands for it on the current screen */
+function light(live){const a=document.querySelector('#s'+cur+' .anchor');if(!a)return;
+ const p=phone.getBoundingClientRect(),z=+a.dataset.size;let e=a,x=a.offsetWidth/2,y=a.offsetHeight/2;
+ while(e&&e!==phone){x+=e.offsetLeft;y+=e.offsetTop;e=e.offsetParent}
+ y-=$('s'+cur).scrollTop;
+ if(cur===0){y+=12}
+ dot.className=(a.dataset.cls||'')+(live?' live':'')+($('off').ariaChecked==='true'&&cur===4?' hollow':'');
+ dot.style.width=dot.style.height=z+'px';dot.style.transform=`translate(${x-z/2}px,${y-z/2}px)`}
+function go(n){n=Math.max(0,Math.min(8,n));if(n===cur)return;halt();voiceOff();cancelAnimationFrame(raf);
+ document.querySelectorAll('section').forEach((s,i)=>{s.classList.toggle('on',i===n);s.inert=i!==n});cur=n;$('s'+n).scrollTop=0;
+ document.querySelectorAll('#jump button').forEach((b,i)=>b.classList.toggle('now',i===n));
+ $('bar').style.opacity=n?1:0;$('bar').inert=!n;$('dash').style.opacity=n<5?1:0;$('skip').hidden=n>4;
+ [...$('dash').children].forEach((d,i)=>d.className=i<n-1?'f':i===n-1?'f c':'');
+ dot.style.setProperty('--ringto',n===0?3:n===5?3.4:1.55);if(n===0){[...$('said').children].forEach(s=>s.classList.remove('v'));$('nudge').classList.remove('off');greet(900,130)}
+ if(n===1)resetTalk();if(n===2)buildMap();if(n===3)setTime(0,true);if(n===4)buildKeep();
+ light()}
+
+/* opening: the real recorded greeting */
+const words=t=>t.split(' ').map(w=>`<span>${w} </span>`).join('');
+const voice=$('voice');$('said').innerHTML=words("Hi, I'm Lumen. What's on your mind today?");
+let vt=[];function voiceOff(){voice.pause();voice.currentTime=0;vt.forEach(clearTimeout);vt=[];dot.classList.remove('speak')}
+const greet=(from,gap)=>[...$('said').children].forEach((s,i)=>vt.push(setTimeout(()=>s.classList.add('v'),calm?0:from+i*gap)));
+$('hear').onclick=()=>{voiceOff();const w=[...$('said').children];w.forEach(s=>s.classList.remove('v'));$('nudge').classList.add('off');dot.classList.add('speak');dot.style.setProperty('--ringto',4.5);
+ voice.play().catch(()=>{});greet(180,330);vt.push(setTimeout(()=>dot.classList.remove('speak'),3500))};
+
+/* talk */
+$('chips').innerHTML=stories.map((s,i)=>`<button class="chip" aria-pressed="${!i}" data-p="${i}"><i></i>${s.chip}</button>`).join('');
+$('chips').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;pick=+b.dataset.p;[...$('chips').children].forEach(c=>c.ariaPressed=c===b);$('say').innerHTML=words(S().say)};
+function resetTalk(){said=0;done=false;$('s1').classList.remove('going');$('say').innerHTML=words(S().say);$('reply').textContent='';['wy','wl','reply'].forEach(i=>$(i).classList.remove('v'));$('n1').disabled=true;$('tip').textContent='Hold to talk';$('talksub').textContent='Pick a thought, then hold the light and let it out.'}
+function speak(){if(done||timer||cur!==1)return;$('s1').classList.add('going');$('wy').classList.add('v');dot.style.setProperty('--ringto',1.8);dot.classList.remove('idle');dot.classList.add('speak');$('tip').textContent='Listening';$('talksub').textContent='Take your time. It waits.';
+ const w=$('say').children;timer=setInterval(()=>{if(said<w.length)w[said++].classList.add('v');else finish()},calm?20:175)}
+function halt(){clearInterval(timer);timer=0;dot.classList.remove('speak')}
+function finish(){halt();done=true;$('tip').textContent='';later(()=>{$('wl').classList.add('v');$('reply').textContent=S().reply;$('reply').classList.add('v')},550);later(()=>{if(cur===1)$('n1').disabled=false},1300)}
+const hold=$('hold');let downAt=0;
+hold.onpointerdown=e=>{hold.setPointerCapture(e.pointerId);downAt=Date.now();speak()};
+hold.onpointerup=hold.onpointercancel=()=>{if(Date.now()-downAt<260)return;/* a tap keeps talking */if(!done&&timer){halt();$('tip').textContent='Hold to carry on'}};
+hold.onkeydown=e=>{if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();speak()}};hold.oncontextmenu=e=>e.preventDefault();
+
+/* memory map */
+function buildMap(){const m=$('map'),W=m.clientWidth,H=m.clientHeight,cx=W/2,cy=H*.48;m.querySelectorAll('.node').forEach(n=>n.remove());
+ $('core').style.left=cx-12+'px';$('core').style.top=cy-12+'px';$('me').style.left=cx+'px';$('me').style.top=cy+'px';
+ const at=[[.27,.2],[.75,.27],[.25,.77],[.74,.8]];
+ nodes=S().nodes.map(([n,t,f],i)=>{const el=document.createElement('button');el.className='node';el.style.setProperty('--c',C[t]);el.innerHTML='<b></b>'+n;m.append(el);
+  const o={el,n,t,f,x:cx,y:cy,vx:0,vy:0,hx:at[i][0]*W,hy:at[i][1]*H,ph:i*1.7,drag:false,go:false};
+  later(()=>{o.go=true;el.classList.add('v')},500+i*170);
+  let mx=0,my=0,mv=0;el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);o.drag=true;mx=e.clientX;my=e.clientY;mv=0;show(i)};
+  el.onpointermove=e=>{if(!o.drag)return;const dx=e.clientX-mx,dy=e.clientY-my;mv+=Math.abs(dx)+Math.abs(dy);mx=e.clientX;my=e.clientY;o.x+=dx;o.y+=dy;o.vx=dx;o.vy=dy};
+  el.onpointerup=el.onpointercancel=()=>{o.drag=false};el.onclick=()=>show(i);return o});
+ $('wires').innerHTML=nodes.map(()=>'<line/>').join('');const L=$('wires').children;show(0);
+ const tick=t=>{nodes.forEach((o,i)=>{if(!o.drag&&o.go){const fx=o.hx+(calm?0:Math.sin(t/1500+o.ph)*4),fy=o.hy+(calm?0:Math.cos(t/1800+o.ph)*4);if(calm){o.x=fx;o.y=fy}else{o.vx=(o.vx+(fx-o.x)*.045)*.8;o.vy=(o.vy+(fy-o.y)*.045)*.8;o.x+=o.vx;o.y+=o.vy}}
+   const w=o.el.offsetWidth/2,h=22;o.x=Math.max(w+8,Math.min(W-w-8,o.x));o.y=Math.max(h+2,Math.min(H-h-4,o.y));o.el.style.transform=`translate(${o.x-w}px,${o.y-h}px)`;
+   L[i].setAttribute('x1',cx);L[i].setAttribute('y1',cy);L[i].setAttribute('x2',o.x);L[i].setAttribute('y2',o.y)});raf=requestAnimationFrame(tick)};raf=requestAnimationFrame(tick)}
+function show(i){const o=nodes[i];if(!o||o.el.classList.contains('sel'))return;nodes.forEach(n=>n.el.classList.toggle('sel',n===o));$('fact').style.setProperty('--c',C[o.t]);$('fact').innerHTML=`<div class="swap"><strong><b></b>${o.n}</strong><span>${o.f}</span></div>`}
+
+/* time */
+function setTime(v,fresh){const k=$('sky'),W=k.clientWidth,H=k.clientHeight,p=46,b=H-14,h=H-66,f=v/100,x=p+f*(W-2*p),y=b-24-Math.sin(Math.PI*(.12+f*.76))*(h-12);
+ if(fresh){$('time').value=v;stop=-1;let d='';for(let i=0;i<=40;i++){const g=i/40;d+=(i?'L':'M')+(p+g*(W-2*p)).toFixed(1)+' '+(b-24-Math.sin(Math.PI*(.12+g*.76))*(h-12)).toFixed(1)}
+  $('arc').innerHTML=`<path d="${d}" fill="none" stroke="#D5CCC1" stroke-width="1.500" stroke-dasharray="1 7" stroke-linecap="round"/><path id="trail" d="${d}" pathLength="100" fill="none" stroke="#EB881F" stroke-width="2" stroke-linecap="round" stroke-dasharray="0 200"/><path d="M0 ${b}H${W}" stroke="#D5CCC1"/>`}
+ $('trail').setAttribute('stroke-dasharray',v?`${v} 200`:'0 200');$('trail').style.opacity=v>1?1:0;$('sun').style.left=x-19+'px';$('sun').style.top=y-19+'px';
+ const s=Math.round(f*3);if(s!==stop){stop=s;[...$('stops').children].forEach((e,i)=>e.classList.toggle('c',i===s));const l=$('line');l.textContent=S().lines[s];l.classList.remove('swap');void l.offsetWidth;l.classList.add('swap')}
+ if(!fresh)light(true)}
+$('time').oninput=e=>setTime(+e.target.value);
+$('time').onchange=e=>{const to=Math.round(e.target.value/100*3)*100/3;let v=+e.target.value;const step=()=>{v+=(to-v)*.22;if(Math.abs(to-v)<.4)v=to;$('time').value=v;setTime(v);if(v!==to&&cur===3)requestAnimationFrame(step)};calm?(v=to,setTime(to)):step()};
+
+/* forget */
+function buildKeep(){$('told').textContent='';$('off').ariaChecked='false';$('offt').textContent='Lumen is keeping what matters.';
+ $('keep').innerHTML=S().nodes.map(([n,t,f],i)=>`<div class="row" style="--c:${C[t]}" data-i="${i}"><div><b></b><p>${n}<small>${f}</small></p><button class="x" aria-label="Remove ${n}"><svg width="13" height="13" viewBox="0 0 13 13" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"><path d="M1.500 1.500l10 10M11.500 1.500l-10 10"/></svg></button><span class="yn"><button class="no">Keep</button><button class="go">${t==='person'?'Forget':'Remove'}</button></span></div></div>`).join('')}
+$('keep').onclick=e=>{const b=e.target.closest('button'),r=e.target.closest('.row');if(!b||!r)return;const [n,t,f]=S().nodes[r.dataset.i],sm=r.querySelector('small');
+ if(b.className==='x'){[...$('keep').children].forEach(o=>{if(o!==r&&o.classList.contains('ask')){o.classList.remove('ask');o.querySelector('small').textContent=S().nodes[o.dataset.i][2]}});r.classList.add('ask');sm.textContent=t==='person'?"Lumen won't bring them up again.":'Lumen will stop using this.'}
+ else if(b.className==='no'){r.classList.remove('ask');sm.textContent=f}
+ else{r.classList.add('gone');r.inert=true;if(t==='person')[...$('keep').children].forEach(o=>{const m=o.querySelector('small'),x=m.textContent.split(n).join('someone');if(o!==r&&x!==m.textContent){m.textContent=x;m.classList.add('swap')}});$('told').innerHTML=t==='person'?`<b>${n} is forgotten.</b> Lumen won't bring them up again.`:`<b>${n} is removed.</b> Lumen will stop using it.`;const T=performance.now(),f2=()=>{light(true);if(performance.now()-T<600&&cur===4)requestAnimationFrame(f2)};f2()}};
+$('off').onclick=()=>{const o=$('off').ariaChecked!=='true';$('off').ariaChecked=o;$('offt').textContent=o?"Lumen won't save what you say while this is on. Your voice still goes to Google so it can answer.":'Lumen is keeping what matters.';light()};
+const sheet=o=>{phone.classList.toggle('sheeton',o);$('sheet').inert=!o;(o?$('close'):$('hears')).focus({preventScroll:true})};$('sheet').inert=true;
+$('hears').onclick=()=>sheet(true);$('close').onclick=$('scrim').onclick=()=>sheet(false);
+
+/* first conversation */
+document.querySelectorAll('.start').forEach(b=>b.onclick=()=>{$('state').textContent='Go on, Lumen is listening';dot.style.setProperty('--ringto',2);dot.classList.add('speak')});
+$('again').onclick=()=>{pick=0;[...$('chips').children].forEach((c,i)=>c.ariaPressed=!i);$('state').textContent='Listening';go(0)};
+document.querySelectorAll('section').forEach(s=>s.addEventListener('scroll',()=>light(true)));
+$('back').onclick=()=>go(cur-1);$('skip').onclick=()=>go(5);
+document.addEventListener('click',e=>{const b=e.target.closest('[data-next],[data-go]');if(b&&!b.disabled)go(b.dataset.go!==undefined?+b.dataset.go:cur+1)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&phone.classList.contains('sheeton'))sheet(false)});
+addEventListener('resize',()=>{if(cur===2){cancelAnimationFrame(raf);buildMap()}if(cur===3)setTime(+$('time').value,true);light()});
+document.fonts.ready.then(()=>go(0));
+}
+</script>
+</body>
+</html>

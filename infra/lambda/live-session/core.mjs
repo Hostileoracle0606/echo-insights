@@ -27,6 +27,9 @@ function notebookIdFrom(event) {
 }
 
 const TOKEN_LIFETIME_SECONDS = 30 * 60;
+// A first conversation, before there is an account, lasts about three
+// minutes; the app ends it, and the token makes sure.
+const GUEST_TOKEN_LIFETIME_SECONDS = 6 * 60;
 const NOTEBOOK_START_WINDOW_SECONDS = 60;
 export const DEFAULT_USER_START_WINDOW_SECONDS = 600;
 const MIN_USER_START_WINDOW_SECONDS = 60;
@@ -100,6 +103,31 @@ export function createLiveSessionHandler({
     return null;
   }
 
+  /** Counts a guest's start. Null when it may go ahead. */
+  async function refuseGuest(authorization) {
+    try {
+      const response = await fetchImpl(
+        new URL("/rest/v1/rpc/start_guest_conversation", supabaseUrl),
+        {
+          method: "POST",
+          headers: {
+            accept: "application/json",
+            "content-type": "application/json",
+            apikey: publishableKey,
+            authorization,
+          },
+          body: "{}",
+          signal: AbortSignal.timeout(5000),
+        },
+      );
+      if (!response.ok) throw new Error("Supabase refused the count");
+      if ((await response.json()) === true) return null;
+      return jsonResponse(429, { status: "rejected", code: "guestLimit" });
+    } catch {
+      return jsonResponse(503, { status: "rejected", code: "providerUnavailable" });
+    }
+  }
+
   async function handle(event) {
     if (!authorizedUserId(event)) {
       return jsonResponse(401, { error: "unauthorized" });
@@ -120,9 +148,17 @@ export function createLiveSessionHandler({
       if (rejection) return rejection;
     }
 
+    const guest = event.requestContext.authorizer.lambda.isGuest === "true";
+    if (guest) {
+      const refusal = await refuseGuest(authorization);
+      if (refusal) return refusal;
+    }
+
     const issuedAt = now();
-    const startWindowSeconds = userScoped ? userStartWindow : NOTEBOOK_START_WINDOW_SECONDS;
-    const expireTime = new Date(issuedAt.getTime() + TOKEN_LIFETIME_SECONDS * 1000).toISOString();
+    const lifetimeSeconds = guest ? GUEST_TOKEN_LIFETIME_SECONDS : TOKEN_LIFETIME_SECONDS;
+    const startWindowSeconds =
+      userScoped && !guest ? userStartWindow : NOTEBOOK_START_WINDOW_SECONDS;
+    const expireTime = new Date(issuedAt.getTime() + lifetimeSeconds * 1000).toISOString();
     const newSessionExpireTime = new Date(
       issuedAt.getTime() + startWindowSeconds * 1000,
     ).toISOString();

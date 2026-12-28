@@ -472,7 +472,7 @@ void main() {
         (tester) async {
       await _pump(tester, cards: _FakeCards(onClose: () async => _prep));
       expect(find.text('Your conversation is saved.'), findsOneWidget);
-      expect(find.text('WHAT YOU TALKED ABOUT'), findsNothing);
+      expect(find.text('What you talked about'), findsNothing);
       await _unmount(tester);
     });
 
@@ -505,7 +505,8 @@ void main() {
   });
 
   group('a phone without the key', () {
-    testWidgets('says the key is needed, not "couldn\'t write", and Try again '
+    testWidgets(
+        'says the key is needed, not "couldn\'t write", and Try again '
         'asks again', (tester) async {
       var calls = 0;
       final cards = _FakeCards(onClose: () async {
@@ -514,7 +515,8 @@ void main() {
         return _justTalk;
       });
       final h = await _pump(tester, cards: cards);
-      expect(find.text(NotebookTransitionResult.needsKeysMessage), findsOneWidget);
+      expect(
+          find.text(NotebookTransitionResult.needsKeysMessage), findsOneWidget);
       expect(find.text("Couldn't write your card. Your conversation is saved."),
           findsNothing);
       await tester.tap(find.bySemanticsLabel('Try again'));
@@ -526,10 +528,12 @@ void main() {
 
     testWidgets('a stored card that cannot be opened says the same',
         (tester) async {
-      final cards = _FakeCards(onClose: () async => throw const KeysMissingException())
-        ..loadError = const KeysMissingException();
+      final cards =
+          _FakeCards(onClose: () async => throw const KeysMissingException())
+            ..loadError = const KeysMissingException();
       await _pump(tester, cards: cards);
-      expect(find.text(NotebookTransitionResult.needsKeysMessage), findsOneWidget);
+      expect(
+          find.text(NotebookTransitionResult.needsKeysMessage), findsOneWidget);
       await _unmount(tester);
     });
   });
@@ -541,7 +545,7 @@ void main() {
 
       expect(find.text('Just talk'), findsOneWidget);
       expect(
-        find.text(shortDay(_justTalk.generatedAt.toLocal()).toUpperCase()),
+        find.text(shortDay(_justTalk.generatedAt.toLocal())),
         findsOneWidget,
       );
       // The title ends on an amber period.
@@ -558,7 +562,7 @@ void main() {
       expect(period.style!.color, LumenColors.light.amber);
       expect(find.text(_justTalk.summary), findsOneWidget);
 
-      expect(find.text('WHAT YOU TALKED ABOUT'), findsOneWidget);
+      expect(find.text('What you talked about'), findsOneWidget);
       final hero = find.byKey(ResultCard.heroKey);
       expect(
         find.descendant(of: hero, matching: find.text(_justTalk.notes.first)),
@@ -570,7 +574,7 @@ void main() {
             find.descendant(of: hero, matching: find.text(note)), findsNothing);
       }
 
-      expect(find.text('LUMEN WILL REMEMBER'), findsOneWidget);
+      expect(find.text('Lumen will remember'), findsOneWidget);
       expect(
         find.textContaining(
             "Moving to Brooklyn next month; you're helping her pack."),
@@ -852,7 +856,7 @@ void main() {
 
       expect(find.text('Weekly debrief'), findsOneWidget);
       final day = shortDay(_debrief.generatedAt.toLocal());
-      expect(find.text('$day · Next one Oct 30'.toUpperCase()), findsOneWidget);
+      expect(find.text('$day · Next one Oct 30'), findsOneWidget);
       expect(
         find.byWidgetPredicate((widget) =>
             widget is RichText &&
@@ -860,9 +864,9 @@ void main() {
         findsOneWidget,
       );
 
-      expect(find.text('THIS WEEK · 3 WINS'), findsOneWidget);
+      expect(find.text('This week · 3 wins'), findsOneWidget);
       final hero = find.byKey(ResultCard.heroKey);
-      expect(find.descendant(of: hero, matching: find.text('TOP WIN')),
+      expect(find.descendant(of: hero, matching: find.text('Top win')),
           findsOneWidget);
       expect(
         find.descendant(

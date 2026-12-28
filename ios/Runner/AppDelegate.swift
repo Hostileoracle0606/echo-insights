@@ -1,4 +1,6 @@
+import AVFoundation
 import Flutter
+import StoreKit
 import UIKit
 
 @main
@@ -24,6 +26,12 @@ import UIKit
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "InstallState") {
       InstallState.register(messenger: registrar.messenger())
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "ClipPlayer") {
+      ClipPlayer.shared.register(messenger: registrar.messenger())
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "Storefront") {
+      StoreCountry.register(messenger: registrar.messenger())
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "KeyVault") {
       KeyVaultChannel.register(messenger: registrar.messenger())
@@ -58,6 +66,134 @@ enum InstallState {
         result(FlutterMethodNotImplemented)
       }
     }
+  }
+}
+
+/// The App Store country this phone buys from, as "USA" (Dart side:
+/// lib/first_run/billing.dart). Only the US storefront lets an app link out to
+/// pay.
+///
+/// Channel `lumen/store`: storefront -> String?
+enum StoreCountry {
+  static func register(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "lumen/store", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "storefront" else { return result(FlutterMethodNotImplemented) }
+      Task { @MainActor in result(await Storefront.current?.countryCode) }
+    }
+  }
+}
+
+/// Plays one bundled clip for the first-run introduction (Dart side:
+/// lib/audio/clip_player.dart).
+///
+/// A short clip uses the `.ambient` category: it respects the silent switch,
+/// never opens the microphone and leaves other apps' audio alone. The
+/// narration uses `.playback`, as a video does. The session's own settings
+/// go back when the clip ends, fails or is stopped. A session already set to
+/// `.playAndRecord` belongs to the voice engine and is not touched.
+///
+/// Everything runs on the main thread, as the voice engine's session work
+/// does, so the two never interleave.
+///
+/// Channel `lumen/clip`: play {asset, at, narration} -> Bool · position -> Double? ·
+/// stop
+final class ClipPlayer: NSObject, AVAudioPlayerDelegate {
+  static let shared = ClipPlayer()
+
+  private struct SessionSettings {
+    let category: AVAudioSession.Category
+    let mode: AVAudioSession.Mode
+    let policy: AVAudioSession.RouteSharingPolicy
+    let options: AVAudioSession.CategoryOptions
+  }
+
+  private var player: AVAudioPlayer?
+  private var before: SessionSettings?
+
+  func register(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "lumen/clip", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      switch call.method {
+      case "play":
+        let args = call.arguments as? [String: Any]
+        guard let self, let asset = args?["asset"] as? String else { return result(false) }
+        result(
+          self.play(
+            asset, at: args?["at"] as? Double ?? 0,
+            narration: args?["narration"] as? Bool ?? false))
+      case "position":
+        guard let player = self?.player, player.isPlaying,
+          AVAudioSession.sharedInstance().outputVolume > 0
+        else { return result(nil) }
+        result(player.currentTime)
+      case "stop":
+        self?.stop()
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(stop), name: UIScene.willDeactivateNotification, object: nil)
+  }
+
+  private func play(_ asset: String, at: TimeInterval, narration: Bool) -> Bool {
+    stop()
+    let key = FlutterDartProject.lookupKey(forAsset: asset)
+    guard let url = Bundle.main.url(forResource: key, withExtension: nil),
+      let player = try? AVAudioPlayer(contentsOf: url)
+    else { return false }
+
+    let session = AVAudioSession.sharedInstance()
+    if session.category != .playAndRecord {
+      before = SessionSettings(
+        category: session.category, mode: session.mode,
+        policy: session.routeSharingPolicy, options: session.categoryOptions)
+      do {
+        try session.setCategory(
+          narration ? .playback : .ambient, mode: narration ? .spokenAudio : .default)
+      } catch {
+        before = nil
+        return false
+      }
+    }
+    self.player = player
+    player.delegate = self
+    if at > 0 { player.currentTime = at }
+    guard player.play() else {
+      stop()
+      return false
+    }
+    return true
+  }
+
+  @objc private func stop() {
+    player?.delegate = nil
+    player?.stop()
+    player = nil
+    restoreSession()
+  }
+
+  private func restoreSession() {
+    guard let before else { return }
+    self.before = nil
+    let session = AVAudioSession.sharedInstance()
+    // Someone else (the voice engine) has set the session since: it is theirs.
+    guard session.category == .ambient || session.category == .playback else { return }
+    // Playing made the session active. Let go first: the usual category
+    // silences other apps' audio if it is set while active.
+    try? session.setActive(false)
+    try? session.setCategory(
+      before.category, mode: before.mode, policy: before.policy, options: before.options)
+  }
+
+  func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+    if player === self.player { stop() }
+  }
+
+  func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
+    if player === self.player { stop() }
   }
 }
 
@@ -264,11 +400,12 @@ final class ScreenCaptureGuard {
     let field = UITextField()
     field.isSecureTextEntry = true
     field.isUserInteractionEnabled = false
+    // As large as the window: the app is drawn from the field's top left corner,
+    // so a field anywhere else moves the whole app with it.
+    field.frame = window.bounds
+    field.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     window.addSubview(field)
-    field.centerYAnchor.constraint(equalTo: window.centerYAnchor).isActive = true
-    field.centerXAnchor.constraint(equalTo: window.centerXAnchor).isActive = true
-    field.translatesAutoresizingMaskIntoConstraints = false
-    window.layoutIfNeeded()
+    field.layoutIfNeeded()
     guard let view = window.rootViewController?.view,
       let superlayer = view.layer.superlayer,
       let secureLayer = field.layer.sublayers?.first

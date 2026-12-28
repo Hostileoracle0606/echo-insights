@@ -47,11 +47,11 @@ void main() {
     expect(vars, contains(const FontVariation('SOFT', 0)));
   });
 
-  test('eyebrow is semibold, wide-tracked, 10px', () {
+  test('eyebrow is semibold, 13px, tracked as written', () {
     final e = LumenText.eyebrow(const Color(0xFF564B42));
     expect(e.fontFamily, 'Inter');
-    expect(e.fontSize, 10);
+    expect(e.fontSize, 13);
     expect(e.fontWeight, FontWeight.w600);
-    expect(e.letterSpacing, 1.4);
+    expect(e.letterSpacing, 0);
   });
 }

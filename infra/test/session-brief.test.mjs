@@ -490,14 +490,20 @@ test("the prompt and schema allow an empty openingThread for no safe thread", ()
 });
 
 test("the prompt never re-asks the last opening thread, and drops one the person declined", () => {
-  assert.match(briefPrompt, /Never ask that thread again unless the person brought it up again themselves/);
+  assert.match(briefPrompt, /Never ask the previous brief's opening thread again unless the person brought it up again themselves/);
   assert.match(briefPrompt, /keep it out of the opening line and out of focus until they raise it again/);
+});
+
+test("the opening makes room for now: a topic only for unfinished news", () => {
+  assert.match(briefPrompt, /does not carry on the conversation that just ended/);
+  assert.match(briefPrompt, /Answering Lumen's question about it is not bringing it up/);
+  assert.match(briefPrompt, /Say it differently from the greeting/);
 });
 
 test("briefPrompt carries the opener copy rules", () => {
   for (const phrase of [
     "one thread",
-    "follow-up",
+    "unfinished news",
     "never",
     "I remember",
     "painful",

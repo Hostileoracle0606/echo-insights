@@ -57,19 +57,19 @@ void main() {
     await tester.pump(const Duration(milliseconds: 16));
 
     // Idle session: unmuted by default.
-    expect(find.byIcon(Icons.volume_up), findsOneWidget);
-    expect(find.byIcon(Icons.volume_off), findsNothing);
+    expect(find.byIcon(Icons.volume_up_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.volume_off_rounded), findsNothing);
 
-    await tester.tap(find.byIcon(Icons.volume_up));
+    await tester.tap(find.byIcon(Icons.volume_up_rounded));
     await tester.pump();
 
-    expect(find.byIcon(Icons.volume_off), findsOneWidget);
-    expect(find.byIcon(Icons.volume_up), findsNothing);
+    expect(find.byIcon(Icons.volume_off_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.volume_up_rounded), findsNothing);
 
-    await tester.tap(find.byIcon(Icons.volume_off));
+    await tester.tap(find.byIcon(Icons.volume_off_rounded));
     await tester.pump();
 
-    expect(find.byIcon(Icons.volume_up), findsOneWidget);
+    expect(find.byIcon(Icons.volume_up_rounded), findsOneWidget);
 
     // Unmount so the GraphCanvas ticker disposes before the test ends.
     await tester.pumpWidget(const SizedBox());

@@ -32,19 +32,11 @@ class LumenSurface extends ThemeExtension<LumenSurface> {
     radiusMd: 6,
     radiusLg: 8,
     radiusXl: 12,
-    radius2xl: 16,
-    radiusTile: 14,
-    shadowPaper: [
-      BoxShadow(
-        color: LumenColors.light.ink.withValues(alpha: 0.06),
-        blurRadius: 2,
-        offset: const Offset(0, 1),
-      ),
-      BoxShadow(
-        color: LumenColors.light.ink.withValues(alpha: 0.08),
-        blurRadius: 32,
-        offset: const Offset(0, 8),
-      ),
+    radius2xl: 24,
+    radiusTile: 22,
+    // One hard edge, as if cut from card.
+    shadowPaper: const [
+      BoxShadow(color: Color(0xFFE6E0D6), offset: Offset(0, 7)),
     ],
     shadowInk: [
       BoxShadow(
@@ -152,6 +144,21 @@ class LumenTheme {
       surfaceTint: colors.ink,
     );
 
+    const pill = StadiumBorder();
+    const label = TextStyle(
+      fontFamily: LumenText.sansFontFamily,
+      fontSize: 16,
+      height: 1.3,
+      fontWeight: FontWeight.w500,
+      letterSpacing: 0,
+    );
+    const buttonPadding = EdgeInsets.symmetric(horizontal: 22, vertical: 12);
+    OutlineInputBorder field(Color color, [double width = 1]) =>
+        OutlineInputBorder(
+          borderRadius: BorderRadius.circular(20),
+          borderSide: BorderSide(color: color, width: width),
+        );
+
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.light,
@@ -161,6 +168,146 @@ class LumenTheme {
         foreground: colors.ink,
         mutedForeground: colors.mutedForeground,
       ),
+      splashFactory: NoSplash.splashFactory,
+      appBarTheme: AppBarTheme(
+        backgroundColor: colors.paper,
+        foregroundColor: colors.ink,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        titleTextStyle: LumenText.display(size: 22, color: colors.ink),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          padding: buttonPadding,
+          shape: pill,
+          textStyle: label,
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: colors.ink,
+          foregroundColor: colors.paper,
+          minimumSize: const Size(48, 48),
+          padding: buttonPadding,
+          elevation: 0,
+          shape: pill,
+          textStyle: label,
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          backgroundColor: colors.card,
+          foregroundColor: colors.ink,
+          minimumSize: const Size(48, 48),
+          padding: buttonPadding,
+          side: BorderSide(color: colors.border),
+          shape: pill,
+          textStyle: label,
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: colors.mutedForeground,
+          minimumSize: const Size(44, 44),
+          shape: pill,
+          textStyle: label.copyWith(fontSize: 15),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: colors.card,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 18, vertical: 17),
+        labelStyle: TextStyle(color: colors.mutedForeground),
+        floatingLabelStyle: TextStyle(color: colors.youLabel),
+        border: field(colors.border),
+        enabledBorder: field(colors.border),
+        focusedBorder: field(colors.ink, 2),
+        errorBorder: field(colors.destructive),
+        focusedErrorBorder: field(colors.destructive, 2),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: colors.paper,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        barrierColor: const Color(0x7317100C),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        titleTextStyle:
+            LumenText.display(size: 26, height: 1.1, color: colors.ink)
+                .copyWith(letterSpacing: -.4),
+        contentTextStyle: TextStyle(
+          fontFamily: LumenText.sansFontFamily,
+          fontSize: 16,
+          height: 1.5,
+          color: colors.mutedForeground,
+        ),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: Color(0xFFF9F5EC),
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        modalElevation: 0,
+        modalBarrierColor: Color(0x7317100C),
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+      ),
+      cardTheme: CardThemeData(
+        color: colors.card,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: BorderSide(color: colors.border),
+        ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: colors.card,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: colors.border),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: colors.ink,
+        contentTextStyle: TextStyle(
+          fontFamily: LumenText.sansFontFamily,
+          fontSize: 15,
+          height: 1.4,
+          color: colors.paper,
+        ),
+        actionTextColor: colors.amberSoft,
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      ),
+      // The light rests in the switch; on, the track is ink.
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((s) =>
+            s.contains(WidgetState.selected) ? colors.card : colors.amber),
+        trackColor: WidgetStateProperty.resolveWith((s) =>
+            s.contains(WidgetState.selected) ? colors.ink : colors.secondary),
+        trackOutlineColor: WidgetStateProperty.resolveWith((s) =>
+            s.contains(WidgetState.selected) ? colors.ink : colors.border),
+        trackOutlineWidth: const WidgetStatePropertyAll(1),
+      ),
+      listTileTheme: ListTileThemeData(
+        titleTextStyle: TextStyle(
+          fontFamily: LumenText.sansFontFamily,
+          fontSize: 17,
+          height: 1.3,
+          fontWeight: FontWeight.w500,
+          color: colors.ink,
+        ),
+        minVerticalPadding: 12,
+      ),
+      dividerTheme: DividerThemeData(color: colors.border, space: 1),
+      progressIndicatorTheme: ProgressIndicatorThemeData(color: colors.amber),
       extensions: [colors, LumenSurface.light],
     );
   }

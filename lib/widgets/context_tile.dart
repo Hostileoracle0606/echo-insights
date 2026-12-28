@@ -14,7 +14,7 @@ class _FlatTile extends StatelessWidget {
   const _FlatTile({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
+    this.padding = const EdgeInsets.symmetric(vertical: 18, horizontal: 20),
   });
 
   @override
@@ -31,7 +31,7 @@ class _FlatTile extends StatelessWidget {
   }
 }
 
-/// A flat context tile ("ASK", "SINCE LAST TIME"): optional leading icon, an
+/// A flat context tile ("Ask", "Since last time"): optional leading icon, an
 /// eyebrow and a short body.
 class ContextTile extends StatelessWidget {
   final IconData? icon;
@@ -76,8 +76,8 @@ class ContextTile extends StatelessWidget {
                   body,
                   style: TextStyle(
                     fontFamily: LumenText.sansFontFamily,
-                    fontSize: 14,
-                    height: 1.45,
+                    fontSize: 16,
+                    height: 1.5,
                     color: colors.ink,
                   ),
                 ),
@@ -94,7 +94,7 @@ class ContextTile extends StatelessWidget {
 class ContextItem {
   final String title;
 
-  /// Muted 12pt sub-note on the same line as the title.
+  /// Muted smaller sub-note on the same line as the title.
   final String? note;
 
   /// Dot colour; defaults to [LumenColors.upsertRing] (you adding to memory).
@@ -121,7 +121,7 @@ class ContextItem {
   });
 }
 
-/// The flat tile holding a list — the "LUMEN WILL REMEMBER" pattern from the
+/// The flat tile holding a list — the "Lumen will remember" pattern from the
 /// Close screen. With [onRemove], each item gets a labelled 44pt × button.
 class ContextList extends StatelessWidget {
   final String eyebrow;
@@ -139,7 +139,7 @@ class ContextList extends StatelessWidget {
   Widget build(BuildContext context) {
     return _FlatTile(
       // The remove buttons' 44pt boxes carry their own inset on the right.
-      padding: EdgeInsets.fromLTRB(14, 12, onRemove == null ? 14 : 4, 12),
+      padding: EdgeInsets.fromLTRB(20, 18, onRemove == null ? 20 : 6, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -189,7 +189,7 @@ class _ItemRow extends StatelessWidget {
                     TextSpan(
                       text: '  ${item.note}',
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 14,
                         color: colors.mutedForeground,
                       ),
                     ),
@@ -197,7 +197,7 @@ class _ItemRow extends StatelessWidget {
               ),
               style: TextStyle(
                 fontFamily: LumenText.sansFontFamily,
-                fontSize: 14,
+                fontSize: 16,
                 height: 1.4,
                 color: colors.ink,
               ),
@@ -215,8 +215,8 @@ class _ItemRow extends StatelessWidget {
                   width: 44,
                   height: 44,
                   child: Icon(
-                    Icons.close,
-                    size: 16,
+                    Icons.close_rounded,
+                    size: 18,
                     color: colors.mutedForeground,
                   ),
                 ),

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:lumen/services/lumen_unavailable.dart';
 import 'package:lumen/services/notebook_runtime_service.dart';
 
 void main() {
@@ -122,6 +123,22 @@ void main() {
     await expectLater(
       malformed.startLiveSession('8e03b8f4-4f20-4df3-8398-d854adc32b14'),
       throwsA(isA<FormatException>()),
+    );
+  });
+
+  test('a runtime that is down is Lumen being unavailable', () async {
+    final service = NotebookRuntimeService(
+      baseUrl: 'https://runtime.example.com',
+      accessTokenProvider: () async => 'signed-user-token',
+      client: MockClient((request) async => http.Response(
+            jsonEncode({'message': 'Internal Server Error'}),
+            500,
+          )),
+    );
+
+    await expectLater(
+      service.startUserLiveSession(),
+      throwsA(isA<LumenUnavailable>()),
     );
   });
 

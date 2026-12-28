@@ -68,6 +68,21 @@ void main() {
     final journal = await _pump(tester, JoiningPhase.failed);
 
     expect(find.text("Lumen couldn't join"), findsOneWidget);
+    expect(find.textContaining('Check your connection'), findsOneWidget);
+    await tester.tap(find.text('Retry'));
+    await tester.tap(find.text('Open without voice'));
+    expect(journal.retries, 1);
+    expect(journal.withoutVoice, 1);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Lumen being down is not blamed on the connection',
+      (tester) async {
+    final journal = await _pump(tester, JoiningPhase.unavailable);
+
+    expect(find.text("Lumen couldn't join"), findsOneWidget);
+    expect(find.textContaining("isn't your connection"), findsOneWidget);
+    expect(find.textContaining('Check your connection'), findsNothing);
     await tester.tap(find.text('Retry'));
     await tester.tap(find.text('Open without voice'));
     expect(journal.retries, 1);

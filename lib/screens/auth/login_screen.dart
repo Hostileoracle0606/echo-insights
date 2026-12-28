@@ -4,6 +4,9 @@ import 'package:go_router/go_router.dart';
 
 import '../../providers/login_notice_provider.dart';
 import '../../providers/supabase_provider.dart';
+import '../../widgets/lumen_ui.dart';
+import 'auth_error.dart';
+import 'auth_page.dart';
 import 'social_sign_in.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -27,6 +30,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _submit() async {
+    if (_loading) return;
     setState(() {
       _loading = true;
       _error = null;
@@ -35,7 +39,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       final service = ref.read(supabaseServiceProvider);
       await service.signInWithEmail(_email.text.trim(), _password.text);
     } catch (error) {
-      setState(() => _error = error.toString());
+      if (mounted) {
+        setState(() =>
+            _error = authErrorMessage(error, 'Could not sign in. Try again.'));
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -45,78 +52,46 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     // Left by a flow that signed the person out (account deletion, LM-116).
     final notice = ref.watch(loginNoticeProvider);
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 360),
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Lumen',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.headlineLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                  ),
-                  if (notice != null) ...[
-                    const SizedBox(height: 16),
-                    Text(
-                      notice,
-                      key: const Key('loginNotice'),
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                  ],
-                  const SizedBox(height: 28),
-                  const SocialSignInButtons(signup: false),
-                  TextField(
-                    controller: _email,
-                    keyboardType: TextInputType.emailAddress,
-                    autofillHints: const [AutofillHints.email],
-                    decoration: const InputDecoration(labelText: 'Email'),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _password,
-                    obscureText: true,
-                    autofillHints: const [AutofillHints.password],
-                    decoration: const InputDecoration(labelText: 'Password'),
-                    onSubmitted: (_) => _submit(),
-                  ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      _error!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 20),
-                  FilledButton(
-                    onPressed: _loading ? null : _submit,
-                    child: _loading
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Text('Sign in'),
-                  ),
-                  TextButton(
-                    onPressed: () => context.go('/auth/signup'),
-                    child: const Text('Create account'),
-                  ),
-                ],
-              ),
-            ),
-          ),
+    return AuthPage(
+      title: 'Welcome back.',
+      intro: 'Sign in to pick up where you left off.',
+      notice: notice,
+      children: [
+        const SocialSignInButtons(signup: false),
+        TextField(
+          controller: _email,
+          keyboardType: TextInputType.emailAddress,
+          autofillHints: const [AutofillHints.email],
+          decoration: const InputDecoration(labelText: 'Email'),
         ),
-      ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _password,
+          obscureText: true,
+          autofillHints: const [AutofillHints.password],
+          decoration: const InputDecoration(labelText: 'Password'),
+          onSubmitted: (_) => _submit(),
+        ),
+        if (_error != null) AuthErrorText(_error!),
+        const SizedBox(height: 24),
+        LumenButton(
+          key: const Key('loginSubmit'),
+          label: 'Sign in',
+          busy: _loading,
+          onPressed: _submit,
+        ),
+        const SizedBox(height: 6),
+        LumenLink(
+          label: 'Create account',
+          onPressed: () => context.pushReplacement('/auth/signup'),
+        ),
+        LumenLink(
+          key: const Key('forgotPassword'),
+          label: 'Forgot your password?',
+          onPressed: () =>
+              context.push('/auth/forgot', extra: _email.text.trim()),
+        ),
+      ],
     );
   }
 }

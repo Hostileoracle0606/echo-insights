@@ -7,6 +7,7 @@ import 'voice_engine.dart';
 
 /// The microphone as a session sees it; tests substitute a fake.
 abstract interface class MicCapture {
+  /// Whether the microphone may be used now. Never asks: the screens do.
   Future<bool> hasPermission();
 
   Future<void> start(void Function(Uint8List pcm16) onChunk);
@@ -27,8 +28,7 @@ class EngineMicCapture implements MicCapture {
   int _chunks = 0;
 
   @override
-  Future<bool> hasPermission() async =>
-      await _engine.hasMicPermission() || await _engine.requestMicPermission();
+  Future<bool> hasPermission() => _engine.hasMicPermission();
 
   @override
   Future<void> start(void Function(Uint8List pcm16) onChunk) async {

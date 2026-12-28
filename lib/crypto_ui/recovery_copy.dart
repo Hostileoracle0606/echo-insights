@@ -1,3 +1,16 @@
+import 'package:flutter/foundation.dart';
+
+import '../privacy/draft_copy.dart' show ownerApprovedPrivacyCopy;
+
+/// The words of the explanation step, before the phrase appears.
+/// [titleBroken] is [title] broken as the prototype breaks it.
+typedef KeyExplanationCopy = ({
+  String title,
+  String? titleBroken,
+  List<String> paragraphs,
+  List<({String question, String answer})> questions,
+});
+
 /// Every word the recovery-phrase screens (LM-91) show the user, in one place
 /// for copy review. NOT SIGNED OFF: the user has not approved this text yet.
 /// The permanent-loss sentence is the ticket's draft, verbatim.
@@ -25,8 +38,44 @@ class RecoveryCopy {
         'that is not on a screen. Do not take a screenshot or save them in '
         'a note.',
   ];
-  static const String explainContinue = 'I understand. Show my words';
+  static const String explainContinue = 'I have a pen. Show my words';
   static const String explainBack = 'Not now';
+
+  /// The new explanation makes privacy promises the owner has not approved,
+  /// so a release build keeps the one above until [ownerApprovedPrivacyCopy]
+  /// (as `showDraftPrivacyCopy` does for its line).
+  static KeyExplanationCopy explanation({
+    bool releaseMode = kReleaseMode,
+    bool approved = ownerApprovedPrivacyCopy,
+  }) =>
+      approved || !releaseMode
+          ? (
+              title: 'Your conversations have their own key.',
+              titleBroken: 'Your conversations\nhave their own key.',
+              paragraphs: const [
+                'It lives on this phone. Twelve words are your spare, so grab '
+                    'a pen and paper.',
+              ],
+              questions: const [
+                (
+                  question: 'What if I lose my phone?',
+                  answer: 'Type your twelve words on the new one and your '
+                      'journal opens again.',
+                ),
+                (
+                  question: 'What if I lose the words too?',
+                  answer: 'Then your saved conversations stay locked for good, '
+                      'even for us. What Lumen remembers about people and '
+                      'places is stored separately.',
+                ),
+              ],
+            )
+          : (
+              title: explainTitle,
+              titleBroken: null,
+              paragraphs: explainParagraphs,
+              questions: const [],
+            );
 
   // ---- Step 2: the phrase, shown once at setup ----
   static const String phraseTitle = 'Write these 12 words down';
@@ -42,7 +91,8 @@ class RecoveryCopy {
   static const String confirmIntro =
       'Type the words from your paper to make sure you copied them right.';
   static const String confirmShowAgain = 'Show my words again';
-  static const String confirmSubmit = 'Finish setup';
+  static const String confirmSubmit = 'Done';
+  static const String confirmFailed = "That didn't save. Try again.";
 
   /// Label for one confirmation field; [position] counts from 1.
   static String confirmFieldLabel(int position) => 'Word $position';
@@ -88,9 +138,16 @@ class RecoveryCopy {
       "The words can't be shown on this phone right now.";
 
   // ---- Setup problems ----
-  static const String setupFailed = "Setup couldn't finish. Try again.";
+  static const String setupFailed =
+      "Couldn't set up your key. Check your connection and try again.";
   static const String setupUnavailable =
-      "This phone can't keep the key safe, so setup can't finish here.";
+      "This phone can't keep the key safe, so a conversation can't start "
+      'here.';
+
+  // ---- While the words have not been written down ----
+  static const String reminderTitle = 'Write down your twelve words.';
+  static const String reminderBody =
+      'They open your journal if you ever lose this phone.';
 
   // ---- Shared ----
   static const String back = 'Back';

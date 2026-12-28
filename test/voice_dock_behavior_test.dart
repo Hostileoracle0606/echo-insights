@@ -77,8 +77,6 @@ void main() {
       await _pump(tester, VoiceDock(onMicTap: () {}));
       expect(find.byIcon(Icons.keyboard_outlined), findsNothing);
       expect(find.bySemanticsLabel('Type instead'), findsNothing);
-      // The spacer keeps the row symmetric: the pill still hugs 184pt.
-      expect(_pillWidth(tester), moreOrLessEquals(184));
       await tester.pumpWidget(const SizedBox());
     });
   });
@@ -187,68 +185,33 @@ void main() {
   });
 
   group('width', () {
-    testWidgets('at rest the pill hugs its three buttons', (tester) async {
-      await _pump(
-        tester,
-        VoiceDock(onMicTap: () {}, onTypeTap: () {}, onViewChanged: (_) {}),
-      );
-      expect(_pillWidth(tester), moreOrLessEquals(184));
+    testWidgets('the card keeps the page margins, talking or not',
+        (tester) async {
+      for (final (screen, card) in [
+        (375.0, 327.0),
+        (402.0, 354.0),
+        (820.0, 480.0)
+      ]) {
+        for (final mode in [DockMode.idle, DockMode.listening]) {
+          await _pump(tester, VoiceDock(mode: mode, onMicTap: () {}),
+              surface: Size(screen, 874));
+          await _run(tester);
+          expect(_pillWidth(tester), moreOrLessEquals(card),
+              reason: '$mode at ${screen}pt');
+        }
+      }
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets(
-        'widens with the spring when the tier appears, and narrows back',
-        (tester) async {
-      await _pump(tester, VoiceDock(onMicTap: () {}));
-      expect(_pillWidth(tester), moreOrLessEquals(184));
-
-      await _pump(
-        tester,
-        VoiceDock(
-          mode: DockMode.listening,
-          liveUser: 'Coffee with Maya',
-          onMicTap: () {},
-        ),
-      );
-      // Mid-spring: on its way out, not there yet.
-      final mid = _pillWidth(tester);
-      expect(mid, greaterThan(184));
-      expect(mid, lessThan(358));
-      await _run(tester);
-      expect(_pillWidth(tester), moreOrLessEquals(358));
-
-      await _pump(tester, VoiceDock(onMicTap: () {}));
-      await _run(tester);
-      expect(_pillWidth(tester), moreOrLessEquals(184));
-      await tester.pumpWidget(const SizedBox());
-    });
-
-    testWidgets('the open tier never exceeds the screen minus 32pt',
-        (tester) async {
-      await _pump(
-        tester,
-        VoiceDock(mode: DockMode.listening, onMicTap: () {}),
-        surface: const Size(375, 812),
-      );
-      await _run(tester);
-      expect(_pillWidth(tester), moreOrLessEquals(375 - 32));
-      await tester.pumpWidget(const SizedBox());
-    });
-
-    testWidgets('with reduced motion it resizes at once, no spring',
-        (tester) async {
+    testWidgets('with reduced motion the words change at once', (tester) async {
       await _pump(tester, VoiceDock(onMicTap: () {}), reduceMotion: true);
+      expect(find.text('Listening'), findsNothing);
       await _pump(
         tester,
         VoiceDock(mode: DockMode.listening, onMicTap: () {}),
         reduceMotion: true,
       );
-      expect(_pillWidth(tester), moreOrLessEquals(358));
       expect(find.text('Listening'), findsOneWidget);
-
-      await _pump(tester, VoiceDock(onMicTap: () {}), reduceMotion: true);
-      expect(_pillWidth(tester), moreOrLessEquals(184));
-      expect(find.text('Listening'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     });
   });
@@ -424,10 +387,10 @@ void main() {
       ),
     );
     await _run(tester, frames: 90);
-    expect(find.text('UPSERTING'), findsOneWidget);
+    expect(find.text('On your map'), findsOneWidget);
     expect(find.text('Priya'), findsOneWidget);
     expect(find.text('2 new · 0 refreshed · 1 links'), findsOneWidget);
-    final chip = tester.getCenter(find.text('UPSERTING'));
+    final chip = tester.getCenter(find.text('On your map'));
     final mic = tester.getCenter(find.bySemanticsLabel('Microphone'));
     expect(chip.dy, lessThan(mic.dy));
     await tester.pumpWidget(const SizedBox());
@@ -502,8 +465,8 @@ void main() {
 
       expect(find.text('You'), findsOneWidget);
       expect(find.text('Paused'), findsOneWidget);
-      expect(find.byIcon(Icons.mic_off), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.mic_off));
+      expect(find.byIcon(Icons.mic_off_rounded), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.mic_off_rounded));
       expect(taps, 1, reason: 'the same button resumes');
       await tester.pumpWidget(const SizedBox());
     });

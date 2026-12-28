@@ -37,8 +37,8 @@ void main() {
     final lumen = tester.getTopLeft(find.text('How is it sitting today?'));
     final you = tester.getTopLeft(find.text('Honestly, lighter.'));
     expect(lumen.dy, lessThan(you.dy));
-    expect(find.text('LUMEN'), findsOneWidget);
-    expect(find.text('YOU'), findsOneWidget);
+    expect(find.text('Lumen'), findsOneWidget);
+    expect(find.text('You'), findsOneWidget);
     expect(find.text('9:41'), findsOneWidget);
     expect(find.text('Friday, 25 September'), findsOneWidget);
   });

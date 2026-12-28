@@ -29,8 +29,7 @@ class FinishingUpNote extends ConsumerWidget {
         finishingUpCopy,
         style: TextStyle(
           fontFamily: LumenText.sansFontFamily,
-          fontSize: 12,
-          fontStyle: FontStyle.italic,
+          fontSize: 13,
           color: colors.mutedForeground,
         ),
       ),

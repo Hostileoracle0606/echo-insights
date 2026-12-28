@@ -119,7 +119,7 @@ class _ComposerState extends State<Composer> {
             children: [
               _RoundButton(
                 label: 'Switch to voice',
-                icon: Icons.mic,
+                icon: Icons.mic_rounded,
                 fill: colors.amber,
                 iconColor: Colors.white,
                 onTap: widget.onVoiceTap,
@@ -142,7 +142,8 @@ class _ComposerState extends State<Composer> {
               _RoundButton(
                 label: 'Send',
                 icon: Icons.arrow_upward_rounded,
-                fill: _canSend ? colors.ink : colors.ink.withValues(alpha: 0.18),
+                fill:
+                    _canSend ? colors.ink : colors.ink.withValues(alpha: 0.18),
                 iconColor: colors.card,
                 onTap: _canSend ? _send : null,
               ),
@@ -156,8 +157,8 @@ class _ComposerState extends State<Composer> {
   Widget _field(LumenColors colors) {
     final text = TextStyle(
       fontFamily: LumenText.sansFontFamily,
-      fontSize: 15,
-      height: 20 / 15,
+      fontSize: 16,
+      height: 20 / 16,
       color: colors.ink,
     );
     final edge = OutlineInputBorder(
@@ -267,7 +268,7 @@ class _QuickReply extends StatelessWidget {
         child: Container(
           constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
           alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 18),
           decoration: BoxDecoration(
             color: colors.paper,
             borderRadius: BorderRadius.circular(22),
@@ -277,7 +278,7 @@ class _QuickReply extends StatelessWidget {
             label,
             style: TextStyle(
               fontFamily: LumenText.sansFontFamily,
-              fontSize: 13,
+              fontSize: 15,
               fontWeight: FontWeight.w500,
               color: colors.ink,
             ),
